@@ -10,6 +10,11 @@ defmodule SheetworkWeb.WorksheetLive do
   end
 
   @impl true
+  def handle_event("reload", _params, socket) do
+    {:noreply, assign(socket, t: System.system_time(:millisecond))}
+  end
+
+  @impl true
   def handle_info(%{path: _path}, socket) do
     {:noreply, assign(socket, t: System.system_time(:millisecond))}
   end
@@ -17,6 +22,12 @@ defmodule SheetworkWeb.WorksheetLive do
   @impl true
   def render(assigns) do
     ~H"""
+    <button
+      phx-click="reload"
+      style="position:fixed;top:8px;right:8px;z-index:9999;padding:4px 10px;font-size:12px;cursor:pointer;"
+    >
+      Reload
+    </button>
     <iframe
       src={~p"/worksheets/weekly/#{@name}?t=#{@t}"}
       style="position:fixed;top:0;left:0;width:100%;height:100%;border:none;"

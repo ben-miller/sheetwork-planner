@@ -88,6 +88,23 @@ mix compile        # compile Elixir + Rust (needed before mix run if sources cha
 `mix run`. Running `mix run` without pre-compiling triggers a Rust recompile
 mid-process, which combined with font loading can OOM-kill the VM.
 
+### Auto-reload (dev)
+
+Navigate to `/worksheets/weekly/:name/view` instead of the raw PDF URL.
+This is a LiveView (`SheetworkWeb.WorksheetLive`) that wraps the PDF route
+in a full-screen `<iframe>` with a `?t=` cache-busting param.
+
+`Sheetwork.FileWatcher` (GenServer) watches the dirs in `config :sheetwork,
+:watch_dirs` via the `file_system` library and broadcasts on PubSub topic
+`"worksheets:changed"` on any file event. The LiveView subscribes and bumps
+`t` on each broadcast, triggering an iframe reload.
+
+A **Reload** button (top-right of the page) manually bumps `t` as a fallback.
+
+The NIF creates a fresh `SheetworkWorld` per render call with an empty
+`source_cache` — no cross-request file caching. Every request reads `.typ`
+files from disk.
+
 ## Dependency on sheetwork-lib
 
 The Rust NIF loads `@local/sheetwork:0.1.0` from the path in

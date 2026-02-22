@@ -3,7 +3,6 @@ defmodule Sheetwork.FileWatcher do
   require Logger
 
   @topic "worksheets:changed"
-  @watched_extensions ~w(.yml .typ)
 
   def start_link(_opts), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
 
@@ -22,11 +21,9 @@ defmodule Sheetwork.FileWatcher do
   end
 
   @impl true
-  def handle_info({:file_event, _pid, {path, _events}}, state) do
-    if Path.extname(path) in @watched_extensions do
-      Phoenix.PubSub.broadcast(Sheetwork.PubSub, @topic, %{path: path})
-    end
-
+  def handle_info({:file_event, _pid, {path, events}}, state) do
+    Logger.debug("[FileWatcher] event #{inspect(events)} #{path}")
+    Phoenix.PubSub.broadcast(Sheetwork.PubSub, @topic, %{path: path})
     {:noreply, state}
   end
 
