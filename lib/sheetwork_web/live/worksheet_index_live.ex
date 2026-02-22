@@ -35,11 +35,6 @@ defmodule SheetworkWeb.WorksheetIndexLive do
   end
 
   @impl true
-  def handle_event("reload", _params, socket) do
-    {:noreply, assign(socket, t: System.system_time(:millisecond))}
-  end
-
-  @impl true
   def handle_info(%{path: _path}, socket) do
     {:noreply, assign(socket, t: System.system_time(:millisecond))}
   end
@@ -55,8 +50,6 @@ defmodule SheetworkWeb.WorksheetIndexLive do
   defp render_sidebar(assigns) do
     ~H"""
     <div class="flex h-[calc(100vh-4rem)] overflow-hidden">
-
-      <%!-- LEFT: collapsible category sections (all expanded by default) --%>
       <div class="w-64 shrink-0 overflow-y-auto border-r border-base-300 bg-base-200 p-2">
         <%= for {category, names} <- @groups do %>
           <details open>
@@ -84,10 +77,7 @@ defmodule SheetworkWeb.WorksheetIndexLive do
           </details>
         <% end %>
       </div>
-
-      <%!-- RIGHT: PDF preview --%>
       <%= render_preview(assigns) %>
-
     </div>
     """
   end
@@ -95,8 +85,6 @@ defmodule SheetworkWeb.WorksheetIndexLive do
   defp render_grid(assigns) do
     ~H"""
     <div class="flex h-[calc(100vh-4rem)] overflow-hidden">
-
-      <%!-- LEFT: category sections with worksheet chips --%>
       <div class="w-80 shrink-0 overflow-y-auto border-r border-base-300 bg-base-200 p-3 space-y-4">
         <%= for {category, names} <- @groups do %>
           <section>
@@ -121,25 +109,25 @@ defmodule SheetworkWeb.WorksheetIndexLive do
           </section>
         <% end %>
       </div>
-
-      <%!-- RIGHT: PDF preview --%>
       <%= render_preview(assigns) %>
-
     </div>
     """
   end
 
   defp render_preview(assigns) do
     ~H"""
-    <div class="flex-1 overflow-hidden relative bg-base-100">
+    <div class="flex-1 flex flex-col overflow-hidden bg-base-100">
       <%= if @selected do %>
         <% {cat, nm} = @selected %>
-        <button phx-click="reload"
-                class="absolute top-2 right-2 z-10 btn btn-xs btn-ghost opacity-60 hover:opacity-100">
-          Reload
-        </button>
+        <div class="shrink-0 flex items-center justify-between px-3 py-1 border-b border-base-300 bg-base-200 text-sm">
+          <span class="text-base-content/60 truncate"><%= cat %> / <%= nm %></span>
+          <a href={~p"/worksheets/#{cat}/#{nm}"} target="_blank"
+             class="ml-3 shrink-0 text-xs text-base-content/50 hover:text-base-content underline underline-offset-2">
+            Print PDF
+          </a>
+        </div>
         <iframe src={~p"/worksheets/#{cat}/#{nm}?t=#{@t}"}
-                class="w-full h-full border-none"></iframe>
+                class="flex-1 border-none"></iframe>
       <% else %>
         <div class="flex h-full items-center justify-center text-base-content/40 text-sm">
           Select a worksheet
