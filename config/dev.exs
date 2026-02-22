@@ -86,3 +86,8 @@ config :sheetwork, sheetwork_lib_path: Path.expand("../../sheetwork-lib", __DIR_
 
 # Path to the worksheets content repo.
 config :sheetwork, worksheets_path: Path.expand("../../worksheets", __DIR__)
+
+config :sheetwork, watch_dirs: [
+  Path.expand("../../worksheets/worksheets", __DIR__),
+  Path.expand("../../sheetwork-lib", __DIR__)
+]
