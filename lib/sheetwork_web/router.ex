@@ -19,9 +19,9 @@ defmodule SheetworkWeb.Router do
 
     get "/", PageController, :home
     get "/hello.pdf", PdfController, :hello
-    get "/worksheets", PdfController, :index
-    get "/worksheets/weekly/:name", PdfController, :weekly
-    live "/worksheets/weekly/:name/view", WorksheetLive
+    live "/worksheets", WorksheetIndexLive
+    get "/worksheets/:category/:name", PdfController, :show
+    live "/worksheets/:category/:name/view", WorksheetLive
   end
 
   # Other scopes may use custom stacks.

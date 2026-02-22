@@ -10,29 +10,15 @@ defmodule SheetworkWeb.PdfController do
     |> send_resp(200, pdf)
   end
 
-  def index(conn, _params) do
+  def show(conn, %{"category" => category, "name" => name}) do
     ws = Application.fetch_env!(:sheetwork, :worksheets_path)
-    weekly_dir = Path.join(ws, "worksheets/weekly")
-
-    names =
-      weekly_dir
-      |> File.ls!()
-      |> Enum.filter(&String.ends_with?(&1, ".yml"))
-      |> Enum.map(&String.replace_suffix(&1, ".yml", ""))
-      |> Enum.sort(:desc)
-
-    render(conn, :index, names: names)
-  end
-
-  def weekly(conn, %{"name" => name}) do
-    ws = Application.fetch_env!(:sheetwork, :worksheets_path)
-    path = Path.join([ws, "worksheets/weekly", "#{name}.yml"])
+    path = Path.join([ws, "worksheets", category, "#{name}.yml"])
 
     unless File.exists?(path) do
       conn |> send_resp(404, "not found") |> halt()
     else
       doc = Sheetwork.Doc.Builder.from_yaml_file(path, root_dir: ws)
-      pdf = Sheetwork.Pdf.render(doc)
+      pdf = Sheetwork.PdfWorker.render(category, name, doc)
 
       conn
       |> put_resp_content_type("application/pdf")

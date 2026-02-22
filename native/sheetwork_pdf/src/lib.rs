@@ -1,7 +1,8 @@
 use rustler::{Binary, Env, OwnedBinary};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
 use typst::diag::{FileError, FileResult, SourceResult};
 use typst::foundations::{Bytes, Datetime};
 use typst::layout::PagedDocument;
@@ -10,61 +11,131 @@ use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World};
 
-// ── Fonts ─────────────────────────────────────────────────────────────────────
+// ── Font loading ──────────────────────────────────────────────────────────────
+//
+// Problem: load_system_fonts() on macOS finds hundreds of font files including
+// large CJK fonts. Loading all of them eagerly (data.to_vec() for every face)
+// can put 1-2 GB into memory before any render happens.
+//
+// Solution: scan font metadata once to build the FontBook (needed by Typst for
+// font selection), but store only file paths. Load actual font bytes on demand
+// when Typst requests a specific font index, then cache the result.
+// Typst typically only needs 5-10 faces for any given document.
 
-// Fonts are expensive to load — do it once at NIF load time.
-static FONTS: OnceLock<Vec<Font>> = OnceLock::new();
+enum FaceRef {
+    // Normal case: font lives on disk, load when requested.
+    File(PathBuf, u32),
+    // Rare: font has no file path (in-memory binary source from fontdb).
+    // We must copy the bytes now before fontdb's Database is dropped.
+    Memory(Arc<Vec<u8>>, u32),
+}
 
-fn fonts() -> &'static Vec<Font> {
-    FONTS.get_or_init(|| {
+struct FontLoader {
+    faces: Vec<FaceRef>,
+    book: LazyHash<FontBook>,
+    cache: Mutex<HashMap<usize, Font>>,
+}
+
+impl FontLoader {
+    fn new() -> Self {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
-        let mut fonts = Vec::new();
+
+        let mut faces: Vec<FaceRef> = Vec::new();
+        let mut book = FontBook::new();
+
         for face in db.faces() {
-            if let Some(font) = db
-                .with_face_data(face.id, |data, index| {
-                    Font::new(Bytes::new(data.to_vec()), index)
-                })
-                .flatten()
-            {
-                fonts.push(font);
+            // Temporarily load font data to extract FontInfo for the book.
+            // The Font (and its data copy) is dropped at the end of this block.
+            let result = db.with_face_data(face.id, |data, face_index| {
+                Font::new(Bytes::new(data.to_vec()), face_index)
+                    .map(|f| (f.info().clone(), face_index))
+            });
+
+            let Some(Some((info, face_index))) = result else {
+                continue;
+            };
+
+            book.push(info);
+
+            let face_ref = match &face.source {
+                fontdb::Source::File(p) => FaceRef::File(p.clone(), face_index),
+                fontdb::Source::SharedFile(p, _) => FaceRef::File(p.clone(), face_index),
+                // Binary sources: copy bytes now; db is dropped after this fn.
+                fontdb::Source::Binary(arc) => {
+                    FaceRef::Memory(Arc::new(arc.as_ref().as_ref().to_vec()), face_index)
+                }
+            };
+            faces.push(face_ref);
+        }
+        // db dropped here — all font data freed except what we explicitly copied.
+
+        FontLoader {
+            faces,
+            book: LazyHash::new(book),
+            cache: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn book(&self) -> &LazyHash<FontBook> {
+        &self.book
+    }
+
+    fn get(&self, index: usize) -> Option<Font> {
+        {
+            let cache = self.cache.lock().unwrap();
+            if let Some(f) = cache.get(&index) {
+                return Some(f.clone());
             }
         }
-        fonts
-    })
+
+        let font = match self.faces.get(index)? {
+            FaceRef::File(path, face_idx) => {
+                let data = std::fs::read(path).ok()?;
+                Font::new(Bytes::new(data), *face_idx)?
+            }
+            FaceRef::Memory(arc, face_idx) => {
+                Font::new(Bytes::new((**arc).clone()), *face_idx)?
+            }
+        };
+
+        self.cache.lock().unwrap().insert(index, font.clone());
+        Some(font)
+    }
+}
+
+static FONT_LOADER: OnceLock<FontLoader> = OnceLock::new();
+static LIBRARY: OnceLock<LazyHash<Library>> = OnceLock::new();
+
+fn font_loader() -> &'static FontLoader {
+    FONT_LOADER.get_or_init(FontLoader::new)
+}
+
+fn library() -> &'static LazyHash<Library> {
+    LIBRARY.get_or_init(|| LazyHash::new(Library::default()))
 }
 
 // ── MinimalWorld (smoke-test renderer) ───────────────────────────────────────
 
 struct MinimalWorld {
-    library: LazyHash<Library>,
-    book: LazyHash<FontBook>,
     source: Source,
 }
 
 impl MinimalWorld {
     fn new(source_text: &str) -> Self {
-        let mut book = FontBook::new();
-        for font in fonts() {
-            book.push(font.info().clone());
-        }
         let main_id = FileId::new(None, VirtualPath::new("/main.typ"));
         let source = Source::new(main_id, source_text.to_string());
-        Self {
-            library: LazyHash::new(Library::default()),
-            book: LazyHash::new(book),
-            source,
-        }
+        Self { source }
     }
 }
 
 impl World for MinimalWorld {
     fn library(&self) -> &LazyHash<Library> {
-        &self.library
+        library()
     }
 
     fn book(&self) -> &LazyHash<FontBook> {
-        &self.book
+        font_loader().book()
     }
 
     fn main(&self) -> FileId {
@@ -84,7 +155,7 @@ impl World for MinimalWorld {
     }
 
     fn font(&self, index: usize) -> Option<Font> {
-        fonts().get(index).cloned()
+        font_loader().get(index)
     }
 
     fn today(&self, _offset: Option<i64>) -> Option<Datetime> {
@@ -97,8 +168,6 @@ impl World for MinimalWorld {
 /// A Typst World that can resolve `@local/sheetwork:0.1.0` package imports
 /// from a filesystem path, enabling use of sheetwork-lib for rendering.
 struct SheetworkWorld {
-    library: LazyHash<Library>,
-    book: LazyHash<FontBook>,
     main: Source,
     package_root: std::path::PathBuf,
     source_cache: Mutex<HashMap<FileId, Source>>,
@@ -106,15 +175,9 @@ struct SheetworkWorld {
 
 impl SheetworkWorld {
     fn new(source_text: &str, package_root: std::path::PathBuf) -> Self {
-        let mut book = FontBook::new();
-        for font in fonts() {
-            book.push(font.info().clone());
-        }
         let main_id = FileId::new(None, VirtualPath::new("/main.typ"));
         let source = Source::new(main_id, source_text.to_string());
         Self {
-            library: LazyHash::new(Library::default()),
-            book: LazyHash::new(book),
             main: source,
             package_root,
             source_cache: Mutex::new(HashMap::new()),
@@ -148,11 +211,11 @@ impl SheetworkWorld {
 
 impl World for SheetworkWorld {
     fn library(&self) -> &LazyHash<Library> {
-        &self.library
+        library()
     }
 
     fn book(&self) -> &LazyHash<FontBook> {
-        &self.book
+        font_loader().book()
     }
 
     fn main(&self) -> FileId {
@@ -182,7 +245,7 @@ impl World for SheetworkWorld {
     }
 
     fn font(&self, index: usize) -> Option<Font> {
-        fonts().get(index).cloned()
+        font_loader().get(index)
     }
 
     fn today(&self, _offset: Option<i64>) -> Option<Datetime> {
@@ -306,10 +369,12 @@ fn render<'a>(
 }
 
 fn on_load(env: Env, _info: rustler::Term) -> bool {
-    // Heat the font cache in a background thread so startup isn't blocked.
-    // If a request arrives before loading finishes, it waits on the OnceLock.
+    // Warm font metadata + library in a background thread.
+    // Only font *metadata* (for FontBook) is loaded upfront — not font data.
+    // Font data is loaded lazily per-face as Typst requests it.
     std::thread::spawn(|| {
-        let _ = fonts();
+        let _ = font_loader();
+        let _ = library();
     });
     let _ = env;
     true

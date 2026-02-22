@@ -12,7 +12,9 @@ config :sheetwork,
   # Path to the installed sheetwork-lib Typst package.
   # Override in dev.exs/test.exs to point at the local git repo.
   sheetwork_lib_path:
-    Path.expand("~/Library/Application Support/typst/packages/local/sheetwork/0.1.0")
+    Path.expand("~/Library/Application Support/typst/packages/local/sheetwork/0.1.0"),
+  # Worksheet index UI layout. Options: :sidebar | :grid
+  worksheet_index_layout: :grid
 
 # Configure the endpoint
 config :sheetwork, SheetworkWeb.Endpoint,

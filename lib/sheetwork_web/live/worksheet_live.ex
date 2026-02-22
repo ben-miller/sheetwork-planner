@@ -4,9 +4,9 @@ defmodule SheetworkWeb.WorksheetLive do
   @topic "worksheets:changed"
 
   @impl true
-  def mount(%{"name" => name}, _session, socket) do
+  def mount(%{"category" => category, "name" => name}, _session, socket) do
     if connected?(socket), do: Phoenix.PubSub.subscribe(Sheetwork.PubSub, @topic)
-    {:ok, assign(socket, name: name, t: System.system_time(:millisecond))}
+    {:ok, assign(socket, category: category, name: name, t: System.system_time(:millisecond))}
   end
 
   @impl true
@@ -29,7 +29,7 @@ defmodule SheetworkWeb.WorksheetLive do
       Reload
     </button>
     <iframe
-      src={~p"/worksheets/weekly/#{@name}?t=#{@t}"}
+      src={~p"/worksheets/#{@category}/#{@name}?t=#{@t}"}
       style="position:fixed;top:0;left:0;width:100%;height:100%;border:none;"
     ></iframe>
     """

@@ -12,6 +12,7 @@ defmodule Sheetwork.Application do
       {DNSCluster, query: Application.get_env(:sheetwork, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Sheetwork.PubSub},
       Sheetwork.FileWatcher,
+      Sheetwork.PdfWorker,
       # Start a worker by calling: Sheetwork.Worker.start_link(arg)
       # {Sheetwork.Worker, arg},
       # Start to serve requests, typically the last entry
