@@ -8,7 +8,11 @@
 import Config
 
 config :sheetwork,
-  generators: [timestamp_type: :utc_datetime]
+  generators: [timestamp_type: :utc_datetime],
+  # Path to the installed sheetwork-lib Typst package.
+  # Override in dev.exs/test.exs to point at the local git repo.
+  sheetwork_lib_path:
+    Path.expand("~/Library/Application Support/typst/packages/local/sheetwork/0.1.0")
 
 # Configure the endpoint
 config :sheetwork, SheetworkWeb.Endpoint,

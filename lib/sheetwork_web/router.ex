@@ -18,6 +18,9 @@ defmodule SheetworkWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+    get "/hello.pdf", PdfController, :hello
+    get "/worksheets", PdfController, :index
+    get "/worksheets/weekly/:name", PdfController, :weekly
   end
 
   # Other scopes may use custom stacks.

@@ -1,0 +1,23 @@
+base: weekly_base.yml
+template: weekly
+paper: a5
+
+week_date_range:
+  start: 2026-02-09
+  end: 2026-02-15
+
+quote:
+  text: Say what you will, but a method has its virtues.
+  author: Tarkovsky
+
+day_tags:
+  mon:
+    tags: [class]
+    errands:
+      - Kaldi
+  tue:
+    tags: [gym-day]
+  sat:
+    tags: [weekend-chores]
+  sun:
+    tags: [laundry]

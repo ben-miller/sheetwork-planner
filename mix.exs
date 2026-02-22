@@ -63,7 +63,8 @@ defmodule Sheetwork.MixProject do
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
-      {:rustler, "~> 0.34"}
+      {:rustler, "~> 0.34"},
+      {:yaml_elixir, "~> 2.11"}
     ]
   end
 

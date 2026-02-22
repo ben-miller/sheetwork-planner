@@ -12,3 +12,4 @@ rustler = "0.37.2"
 typst = "0.14.2"
 typst-pdf = "0.14.2"
 fontdb = { version = "0.23", default-features = false }
+serde_json = "1"

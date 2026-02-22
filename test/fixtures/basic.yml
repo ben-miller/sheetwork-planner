@@ -1,0 +1,13 @@
+template: basic
+title: Test Worksheet
+paper: a4
+
+sections:
+  - items:
+      - type: checklist
+        title: Tasks
+        items:
+          - Item one
+          - Item two
+          - text: Important item
+            important: true
