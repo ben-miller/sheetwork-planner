@@ -39,6 +39,10 @@ defmodule SheetworkWeb.Layouts do
         <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/insertions"}>
           <.icon name="hero-arrow-down-on-square" class="size-5" /> Insertions
         </Backpex.HTML.Layout.sidebar_item>
+        <div class="border-t border-base-300 my-1" />
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/inspect"}>
+          <.icon name="hero-magnifying-glass" class="size-5" /> Inspect
+        </Backpex.HTML.Layout.sidebar_item>
       </:sidebar>
       <Backpex.HTML.Layout.flash_messages flash={@flash} />
       {render_slot(@inner_block)}
