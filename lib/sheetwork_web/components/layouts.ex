@@ -30,6 +30,9 @@ defmodule SheetworkWeb.Layouts do
         <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/tags"}>
           <.icon name="hero-tag" class="size-5" /> Tags
         </Backpex.HTML.Layout.sidebar_item>
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/days"}>
+          <.icon name="hero-sun" class="size-5" /> Days
+        </Backpex.HTML.Layout.sidebar_item>
       </:sidebar>
       <Backpex.HTML.Layout.flash_messages flash={@flash} />
       {render_slot(@inner_block)}

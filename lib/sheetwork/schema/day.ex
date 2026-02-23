@@ -16,6 +16,8 @@ defmodule Sheetwork.Schema.Day do
     timestamps(type: :utc_datetime)
   end
 
+  def changeset(day, attrs, _metadata), do: changeset(day, attrs)
+
   def changeset(day, attrs) do
     day
     |> cast(attrs, [:date, :day_of_week, :week_id])
