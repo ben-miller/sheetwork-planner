@@ -2,7 +2,7 @@ defmodule Sheetwork.Schema.Routine do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.{DailySchedule, Section}
+  alias Sheetwork.Schema.{DailySchedule, Section, Tag}
 
   schema "routines" do
     field :position, :integer
@@ -10,6 +10,8 @@ defmodule Sheetwork.Schema.Routine do
 
     belongs_to :daily_schedule, DailySchedule
     has_many :sections, Section
+    many_to_many :only_tags, Tag, join_through: "routine_only_tags"
+    many_to_many :except_tags, Tag, join_through: "routine_except_tags"
 
     timestamps(type: :utc_datetime)
   end

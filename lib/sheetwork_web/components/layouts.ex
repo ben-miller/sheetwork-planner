@@ -11,6 +11,32 @@ defmodule SheetworkWeb.Layouts do
   # and other static content.
   embed_templates "layouts/*"
 
+  attr :flash, :map, required: true
+  attr :fluid?, :boolean, default: true
+  attr :live_resource, :any, required: true
+  attr :current_url, :string, required: true
+  slot :inner_block, required: true
+
+  def admin(assigns) do
+    ~H"""
+    <Backpex.HTML.Layout.app_shell fluid={@fluid?} live_resource={@live_resource}>
+      <:topbar>
+        <Backpex.HTML.Layout.topbar_branding />
+      </:topbar>
+      <:sidebar>
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/weeks"}>
+          <.icon name="hero-calendar" class="size-5" /> Weeks
+        </Backpex.HTML.Layout.sidebar_item>
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/tags"}>
+          <.icon name="hero-tag" class="size-5" /> Tags
+        </Backpex.HTML.Layout.sidebar_item>
+      </:sidebar>
+      <Backpex.HTML.Layout.flash_messages flash={@flash} />
+      {render_slot(@inner_block)}
+    </Backpex.HTML.Layout.app_shell>
+    """
+  end
+
   @doc """
   Renders your app layout.
 

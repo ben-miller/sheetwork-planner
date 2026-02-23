@@ -23,4 +23,6 @@ defmodule Sheetwork.Schema.Week do
     |> cast(attrs, [:start_date, :end_date, :quote_text, :quote_author, :config])
     |> validate_required([:start_date, :end_date])
   end
+
+  def changeset(week, attrs, _metadata), do: changeset(week, attrs)
 end

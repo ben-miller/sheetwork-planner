@@ -14,6 +14,18 @@ defmodule SheetworkWeb.Router do
     plug :accepts, ["json"]
   end
 
+  import Backpex.Router
+
+  scope "/admin", SheetworkWeb do
+    pipe_through :browser
+    backpex_routes()
+
+    live_session :admin, on_mount: Backpex.InitAssigns do
+      live_resources "/weeks", Admin.WeekLive
+      live_resources "/tags", Admin.TagLive
+    end
+  end
+
   scope "/", SheetworkWeb do
     pipe_through :browser
 

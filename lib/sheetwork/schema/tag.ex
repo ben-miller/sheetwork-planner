@@ -15,4 +15,6 @@ defmodule Sheetwork.Schema.Tag do
     |> validate_required([:name, :label])
     |> unique_constraint(:name)
   end
+
+  def changeset(tag, attrs, _metadata), do: changeset(tag, attrs)
 end

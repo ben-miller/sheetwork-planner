@@ -66,7 +66,8 @@ defmodule Sheetwork.MixProject do
       {:rustler, "~> 0.34"},
       {:yaml_elixir, "~> 2.11"},
       {:ecto_sql, "~> 3.12"},
-      {:postgrex, ">= 0.0.0"}
+      {:postgrex, ">= 0.0.0"},
+      {:backpex, "~> 0.17.1"}
     ]
   end
 

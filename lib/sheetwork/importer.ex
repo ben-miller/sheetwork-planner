@@ -139,7 +139,7 @@ defmodule Sheetwork.Importer do
       []
       |> add_auto_tags(dates)
       |> add_day_custom_tags(day_tags_config)
-      |> add_item_tags(data["daily_checklist_section"]["items"] || [])
+      |> add_routine_tags(data["daily_checklist_section"]["routines"] || [])
       |> add_item_tags(data["core_habits"] || [])
       |> add_hint_tags(data["reflection_items"] || [])
       |> Enum.uniq()
@@ -171,6 +171,17 @@ defmodule Sheetwork.Importer do
       end)
 
     acc ++ custom
+  end
+
+  defp add_routine_tags(acc, routines) do
+    tags =
+      Enum.flat_map(routines, fn routine ->
+        routine_tags = List.wrap(routine["only"]) ++ List.wrap(routine["except"])
+        item_tags = add_item_tags([], routine["items"] || [])
+        routine_tags ++ item_tags
+      end)
+
+    acc ++ tags
   end
 
   defp add_item_tags(acc, items) do
@@ -280,85 +291,69 @@ defmodule Sheetwork.Importer do
   # ── Schedule / sections / items ──────────────────────────────────────────────
 
   defp build_schedule(data, tag_map) do
-    sections = build_sections(data, tag_map)
+    routines =
+      []
+      |> maybe_add_core_habits_routine(data["core_habits"], tag_map)
+      |> add_daily_routines(data["daily_checklist_section"]["routines"] || [], tag_map)
+      |> maybe_add_reflection_routine(data["reflection_items"], tag_map)
+      |> Enum.with_index(1)
+      |> Enum.map(fn {r, pos} -> %{r | position: pos} end)
 
-    routine = %Routine{
+    %DailySchedule{routines: routines}
+  end
+
+  defp maybe_add_core_habits_routine(acc, nil, _tag_map), do: acc
+  defp maybe_add_core_habits_routine(acc, [], _tag_map), do: acc
+
+  defp maybe_add_core_habits_routine(acc, items, tag_map) do
+    section = %Section{
       position: 1,
-      name: "Daily",
-      sections: sections
-    }
-
-    %DailySchedule{
-      routines: [routine]
-    }
-  end
-
-  defp build_sections(data, tag_map) do
-    core_habits_raw = data["core_habits"]
-    daily_section_raw = data["daily_checklist_section"]
-    reflection_raw = data["reflection_items"] || []
-
-    pos = 1
-
-    {sections, _pos} =
-      Enum.reduce(
-        [
-          {:core_habits, core_habits_raw},
-          {:daily, daily_section_raw},
-          {:reflection, reflection_raw}
-        ],
-        {[], pos},
-        fn {kind, raw}, {acc, p} ->
-          case build_section(kind, raw, p, tag_map) do
-            nil -> {acc, p}
-            section -> {acc ++ [section], p + 1}
-          end
-        end
-      )
-
-    sections
-  end
-
-  defp build_section(:core_habits, nil, _pos, _tag_map), do: nil
-  defp build_section(:core_habits, [], _pos, _tag_map), do: nil
-
-  defp build_section(:core_habits, items, pos, tag_map) when is_list(items) do
-    checklist_items = build_checklist_items(items, tag_map)
-
-    %Section{
-      position: pos,
       type: :checklist,
       name: "Core Habits",
-      checklist_items: checklist_items,
+      checklist_items: build_checklist_items(items, tag_map),
       hints: []
     }
+
+    acc ++ [%Routine{position: 0, name: "Core Habits", only_tags: [], except_tags: [], sections: [section]}]
   end
 
-  defp build_section(:daily, nil, _pos, _tag_map), do: nil
+  defp add_daily_routines(acc, routines_raw, tag_map) do
+    daily =
+      Enum.map(routines_raw, fn r ->
+        items = r["items"] || []
+        section = %Section{
+          position: 1,
+          type: :checklist,
+          name: r["name"],
+          checklist_items: build_checklist_items(items, tag_map),
+          hints: []
+        }
 
-  defp build_section(:daily, section_map, pos, tag_map) when is_map(section_map) do
-    items_raw = section_map["items"] || []
-    checklist_items = build_checklist_items(items_raw, tag_map)
+        %Routine{
+          position: 0,
+          name: r["name"],
+          only_tags: resolve_tags(r["only"] || [], tag_map),
+          except_tags: resolve_tags(r["except"] || [], tag_map),
+          sections: [section]
+        }
+      end)
 
-    %Section{
-      position: pos,
-      type: :checklist,
-      name: "Daily",
-      checklist_items: checklist_items,
-      hints: []
-    }
+    acc ++ daily
   end
 
-  defp build_section(:reflection, items, pos, tag_map) when is_list(items) do
-    hints = build_hints(items, tag_map)
+  defp maybe_add_reflection_routine(acc, nil, _tag_map), do: acc
+  defp maybe_add_reflection_routine(acc, [], _tag_map), do: acc
 
-    %Section{
-      position: pos,
+  defp maybe_add_reflection_routine(acc, items, tag_map) do
+    section = %Section{
+      position: 1,
       type: :hint,
       name: "Reflection",
       checklist_items: [],
-      hints: hints
+      hints: build_hints(items, tag_map)
     }
+
+    acc ++ [%Routine{position: 0, name: "Reflection", only_tags: [], except_tags: [], sections: [section]}]
   end
 
   # ── ChecklistItem building ────────────────────────────────────────────────────
@@ -626,6 +621,9 @@ defmodule Sheetwork.Importer do
         name: routine.name,
         daily_schedule_id: schedule_id
       })
+
+    insert_join_tags("routine_only_tags", :routine_id, saved_routine.id, routine.only_tags, tag_map)
+    insert_join_tags("routine_except_tags", :routine_id, saved_routine.id, routine.except_tags, tag_map)
 
     sections =
       Enum.map(routine.sections, fn section ->
