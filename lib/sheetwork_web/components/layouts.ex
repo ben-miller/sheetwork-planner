@@ -27,6 +27,9 @@ defmodule SheetworkWeb.Layouts do
         <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/weeks"}>
           <.icon name="hero-calendar" class="size-5" /> Weeks
         </Backpex.HTML.Layout.sidebar_item>
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/quotes"}>
+          <.icon name="hero-chat-bubble-left" class="size-5" /> Quotes
+        </Backpex.HTML.Layout.sidebar_item>
         <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/tags"}>
           <.icon name="hero-tag" class="size-5" /> Tags
         </Backpex.HTML.Layout.sidebar_item>

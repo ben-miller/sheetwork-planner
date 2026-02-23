@@ -19,8 +19,18 @@ defmodule SheetworkWeb.Admin.WeekLive do
     [
       start_date: %{module: Backpex.Fields.Date, label: "Start Date"},
       end_date: %{module: Backpex.Fields.Date, label: "End Date"},
-      quote_text: %{module: Backpex.Fields.Textarea, label: "Quote"},
-      quote_author: %{module: Backpex.Fields.Text, label: "Quote Author"},
+      quote: %{
+        module: SheetworkWeb.Admin.Fields.HasOne,
+        label: "Quote",
+        display_field: :text,
+        live_resource: SheetworkWeb.Admin.QuoteLive,
+        except: [:index, :new, :edit]
+      },
+      pdf: %{
+        module: SheetworkWeb.Admin.Fields.PdfLink,
+        label: "PDF",
+        except: [:new, :edit]
+      },
       days: %{
         module: Backpex.Fields.HasMany,
         label: "Days",

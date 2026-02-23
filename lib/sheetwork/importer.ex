@@ -17,7 +17,7 @@ defmodule Sheetwork.Importer do
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
     Week, Day, DailySchedule, Routine, Section,
-    ChecklistItem, Hint, NamedList, NamedListItem, Tag
+    ChecklistItem, Hint, NamedList, NamedListItem, Tag, Quote
   }
 
   import Ecto.Query
@@ -93,11 +93,16 @@ defmodule Sheetwork.Importer do
         build_day_struct(date, data, day_tags_config, tag_map)
       end)
 
+    quote =
+      case {get_in(data, ["quote", "text"]), get_in(data, ["quote", "author"])} do
+        {nil, nil} -> nil
+        {text, author} -> %Quote{text: text, author: author}
+      end
+
     %Week{
       start_date: List.first(dates),
       end_date: List.last(dates),
-      quote_text: get_in(data, ["quote", "text"]),
-      quote_author: get_in(data, ["quote", "author"]),
+      quote: quote,
       config: config,
       days: days
     }
@@ -474,6 +479,10 @@ defmodule Sheetwork.Importer do
 
   defp persist_week(%Week{} = week) do
     Ecto.Multi.new()
+    |> Ecto.Multi.run(:delete_existing, fn _repo, _changes ->
+      {count, _} = Repo.delete_all(from w in Week, where: w.start_date == ^week.start_date)
+      {:ok, count}
+    end)
     |> Ecto.Multi.run(:tags, fn _repo, _changes ->
       upsert_tags(collect_tag_structs(week))
     end)
@@ -481,10 +490,17 @@ defmodule Sheetwork.Importer do
       Repo.insert(%Week{
         start_date: week.start_date,
         end_date: week.end_date,
-        quote_text: week.quote_text,
-        quote_author: week.quote_author,
         config: week.config
       })
+    end)
+    |> Ecto.Multi.run(:quote, fn _repo, %{week: saved_week} ->
+      case week.quote do
+        nil ->
+          {:ok, nil}
+
+        %Quote{text: text, author: author} ->
+          Repo.insert(%Quote{week_id: saved_week.id, text: text, author: author})
+      end
     end)
     |> Ecto.Multi.run(:days, fn _repo, %{week: saved_week, tags: tag_map} ->
       days =
@@ -496,8 +512,8 @@ defmodule Sheetwork.Importer do
     end)
     |> Repo.transaction()
     |> case do
-      {:ok, %{week: saved_week, days: days}} ->
-        {:ok, %{saved_week | days: days}}
+      {:ok, %{week: saved_week, quote: saved_quote, days: days}} ->
+        {:ok, %{saved_week | quote: saved_quote, days: days}}
 
       {:error, _step, reason, _changes} ->
         {:error, reason}

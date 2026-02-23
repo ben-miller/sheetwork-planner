@@ -18,7 +18,14 @@ defmodule SheetworkWeb.Admin.TagLive do
   def fields do
     [
       name: %{module: Backpex.Fields.Text, label: "Name"},
-      label: %{module: Backpex.Fields.Text, label: "Label"}
+      label: %{module: Backpex.Fields.Text, label: "Label"},
+      days: %{
+        module: Backpex.Fields.HasMany,
+        label: "Days",
+        display_field: :date,
+        live_resource: SheetworkWeb.Admin.DayLive,
+        except: [:index, :new, :edit]
+      }
     ]
   end
 end

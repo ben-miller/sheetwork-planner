@@ -16,7 +16,7 @@ defmodule Sheetwork.Doc.Builder do
 
   alias Sheetwork.Doc
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{Week, ChecklistItem}
+  alias Sheetwork.Schema.{Week, ChecklistItem, Quote}
 
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
   @day_names_short ~w[Mon Tue Wed Thu Fri Sat Sun]
@@ -91,7 +91,8 @@ defmodule Sheetwork.Doc.Builder do
   def from_week(week_id) when is_integer(week_id) do
     week =
       Repo.get!(Week, week_id)
-      |> Repo.preload(
+      |> Repo.preload([
+        :quote,
         days: [
           :tags,
           named_lists: :named_list_items,
@@ -108,7 +109,7 @@ defmodule Sheetwork.Doc.Builder do
             ]
           ]
         ]
-      )
+      ])
 
     from_week(week)
   end
@@ -172,9 +173,10 @@ defmodule Sheetwork.Doc.Builder do
 
   defp item_to_raw_map(%ChecklistItem{text: text}), do: text
 
-  defp maybe_put_quote(data, %Week{quote_text: nil}), do: data
+  defp maybe_put_quote(data, %Week{quote: nil}), do: data
+  defp maybe_put_quote(data, %Week{quote: %Ecto.Association.NotLoaded{}}), do: data
 
-  defp maybe_put_quote(data, %Week{quote_text: text, quote_author: author}) do
+  defp maybe_put_quote(data, %Week{quote: %Quote{text: text, author: author}}) do
     Map.put(data, "quote", %{"text" => text, "author" => author})
   end
 
@@ -311,7 +313,8 @@ defmodule Sheetwork.Doc.Builder do
   defp ensure_preloaded(%Week{id: nil} = week), do: week
 
   defp ensure_preloaded(%Week{days: %Ecto.Association.NotLoaded{}} = week) do
-    Repo.preload(week,
+    Repo.preload(week, [
+      :quote,
       days: [
         :tags,
         named_lists: :named_list_items,
@@ -328,7 +331,7 @@ defmodule Sheetwork.Doc.Builder do
           ]
         ]
       ]
-    )
+    ])
   end
 
   defp ensure_preloaded(%Week{} = week), do: week
