@@ -1,6 +1,9 @@
 defmodule Sheetwork.PdfWorker do
   @moduledoc """
-  Three-layer PDF cache: browser (ETag) → in-memory (ETS) → Postgres → NIF render.
+  Two-layer PDF cache: browser (ETag) → ETS → NIF render.
+
+  Postgres is write-through on every render and read at startup (load_db_cache/0)
+  to pre-warm ETS, avoiding NIF renders after a restart.
 
   Renders are serialized through this GenServer to prevent concurrent NIF calls
   from loading font data multiple times.
@@ -34,8 +37,8 @@ defmodule Sheetwork.PdfWorker do
   end
 
   @doc """
-  Returns `{pdf, etag}`. Hits the GenServer only on ETS miss (Postgres check
-  or NIF render). `doc` is only evaluated if a render is actually needed.
+  Returns `{pdf, etag}`. Hits the GenServer only on ETS miss (NIF render).
+  `doc` is only evaluated if a render is actually needed.
   """
   def render(category, name, doc) do
     case :ets.lookup(@table, {category, name}) do
@@ -49,6 +52,8 @@ defmodule Sheetwork.PdfWorker do
   prewarm task — fast path that avoids NIF renders for already-cached weeks.
   """
   def load_db_cache do
+    ws = Application.get_env(:sheetwork, :worksheets_path)
+
     Repo.all(
       from w in Week,
         where: not is_nil(w.pdf_bytes),
@@ -56,7 +61,11 @@ defmodule Sheetwork.PdfWorker do
     )
     |> Enum.each(fn {start_date, pdf_bytes, pdf_cached_at} ->
       name = "week-#{start_date}"
-      :ets.insert(@table, {{"weekly", name}, pdf_bytes, make_etag(pdf_cached_at)})
+      path = Path.join([ws, "worksheets", "weekly", "#{name}.yml"])
+
+      if file_cached?(path, pdf_cached_at) do
+        :ets.insert(@table, {{"weekly", name}, pdf_bytes, make_etag(pdf_cached_at)})
+      end
     end)
   end
 
@@ -90,17 +99,10 @@ defmodule Sheetwork.PdfWorker do
           {pdf, etag}
 
         [] ->
-          case load_from_db(category, name) do
-            {:ok, pdf, etag} ->
-              :ets.insert(@table, {{category, name}, pdf, etag})
-              {pdf, etag}
-
-            :miss ->
-              pdf = Sheetwork.Pdf.render(doc)
-              etag = persist_to_db(category, name, pdf)
-              :ets.insert(@table, {{category, name}, pdf, etag})
-              {pdf, etag}
-          end
+          pdf = Sheetwork.Pdf.render(doc)
+          etag = persist_to_db(category, name, pdf)
+          :ets.insert(@table, {{category, name}, pdf, etag})
+          {pdf, etag}
       end
 
     {:reply, result, state}
@@ -108,27 +110,11 @@ defmodule Sheetwork.PdfWorker do
 
   @impl true
   def handle_info(%{path: _}, state) do
-    # Clear only ETS — Postgres keeps the last rendered PDF so the next
-    # restart can load it instantly. The next request after a file change
-    # will re-render and update Postgres with the fresh content.
     :ets.delete_all_objects(@table)
     {:noreply, state}
   end
 
   # ── Postgres helpers ──────────────────────────────────────────────────────────
-
-  defp load_from_db("weekly", name) do
-    with [_, date_str] <- Regex.run(~r/week-(\d{4}-\d{2}-\d{2})/, name),
-         {:ok, date} <- Date.from_iso8601(date_str),
-         %Week{pdf_bytes: bytes, pdf_cached_at: cached_at} when is_binary(bytes) <-
-           Repo.get_by(Week, start_date: date) do
-      {:ok, bytes, make_etag(cached_at)}
-    else
-      _ -> :miss
-    end
-  end
-
-  defp load_from_db(_, _), do: :miss
 
   defp persist_to_db("weekly", name, pdf) do
     with [_, date_str] <- Regex.run(~r/week-(\d{4}-\d{2}-\d{2})/, name),
@@ -147,6 +133,16 @@ defmodule Sheetwork.PdfWorker do
   end
 
   defp persist_to_db(_, _, _), do: nil
+
+  # Returns true if the file hasn't been modified since the PDF was cached.
+  defp file_cached?(path, %DateTime{} = cached_at) do
+    case File.stat(path, time: :posix) do
+      {:ok, %{mtime: mtime}} -> mtime <= DateTime.to_unix(cached_at)
+      {:error, _} -> false
+    end
+  end
+
+  defp file_cached?(_, _), do: false
 
   defp make_etag(nil), do: nil
   defp make_etag(%DateTime{} = dt), do: "\"#{DateTime.to_unix(dt)}\""
