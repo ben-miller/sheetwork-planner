@@ -1,0 +1,716 @@
+defmodule Sheetwork.Importer do
+  @moduledoc """
+  YAML → in-memory struct tree, and optionally → DB.
+
+  ## API
+
+      # Build in-memory struct tree (no DB). Used by Doc.Builder.from_yaml_file and live preview.
+      {:ok, week} = Sheetwork.Importer.parse_weekly(path, root_dir: ws_root)
+
+      # Persist to DB. Calls parse_weekly internally then inserts via Ecto.Multi.
+      {:ok, week} = Sheetwork.Importer.import_weekly(path, root_dir: ws_root)
+
+  Returned `%Week{}` structs contain full preloaded associations in both cases.
+  DB-persisted structs additionally carry integer IDs.
+  """
+
+  alias Sheetwork.Repo
+  alias Sheetwork.Schema.{
+    Week, Day, DailySchedule, Routine, Section,
+    ChecklistItem, Hint, NamedList, NamedListItem, Tag
+  }
+
+  import Ecto.Query
+
+  @day_abbrevs ~w[mon tue wed thu fri sat sun]
+
+  # ── Public API ───────────────────────────────────────────────────────────────
+
+  @doc """
+  Parse a weekly YAML file into an in-memory struct tree.
+
+  Returns `{:ok, %Week{}}` with fully populated associations (no DB ids).
+  """
+  def parse_weekly(path, opts \\ []) do
+    root_dir = Keyword.get(opts, :root_dir, Path.dirname(path))
+    data = load_and_merge(path, root_dir)
+    parse_weekly_map(data)
+  rescue
+    e -> {:error, e}
+  end
+
+  @doc """
+  Build an in-memory `%Week{}` struct tree from a pre-merged data map.
+
+  Useful when data is already loaded (e.g. by `Builder.from_data/1` for testing).
+  """
+  def parse_weekly_map(data) when is_map(data) do
+    {:ok, build_week_struct(data)}
+  rescue
+    e -> {:error, e}
+  end
+
+  @doc """
+  Import a weekly YAML file into the database.
+
+  Calls `parse_weekly/2` then persists all records atomically via `Ecto.Multi`.
+  Returns `{:ok, %Week{id: ...}}` with DB ids set.
+  """
+  def import_weekly(path, opts \\ []) do
+    with {:ok, week} <- parse_weekly(path, opts) do
+      persist_week(week)
+    end
+  end
+
+  # ── YAML loading ─────────────────────────────────────────────────────────────
+
+  defp load_and_merge(path, root_dir) do
+    data = YamlElixir.read_from_file!(path)
+
+    case data["base"] do
+      nil ->
+        data
+
+      base_rel ->
+        base_path = Path.join(root_dir, base_rel)
+        base_data = YamlElixir.read_from_file!(base_path)
+        Map.merge(base_data, data)
+    end
+  end
+
+  # ── Struct building ──────────────────────────────────────────────────────────
+
+  defp build_week_struct(data) do
+    dates = generate_dates(data["week_date_range"])
+    day_tags_config = data["day_tags"] || %{}
+
+    tag_map = collect_all_tags(data, dates, day_tags_config)
+
+    config = extract_template_config(data)
+
+    days =
+      Enum.map(dates, fn date ->
+        build_day_struct(date, data, day_tags_config, tag_map)
+      end)
+
+    %Week{
+      start_date: List.first(dates),
+      end_date: List.last(dates),
+      quote_text: get_in(data, ["quote", "text"]),
+      quote_author: get_in(data, ["quote", "author"]),
+      config: config,
+      days: days
+    }
+  end
+
+  # Fields that are purely template-level display config (not per-day computed).
+  # Stored in Week.config so from_week can reconstruct a complete Doc.data.
+  @config_keys ~w[blanklist_width reflection_item_height week_date_range]
+
+  defp extract_template_config(data) do
+    Map.take(data, @config_keys)
+  end
+
+  defp build_day_struct(date, data, day_tags_config, tag_map) do
+    dow = Date.day_of_week(date)
+    abbrev = Enum.at(@day_abbrevs, dow - 1)
+
+    day_tag_names = compute_day_tag_names(date, day_tags_config)
+    day_tags = Enum.map(day_tag_names, &Map.fetch!(tag_map, &1))
+
+    named_lists = build_named_lists(abbrev, day_tags_config)
+    schedule = build_schedule(data, tag_map)
+
+    %Day{
+      date: date,
+      day_of_week: dow,
+      tags: day_tags,
+      named_lists: named_lists,
+      schedule: schedule
+    }
+  end
+
+  # ── Tag collection ───────────────────────────────────────────────────────────
+
+  # Builds a map of %{name => %Tag{}} for every tag name encountered anywhere
+  # in the document: auto-tags, per-day custom tags, item only/except values.
+  defp collect_all_tags(data, dates, day_tags_config) do
+    names =
+      []
+      |> add_auto_tags(dates)
+      |> add_day_custom_tags(day_tags_config)
+      |> add_item_tags(data["daily_checklist_section"]["items"] || [])
+      |> add_item_tags(data["core_habits"] || [])
+      |> add_hint_tags(data["reflection_items"] || [])
+      |> Enum.uniq()
+
+    Map.new(names, fn name -> {name, %Tag{name: name, label: title_case(name)}} end)
+  end
+
+  defp add_auto_tags(acc, dates) do
+    auto =
+      Enum.flat_map(dates, fn date ->
+        dow = Date.day_of_week(date)
+        abbrev = Enum.at(@day_abbrevs, dow - 1)
+        weekend = dow >= 6
+        [abbrev, if(weekend, do: "weekend", else: "weekday")]
+      end)
+
+    acc ++ auto
+  end
+
+  defp add_day_custom_tags(acc, day_tags_config) do
+    custom =
+      Enum.flat_map(day_tags_config, fn {_abbrev, val} ->
+        case val do
+          %{"tags" => tags} -> List.wrap(tags)
+          list when is_list(list) -> list
+          str when is_binary(str) -> [str]
+          _ -> []
+        end
+      end)
+
+    acc ++ custom
+  end
+
+  defp add_item_tags(acc, items) do
+    tags =
+      Enum.flat_map(items, fn
+        item when is_binary(item) ->
+          []
+
+        %{"items" => sub} = item ->
+          List.wrap(item["only"]) ++
+            List.wrap(item["except"]) ++
+            add_item_tags([], sub)
+
+        item when is_map(item) ->
+          List.wrap(item["only"]) ++ List.wrap(item["except"])
+      end)
+
+    acc ++ tags
+  end
+
+  defp add_hint_tags(acc, items) do
+    tags =
+      Enum.flat_map(items, fn
+        item when is_binary(item) -> []
+        item when is_map(item) -> List.wrap(item["only"]) ++ List.wrap(item["except"])
+      end)
+
+    acc ++ tags
+  end
+
+  # ── Day tag computation ──────────────────────────────────────────────────────
+
+  # Returns ordered list of tag names for a given day (same logic as Doc.Tags.compute_day_tags).
+  defp compute_day_tag_names(%Date{} = date, day_tags_config) do
+    dow = Date.day_of_week(date)
+    abbrev = Enum.at(@day_abbrevs, dow - 1)
+    is_weekend = dow >= 6
+
+    base = [abbrev, if(is_weekend, do: "weekend", else: "weekday")]
+
+    custom_raw = Map.get(day_tags_config, abbrev, [])
+
+    custom =
+      case custom_raw do
+        %{"tags" => t} -> List.wrap(t)
+        list when is_list(list) -> list
+        str when is_binary(str) -> [str]
+        _ -> []
+      end
+
+    Enum.reduce(custom, base, fn tag, acc ->
+      if tag in acc, do: acc, else: acc ++ [tag]
+    end)
+  end
+
+  # ── Named lists ──────────────────────────────────────────────────────────────
+
+  defp build_named_lists(abbrev, day_tags_config) do
+    entry = Map.get(day_tags_config, abbrev, [])
+
+    case entry do
+      map when is_map(map) ->
+        map
+        |> Map.delete("tags")
+        |> Enum.with_index(1)
+        |> Enum.map(fn {{name, val}, pos} ->
+          build_named_list(name, val, pos)
+        end)
+
+      _ ->
+        []
+    end
+  end
+
+  defp build_named_list(name, val, _pos) do
+    {display_name, items} =
+      case val do
+        %{"name" => dn, "items" => items} -> {dn, items}
+        %{"name" => dn} -> {dn, []}
+        %{"items" => items} -> {nil, items}
+        list when is_list(list) -> {nil, list}
+        str when is_binary(str) -> {nil, [str]}
+        nil -> {nil, []}
+        _ -> {nil, []}
+      end
+
+    list_items =
+      items
+      |> Enum.with_index(1)
+      |> Enum.map(fn {item, pos} ->
+        case item do
+          text when is_binary(text) ->
+            %NamedListItem{position: pos, text: text, important: false}
+
+          %{"text" => text} = m ->
+            %NamedListItem{position: pos, text: text, important: Map.get(m, "important", false)}
+        end
+      end)
+
+    %NamedList{
+      name: name,
+      display_name: display_name,
+      named_list_items: list_items
+    }
+  end
+
+  # ── Schedule / sections / items ──────────────────────────────────────────────
+
+  defp build_schedule(data, tag_map) do
+    sections = build_sections(data, tag_map)
+
+    routine = %Routine{
+      position: 1,
+      name: "Daily",
+      sections: sections
+    }
+
+    %DailySchedule{
+      routines: [routine]
+    }
+  end
+
+  defp build_sections(data, tag_map) do
+    core_habits_raw = data["core_habits"]
+    daily_section_raw = data["daily_checklist_section"]
+    reflection_raw = data["reflection_items"] || []
+
+    pos = 1
+
+    {sections, _pos} =
+      Enum.reduce(
+        [
+          {:core_habits, core_habits_raw},
+          {:daily, daily_section_raw},
+          {:reflection, reflection_raw}
+        ],
+        {[], pos},
+        fn {kind, raw}, {acc, p} ->
+          case build_section(kind, raw, p, tag_map) do
+            nil -> {acc, p}
+            section -> {acc ++ [section], p + 1}
+          end
+        end
+      )
+
+    sections
+  end
+
+  defp build_section(:core_habits, nil, _pos, _tag_map), do: nil
+  defp build_section(:core_habits, [], _pos, _tag_map), do: nil
+
+  defp build_section(:core_habits, items, pos, tag_map) when is_list(items) do
+    checklist_items = build_checklist_items(items, tag_map)
+
+    %Section{
+      position: pos,
+      type: :checklist,
+      name: "Core Habits",
+      checklist_items: checklist_items,
+      hints: []
+    }
+  end
+
+  defp build_section(:daily, nil, _pos, _tag_map), do: nil
+
+  defp build_section(:daily, section_map, pos, tag_map) when is_map(section_map) do
+    items_raw = section_map["items"] || []
+    checklist_items = build_checklist_items(items_raw, tag_map)
+
+    %Section{
+      position: pos,
+      type: :checklist,
+      name: "Daily",
+      checklist_items: checklist_items,
+      hints: []
+    }
+  end
+
+  defp build_section(:reflection, items, pos, tag_map) when is_list(items) do
+    hints = build_hints(items, tag_map)
+
+    %Section{
+      position: pos,
+      type: :hint,
+      name: "Reflection",
+      checklist_items: [],
+      hints: hints
+    }
+  end
+
+  # ── ChecklistItem building ────────────────────────────────────────────────────
+
+  defp build_checklist_items(items, tag_map) do
+    items
+    |> Enum.with_index(1)
+    |> Enum.map(fn {item, pos} -> build_checklist_item(item, pos, tag_map) end)
+  end
+
+  # Plain string → :item
+  defp build_checklist_item(text, pos, _tag_map) when is_binary(text) do
+    %ChecklistItem{
+      position: pos,
+      type: :item,
+      text: text,
+      important: false,
+      only_tags: [],
+      except_tags: [],
+      children: []
+    }
+  end
+
+  # Dict with insert but no text → :insert
+  defp build_checklist_item(%{"insert" => slot_name} = item, pos, tag_map)
+       when not is_map_key(item, "text") do
+    %ChecklistItem{
+      position: pos,
+      type: :insert,
+      slot_name: slot_name,
+      important: Map.get(item, "important", false),
+      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
+      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      children: []
+    }
+  end
+
+  # Dict with text + sub-items → :sub_checklist
+  defp build_checklist_item(%{"text" => text, "items" => sub_items} = item, pos, tag_map) do
+    children = build_checklist_items(sub_items, tag_map)
+
+    %ChecklistItem{
+      position: pos,
+      type: :sub_checklist,
+      text: text,
+      important: Map.get(item, "important", false),
+      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
+      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      children: children
+    }
+  end
+
+  # Dict with text (and possibly only/except) → :item
+  defp build_checklist_item(%{"text" => text} = item, pos, tag_map) do
+    %ChecklistItem{
+      position: pos,
+      type: :item,
+      text: text,
+      important: Map.get(item, "important", false),
+      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
+      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      children: []
+    }
+  end
+
+  # ── Hint building ─────────────────────────────────────────────────────────────
+
+  defp build_hints(items, tag_map) do
+    items
+    |> Enum.with_index(1)
+    |> Enum.map(fn {item, pos} -> build_hint(item, pos, tag_map) end)
+  end
+
+  defp build_hint(text, pos, _tag_map) when is_binary(text) do
+    %Hint{position: pos, text: text, only_tags: [], except_tags: []}
+  end
+
+  defp build_hint(%{"text" => text} = item, pos, tag_map) do
+    %Hint{
+      position: pos,
+      text: text,
+      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
+      except_tags: resolve_tags(Map.get(item, "except", []), tag_map)
+    }
+  end
+
+  # ── Helpers ──────────────────────────────────────────────────────────────────
+
+  defp resolve_tags(tag_names, tag_map) do
+    tag_names
+    |> List.wrap()
+    |> Enum.flat_map(fn name ->
+      case Map.fetch(tag_map, name) do
+        {:ok, tag} -> [tag]
+        :error -> []
+      end
+    end)
+  end
+
+  defp title_case(slug) do
+    slug
+    |> String.split("-")
+    |> Enum.map(&String.capitalize/1)
+    |> Enum.join(" ")
+  end
+
+  defp generate_dates(%{"start" => start_val, "end" => end_val}) do
+    start_date = parse_date(start_val)
+    end_date = parse_date(end_val)
+    Date.range(start_date, end_date) |> Enum.to_list()
+  end
+
+  defp parse_date(%Date{} = d), do: d
+  defp parse_date(val) when is_binary(val), do: Date.from_iso8601!(val)
+  defp parse_date(val), do: Date.from_iso8601!(to_string(val))
+
+  # ── DB persistence ───────────────────────────────────────────────────────────
+
+  defp persist_week(%Week{} = week) do
+    Ecto.Multi.new()
+    |> Ecto.Multi.run(:tags, fn _repo, _changes ->
+      upsert_tags(collect_tag_structs(week))
+    end)
+    |> Ecto.Multi.run(:week, fn _repo, _changes ->
+      Repo.insert(%Week{
+        start_date: week.start_date,
+        end_date: week.end_date,
+        quote_text: week.quote_text,
+        quote_author: week.quote_author,
+        config: week.config
+      })
+    end)
+    |> Ecto.Multi.run(:days, fn _repo, %{week: saved_week, tags: tag_map} ->
+      days =
+        Enum.map(week.days, fn day ->
+          persist_day(day, saved_week.id, tag_map)
+        end)
+
+      {:ok, days}
+    end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{week: saved_week, days: days}} ->
+        {:ok, %{saved_week | days: days}}
+
+      {:error, _step, reason, _changes} ->
+        {:error, reason}
+    end
+  end
+
+  defp collect_tag_structs(%Week{days: days}) do
+    Enum.flat_map(days, fn day ->
+      day_tags = day.tags
+
+      item_tags =
+        case day.schedule do
+          %DailySchedule{routines: routines} ->
+            Enum.flat_map(routines, fn routine ->
+              Enum.flat_map(routine.sections, fn section ->
+                item_t = Enum.flat_map(section.checklist_items, &item_tags/1)
+                hint_t = Enum.flat_map(section.hints, &hint_tags/1)
+                item_t ++ hint_t
+              end)
+            end)
+
+          _ ->
+            []
+        end
+
+      day_tags ++ item_tags
+    end)
+  end
+
+  defp item_tags(%ChecklistItem{only_tags: o, except_tags: e, children: c}) do
+    o ++ e ++ Enum.flat_map(c, &item_tags/1)
+  end
+
+  defp hint_tags(%Hint{only_tags: o, except_tags: e}), do: o ++ e
+
+  defp upsert_tags(tag_structs) do
+    names = tag_structs |> Enum.map(& &1.name) |> Enum.uniq()
+
+    rows =
+      Enum.map(names, fn name ->
+        tag = Enum.find(tag_structs, &(&1.name == name))
+        now = DateTime.utc_now() |> DateTime.truncate(:second)
+        %{name: name, label: tag.label, inserted_at: now, updated_at: now}
+      end)
+
+    Repo.insert_all(Tag, rows,
+      on_conflict: {:replace, [:label, :updated_at]},
+      conflict_target: :name
+    )
+
+    tags = Repo.all(from t in Tag, where: t.name in ^names)
+    tag_map = Map.new(tags, &{&1.name, &1})
+    {:ok, tag_map}
+  end
+
+  defp persist_day(%Day{} = day, week_id, tag_map) do
+    {:ok, saved_day} =
+      Repo.insert(%Day{
+        date: day.date,
+        day_of_week: day.day_of_week,
+        week_id: week_id
+      })
+
+    # Insert day_tags join rows
+    day_tag_rows =
+      Enum.map(day.tags, fn tag ->
+        %{day_id: saved_day.id, tag_id: tag_map[tag.name].id}
+      end)
+
+    Repo.insert_all("day_tags", day_tag_rows)
+
+    # Named lists
+    named_lists =
+      Enum.map(day.named_lists, fn nl ->
+        persist_named_list(nl, saved_day.id)
+      end)
+
+    # Schedule
+    {:ok, saved_schedule} = Repo.insert(%DailySchedule{day_id: saved_day.id})
+
+    routines =
+      Enum.map(day.schedule.routines, fn routine ->
+        persist_routine(routine, saved_schedule.id, tag_map)
+      end)
+
+    %{
+      saved_day
+      | named_lists: named_lists,
+        schedule: %{saved_schedule | routines: routines}
+    }
+  end
+
+  defp persist_named_list(%NamedList{} = nl, day_id) do
+    {:ok, saved_nl} =
+      Repo.insert(%NamedList{
+        name: nl.name,
+        display_name: nl.display_name,
+        day_id: day_id
+      })
+
+    items =
+      Enum.map(nl.named_list_items, fn item ->
+        {:ok, saved} =
+          Repo.insert(%NamedListItem{
+            position: item.position,
+            text: item.text,
+            important: item.important,
+            named_list_id: saved_nl.id
+          })
+
+        saved
+      end)
+
+    %{saved_nl | named_list_items: items}
+  end
+
+  defp persist_routine(%Routine{} = routine, schedule_id, tag_map) do
+    {:ok, saved_routine} =
+      Repo.insert(%Routine{
+        position: routine.position,
+        name: routine.name,
+        daily_schedule_id: schedule_id
+      })
+
+    sections =
+      Enum.map(routine.sections, fn section ->
+        persist_section(section, saved_routine.id, tag_map)
+      end)
+
+    %{saved_routine | sections: sections}
+  end
+
+  defp persist_section(%Section{} = section, routine_id, tag_map) do
+    {:ok, saved_section} =
+      Repo.insert(%Section{
+        position: section.position,
+        type: section.type,
+        name: section.name,
+        routine_id: routine_id
+      })
+
+    items =
+      Enum.map(section.checklist_items, fn item ->
+        persist_checklist_item(item, saved_section.id, nil, tag_map)
+      end)
+
+    hints =
+      Enum.map(section.hints, fn hint ->
+        persist_hint(hint, saved_section.id, tag_map)
+      end)
+
+    %{saved_section | checklist_items: items, hints: hints}
+  end
+
+  defp persist_checklist_item(%ChecklistItem{} = item, section_id, parent_id, tag_map) do
+    {:ok, saved} =
+      Repo.insert(%ChecklistItem{
+        position: item.position,
+        type: item.type,
+        text: item.text,
+        important: item.important,
+        slot_name: item.slot_name,
+        section_id: section_id,
+        parent_id: parent_id
+      })
+
+    insert_join_tags("checklist_item_only_tags", :checklist_item_id, saved.id, item.only_tags, tag_map)
+    insert_join_tags("checklist_item_except_tags", :checklist_item_id, saved.id, item.except_tags, tag_map)
+
+    children =
+      Enum.map(item.children, fn child ->
+        persist_checklist_item(child, section_id, saved.id, tag_map)
+      end)
+
+    %{saved | only_tags: resolve_saved_tags(item.only_tags, tag_map),
+              except_tags: resolve_saved_tags(item.except_tags, tag_map),
+              children: children}
+  end
+
+  defp persist_hint(%Hint{} = hint, section_id, tag_map) do
+    {:ok, saved} =
+      Repo.insert(%Hint{
+        position: hint.position,
+        text: hint.text,
+        section_id: section_id
+      })
+
+    insert_join_tags("hint_only_tags", :hint_id, saved.id, hint.only_tags, tag_map)
+    insert_join_tags("hint_except_tags", :hint_id, saved.id, hint.except_tags, tag_map)
+
+    %{saved | only_tags: resolve_saved_tags(hint.only_tags, tag_map),
+              except_tags: resolve_saved_tags(hint.except_tags, tag_map)}
+  end
+
+  defp insert_join_tags(_table, _fk, _id, [], _tag_map), do: :ok
+
+  defp insert_join_tags(table, fk_col, id, tags, tag_map) do
+    rows =
+      Enum.map(tags, fn tag ->
+        saved_tag = tag_map[tag.name]
+        %{fk_col => id, tag_id: saved_tag.id}
+      end)
+
+    Repo.insert_all(table, rows)
+    :ok
+  end
+
+  defp resolve_saved_tags(tags, tag_map) do
+    Enum.map(tags, fn tag -> tag_map[tag.name] end)
+  end
+end

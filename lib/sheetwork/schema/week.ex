@@ -9,6 +9,7 @@ defmodule Sheetwork.Schema.Week do
     field :end_date, :date
     field :quote_text, :string
     field :quote_author, :string
+    field :config, :map, default: %{}
 
     has_many :days, Day
 
@@ -17,7 +18,7 @@ defmodule Sheetwork.Schema.Week do
 
   def changeset(week, attrs) do
     week
-    |> cast(attrs, [:start_date, :end_date, :quote_text, :quote_author])
+    |> cast(attrs, [:start_date, :end_date, :quote_text, :quote_author, :config])
     |> validate_required([:start_date, :end_date])
   end
 end

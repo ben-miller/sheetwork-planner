@@ -1,17 +1,23 @@
 defmodule Sheetwork.Doc.Builder do
   @moduledoc """
-  Builds a `%Sheetwork.Doc{}` from a YAML file or a pre-loaded map.
+  Builds a `%Sheetwork.Doc{}` from a YAML file, a pre-loaded map, or a
+  `%Sheetwork.Schema.Week{}` struct.
 
-  Handles:
-  - Base file merging (`base:` key in instance YAML)
-  - Tag filtering, insert expansion (weekly template)
-  - Date generation and formatting (weekly template)
+  The `%Week{}` struct is the canonical in-memory representation for both
+  YAML and DB-loaded data. All business logic (tag filtering, insert expansion,
+  date formatting) lives in `from_week/1`.
+
+  ## Two render paths, one resolution function
+
+      YAML ──► Importer.parse_weekly ──► %Week{} ─┐
+                                                   ├──► from_week ──► %Doc{} ──► Pdf.render
+      DB ──── Repo.preload(Week, deep) ────────────┘
   """
 
   alias Sheetwork.Doc
-  alias Sheetwork.Doc.Tags
+  alias Sheetwork.Repo
+  alias Sheetwork.Schema.{Week, ChecklistItem}
 
-  @day_abbrevs ~w[mon tue wed thu fri sat sun]
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
   @day_names_short ~w[Mon Tue Wed Thu Fri Sat Sun]
   @month_names_long ~w[January February March April May June
@@ -28,107 +34,273 @@ defmodule Sheetwork.Doc.Builder do
   """
   def from_yaml_file(path, opts \\ []) do
     root_dir = Keyword.get(opts, :root_dir, Path.dirname(path))
-    data = YamlElixir.read_from_file!(path)
 
     data =
-      case data["base"] do
-        nil ->
-          data
-
-        base_rel ->
-          base_path = Path.join(root_dir, base_rel)
-          base_data = YamlElixir.read_from_file!(base_path)
-          # Instance values override base values
-          Map.merge(base_data, data)
-      end
+      YamlElixir.read_from_file!(path)
+      |> merge_base(root_dir)
 
     from_data(data)
   end
 
   @doc """
   Build a Doc from a pre-loaded (and optionally pre-merged) map.
+
+  For basic templates, wraps the data directly. For weekly templates,
+  routes through `Importer.parse_weekly_map/1` and `from_week/1` so all
+  resolution logic lives in one place.
   """
   def from_data(%{"template" => "basic"} = data) do
     %Doc{template: "basic", data: data}
   end
 
   def from_data(%{"template" => "weekly"} = data) do
-    %Doc{template: "weekly", data: resolve_weekly(data)}
+    {:ok, week} = Sheetwork.Importer.parse_weekly_map(data)
+    from_week(week)
   end
 
   def from_data(data) do
     %Doc{template: Map.get(data, "template", "basic"), data: data}
   end
 
-  # ── Weekly resolution ────────────────────────────────────────────────────────
+  defp merge_base(data, root_dir) do
+    case data["base"] do
+      nil ->
+        data
 
-  defp resolve_weekly(data) do
-    dates = generate_dates(data["week_date_range"])
-    day_tags_config = data["day_tags"] || %{}
+      base_rel ->
+        base_path = Path.join(root_dir, base_rel)
+        base_data = YamlElixir.read_from_file!(base_path)
+        Map.merge(base_data, data)
+    end
+  end
 
-    all_day_tags = Enum.map(dates, &Tags.compute_day_tags(&1, day_tags_config))
+  @doc """
+  Build a Doc from a `%Week{}` struct (in-memory or DB-loaded).
+
+  Accepts either a `%Week{}` with preloaded associations, or an integer
+  week id (will load from DB with full preloads).
+
+  This is the single canonical resolution function: tag filtering, insert
+  expansion, and date formatting all live here.
+  """
+  def from_week(%Week{} = week) do
+    week = ensure_preloaded(week)
+    %Doc{template: "weekly", data: resolve_from_week(week)}
+  end
+
+  def from_week(week_id) when is_integer(week_id) do
+    week =
+      Repo.get!(Week, week_id)
+      |> Repo.preload(
+        days: [
+          :tags,
+          named_lists: :named_list_items,
+          schedule: [
+            routines: [
+              sections: [
+                checklist_items: [
+                  :only_tags,
+                  :except_tags,
+                  children: [:only_tags, :except_tags]
+                ],
+                hints: [:only_tags, :except_tags]
+              ]
+            ]
+          ]
+        ]
+      )
+
+    from_week(week)
+  end
+
+  # ── Week resolution ───────────────────────────────────────────────────────────
+
+  defp resolve_from_week(%Week{} = week) do
+    dates = Enum.map(week.days, & &1.date)
 
     col_labels = Enum.map(dates, &format_weekday_long/1)
+    all_day_tags = Enum.map(week.days, fn day -> Enum.map(day.tags, & &1.name) end)
 
-    days =
-      [dates, all_day_tags]
-      |> Enum.zip()
-      |> Enum.map(fn {date, tags} ->
-        inserts = Tags.compute_day_inserts(date, day_tags_config)
+    days = Enum.map(week.days, &resolve_day/1)
 
-        checklist_section =
-          data["daily_checklist_section"]
-          |> expand_and_filter_section(inserts, tags)
+    base = week.config || %{}
 
-        reflection_items =
-          data
-          |> Map.get("reflection_items", [])
-          |> Tags.filter_items(tags)
-
-        {task_names, tag_list} =
-          day_tags_config
-          |> Map.get(abbrev_for(date))
-          |> extract_task_names_and_tags()
-
-        %{
-          "date_long" => format_date_long(date),
-          "date_short" => format_date_short(date),
-          "task_names" => task_names,
-          "tag_list" => tag_list,
-          "checklist_section" => checklist_section,
-          "reflection_items" => reflection_items
-        }
-      end)
-
-    data
+    base
+    |> Map.put("template", "weekly")
     |> Map.put("week_header", week_header(dates))
     |> Map.put("col_labels", col_labels)
     |> Map.put("all_day_tags", all_day_tags)
     |> Map.put("dates", Enum.map(dates, &Date.to_iso8601/1))
     |> Map.put("days", days)
+    |> maybe_put_quote(week)
   end
 
-  defp expand_and_filter_section(section, inserts, tags) do
-    section
-    |> Map.update("items", [], &Tags.expand_inserts(&1, inserts))
-    |> Tags.filter_section(tags)
+  defp maybe_put_quote(data, %Week{quote_text: nil}), do: data
+
+  defp maybe_put_quote(data, %Week{quote_text: text, quote_author: author}) do
+    Map.put(data, "quote", %{"text" => text, "author" => author})
   end
+
+  defp resolve_day(day) do
+    day_tag_names = MapSet.new(day.tags, & &1.name)
+
+    routine = hd(day.schedule.routines)
+
+    core_habits_section = Enum.find(routine.sections, &(&1.name == "Core Habits"))
+    daily_section = Enum.find(routine.sections, &(&1.name == "Daily"))
+    reflection_section = Enum.find(routine.sections, &(&1.name == "Reflection"))
+
+    core_items = if core_habits_section, do: core_habits_section.checklist_items, else: []
+    daily_items = if daily_section, do: daily_section.checklist_items, else: []
+    all_items = core_items ++ daily_items
+
+    filtered_items = filter_and_expand_items(all_items, day, day_tag_names)
+
+    checklist_section = %{
+      "layout" => "flow",
+      "num_cols" => 3,
+      "items" => filtered_items
+    }
+
+    reflection_items =
+      if reflection_section do
+        reflection_section.hints
+        |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+        |> Enum.map(&hint_to_output/1)
+      else
+        []
+      end
+
+    task_names =
+      Enum.flat_map(day.named_lists, fn nl ->
+        Enum.map(nl.named_list_items, & &1.text)
+      end)
+
+    tag_list = Enum.map(day.tags, & &1.name)
+
+    %{
+      "date_long" => format_date_long(day.date),
+      "date_short" => format_date_short(day.date),
+      "task_names" => task_names,
+      "tag_list" => tag_list,
+      "checklist_section" => checklist_section,
+      "reflection_items" => reflection_items
+    }
+  end
+
+  # ── Item filtering and insert expansion ──────────────────────────────────────
+
+  defp filter_and_expand_items(items, day, day_tag_names) do
+    items
+    |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+    |> Enum.flat_map(&expand_item(&1, day, day_tag_names))
+  end
+
+  defp expand_item(%ChecklistItem{type: :insert} = item, day, _day_tag_names) do
+    named_list = Enum.find(day.named_lists, &(&1.name == item.slot_name))
+    force_important = item.important
+
+    case named_list do
+      nil ->
+        []
+
+      nl ->
+        list_items =
+          Enum.map(nl.named_list_items, fn nli ->
+            if force_important or nli.important do
+              %{"text" => nli.text, "important" => true}
+            else
+              nli.text
+            end
+          end)
+
+        if nl.display_name && list_items != [] do
+          parent = %{"text" => nl.display_name, "items" => list_items}
+          parent = if force_important, do: Map.put(parent, "important", true), else: parent
+          [parent]
+        else
+          list_items
+        end
+    end
+  end
+
+  defp expand_item(%ChecklistItem{type: :sub_checklist} = item, day, day_tag_names) do
+    children =
+      item.children
+      |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+      |> Enum.flat_map(&expand_item(&1, day, day_tag_names))
+
+    result = %{"text" => item.text, "items" => children}
+    result = if item.important, do: Map.put(result, "important", true), else: result
+    [result]
+  end
+
+  defp expand_item(%ChecklistItem{type: :item} = item, _day, _day_tag_names) do
+    text = item.text
+
+    if item.important do
+      [%{"text" => text, "important" => true}]
+    else
+      [text]
+    end
+  end
+
+  # ── Hint output ──────────────────────────────────────────────────────────────
+
+  # Hints that had no tag conditions were originally plain strings; preserve that
+  # form so callers (and tests) see the same types as the old map-based path.
+  defp hint_to_output(%{only_tags: [], except_tags: []} = hint), do: hint.text
+  defp hint_to_output(hint), do: %{"text" => hint.text}
+
+  # ── Tag matching (struct-based) ──────────────────────────────────────────────
+
+  defp matches_tag_structs?(item, day_tag_names) do
+    only_names = Enum.map(item.only_tags, & &1.name)
+    except_names = Enum.map(item.except_tags, & &1.name)
+
+    pass_only =
+      if only_names == [],
+        do: true,
+        else: Enum.any?(only_names, &MapSet.member?(day_tag_names, &1))
+
+    pass_except =
+      if except_names == [],
+        do: true,
+        else: not Enum.any?(except_names, &MapSet.member?(day_tag_names, &1))
+
+    pass_only and pass_except
+  end
+
+  # ── Preload guard ────────────────────────────────────────────────────────────
+
+  # If the week's days are not loaded yet (e.g. freshly returned from import_weekly),
+  # we attempt a full preload. For in-memory structs (no id), skip.
+  defp ensure_preloaded(%Week{id: nil} = week), do: week
+
+  defp ensure_preloaded(%Week{days: %Ecto.Association.NotLoaded{}} = week) do
+    Repo.preload(week,
+      days: [
+        :tags,
+        named_lists: :named_list_items,
+        schedule: [
+          routines: [
+            sections: [
+              checklist_items: [
+                :only_tags,
+                :except_tags,
+                children: [:only_tags, :except_tags]
+              ],
+              hints: [:only_tags, :except_tags]
+            ]
+          ]
+        ]
+      ]
+    )
+  end
+
+  defp ensure_preloaded(%Week{} = week), do: week
 
   # ── Date utilities ───────────────────────────────────────────────────────────
-
-  defp generate_dates(%{"start" => start_val, "end" => end_val}) do
-    start_date = parse_date(start_val)
-    end_date = parse_date(end_val)
-    Date.range(start_date, end_date) |> Enum.to_list()
-  end
-
-  defp parse_date(%Date{} = d), do: d
-  defp parse_date(val) when is_binary(val), do: Date.from_iso8601!(val)
-  defp parse_date(val), do: Date.from_iso8601!(to_string(val))
-
-  defp abbrev_for(%Date{} = date) do
-    Enum.at(@day_abbrevs, Date.day_of_week(date) - 1)
-  end
 
   defp format_weekday_long(%Date{} = date) do
     Enum.at(@day_names_long, Date.day_of_week(date) - 1)
@@ -167,33 +339,4 @@ defmodule Sheetwork.Doc.Builder do
   defp ordinal_suffix(n) when n in [2, 22], do: "nd"
   defp ordinal_suffix(n) when n in [3, 23], do: "rd"
   defp ordinal_suffix(_), do: "th"
-
-  # ── Day summary extraction ───────────────────────────────────────────────────
-
-  defp extract_task_names_and_tags(nil), do: {[], []}
-  defp extract_task_names_and_tags(entry) when is_list(entry), do: {[], entry}
-
-  defp extract_task_names_and_tags(entry) when is_map(entry) do
-    tag_list = entry |> Map.get("tags", []) |> List.wrap()
-
-    task_names =
-      entry
-      |> Enum.reject(fn {k, _} -> k == "tags" end)
-      |> Enum.flat_map(fn {_key, val} ->
-        items =
-          case val do
-            list when is_list(list) -> list
-            %{"items" => items} -> items
-            other -> [other]
-          end
-
-        Enum.flat_map(items, fn
-          %{"text" => text} -> [text]
-          text when is_binary(text) -> [text]
-          _ -> []
-        end)
-      end)
-
-    {task_names, tag_list}
-  end
 end
