@@ -17,7 +17,7 @@ defmodule Sheetwork.Importer do
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
     Week, Day, DailySchedule, Routine, Section,
-    ChecklistItem, Hint, NamedList, NamedListItem, Tag, Quote
+    ChecklistItem, Hint, Insertion, InsertionItem, Tag, Quote
   }
 
   import Ecto.Query
@@ -123,14 +123,14 @@ defmodule Sheetwork.Importer do
     day_tag_names = compute_day_tag_names(date, day_tags_config)
     day_tags = Enum.map(day_tag_names, &Map.fetch!(tag_map, &1))
 
-    named_lists = build_named_lists(abbrev, day_tags_config)
+    insertions = build_insertions(abbrev, day_tags_config)
     schedule = build_schedule(data, tag_map)
 
     %Day{
       date: date,
       day_of_week: dow,
       tags: day_tags,
-      named_lists: named_lists,
+      insertions: insertions,
       schedule: schedule
     }
   end
@@ -242,9 +242,9 @@ defmodule Sheetwork.Importer do
     end)
   end
 
-  # ── Named lists ──────────────────────────────────────────────────────────────
+  # ── Insertions ───────────────────────────────────────────────────────────────
 
-  defp build_named_lists(abbrev, day_tags_config) do
+  defp build_insertions(abbrev, day_tags_config) do
     entry = Map.get(day_tags_config, abbrev, [])
 
     case entry do
@@ -253,7 +253,7 @@ defmodule Sheetwork.Importer do
         |> Map.delete("tags")
         |> Enum.with_index(1)
         |> Enum.map(fn {{name, val}, pos} ->
-          build_named_list(name, val, pos)
+          build_insertion(name, val, pos)
         end)
 
       _ ->
@@ -261,7 +261,7 @@ defmodule Sheetwork.Importer do
     end
   end
 
-  defp build_named_list(name, val, _pos) do
+  defp build_insertion(name, val, _pos) do
     {display_name, items} =
       case val do
         %{"name" => dn, "items" => items} -> {dn, items}
@@ -273,23 +273,23 @@ defmodule Sheetwork.Importer do
         _ -> {nil, []}
       end
 
-    list_items =
+    insertion_items =
       items
       |> Enum.with_index(1)
       |> Enum.map(fn {item, pos} ->
         case item do
           text when is_binary(text) ->
-            %NamedListItem{position: pos, text: text, important: false}
+            %InsertionItem{position: pos, text: text, important: false}
 
           %{"text" => text} = m ->
-            %NamedListItem{position: pos, text: text, important: Map.get(m, "important", false)}
+            %InsertionItem{position: pos, text: text, important: Map.get(m, "important", false)}
         end
       end)
 
-    %NamedList{
+    %Insertion{
       name: name,
       display_name: display_name,
-      named_list_items: list_items
+      insertion_items: insertion_items
     }
   end
 
@@ -585,10 +585,10 @@ defmodule Sheetwork.Importer do
 
     Repo.insert_all("day_tags", day_tag_rows)
 
-    # Named lists
-    named_lists =
-      Enum.map(day.named_lists, fn nl ->
-        persist_named_list(nl, saved_day.id)
+    # Insertions
+    insertions =
+      Enum.map(day.insertions, fn ins ->
+        persist_insertion(ins, saved_day.id)
       end)
 
     # Schedule
@@ -601,33 +601,33 @@ defmodule Sheetwork.Importer do
 
     %{
       saved_day
-      | named_lists: named_lists,
+      | insertions: insertions,
         schedule: %{saved_schedule | routines: routines}
     }
   end
 
-  defp persist_named_list(%NamedList{} = nl, day_id) do
-    {:ok, saved_nl} =
-      Repo.insert(%NamedList{
-        name: nl.name,
-        display_name: nl.display_name,
+  defp persist_insertion(%Insertion{} = ins, day_id) do
+    {:ok, saved_ins} =
+      Repo.insert(%Insertion{
+        name: ins.name,
+        display_name: ins.display_name,
         day_id: day_id
       })
 
     items =
-      Enum.map(nl.named_list_items, fn item ->
+      Enum.map(ins.insertion_items, fn item ->
         {:ok, saved} =
-          Repo.insert(%NamedListItem{
+          Repo.insert(%InsertionItem{
             position: item.position,
             text: item.text,
             important: item.important,
-            named_list_id: saved_nl.id
+            insertion_id: saved_ins.id
           })
 
         saved
       end)
 
-    %{saved_nl | named_list_items: items}
+    %{saved_ins | insertion_items: items}
   end
 
   defp persist_routine(%Routine{} = routine, schedule_id, tag_map) do

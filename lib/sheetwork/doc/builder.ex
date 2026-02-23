@@ -95,7 +95,7 @@ defmodule Sheetwork.Doc.Builder do
         :quote,
         days: [
           :tags,
-          named_lists: :named_list_items,
+          insertions: :insertion_items,
           schedule: [
             routines: [
               sections: [
@@ -207,8 +207,8 @@ defmodule Sheetwork.Doc.Builder do
       end
 
     task_names =
-      Enum.flat_map(day.named_lists, fn nl ->
-        Enum.map(nl.named_list_items, & &1.text)
+      Enum.flat_map(day.insertions, fn ins ->
+        Enum.map(ins.insertion_items, & &1.text)
       end)
 
     tag_list = Enum.map(day.tags, & &1.name)
@@ -232,16 +232,16 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   defp expand_item(%ChecklistItem{type: :insert} = item, day, _day_tag_names) do
-    named_list = Enum.find(day.named_lists, &(&1.name == item.slot_name))
+    insertion = Enum.find(day.insertions, &(&1.name == item.slot_name))
     force_important = item.important
 
-    case named_list do
+    case insertion do
       nil ->
         []
 
-      nl ->
+      ins ->
         list_items =
-          Enum.map(nl.named_list_items, fn nli ->
+          Enum.map(ins.insertion_items, fn nli ->
             if force_important or nli.important do
               %{"text" => nli.text, "important" => true}
             else
@@ -249,8 +249,8 @@ defmodule Sheetwork.Doc.Builder do
             end
           end)
 
-        if nl.display_name && list_items != [] do
-          parent = %{"text" => nl.display_name, "items" => list_items}
+        if ins.display_name && list_items != [] do
+          parent = %{"text" => ins.display_name, "items" => list_items}
           parent = if force_important, do: Map.put(parent, "important", true), else: parent
           [parent]
         else
@@ -317,7 +317,7 @@ defmodule Sheetwork.Doc.Builder do
       :quote,
       days: [
         :tags,
-        named_lists: :named_list_items,
+        insertions: :insertion_items,
         schedule: [
           routines: [
             sections: [

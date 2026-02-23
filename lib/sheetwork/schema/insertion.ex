@@ -1,21 +1,23 @@
-defmodule Sheetwork.Schema.NamedList do
+defmodule Sheetwork.Schema.Insertion do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.{Day, NamedListItem}
+  alias Sheetwork.Schema.{Day, InsertionItem}
 
-  schema "named_lists" do
+  schema "insertions" do
     field :name, :string
     field :display_name, :string
 
     belongs_to :day, Day
-    has_many :named_list_items, NamedListItem
+    has_many :insertion_items, InsertionItem
 
     timestamps(type: :utc_datetime)
   end
 
-  def changeset(list, attrs) do
-    list
+  def changeset(insertion, attrs, _metadata), do: changeset(insertion, attrs)
+
+  def changeset(insertion, attrs) do
+    insertion
     |> cast(attrs, [:name, :display_name, :day_id])
     |> validate_required([:name, :day_id])
     |> foreign_key_constraint(:day_id)

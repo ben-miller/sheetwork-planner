@@ -2,7 +2,7 @@ defmodule Sheetwork.Schema.Day do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.{Week, DailySchedule, NamedList, Tag}
+  alias Sheetwork.Schema.{Week, DailySchedule, Insertion, Tag}
 
   schema "days" do
     field :date, :date
@@ -10,7 +10,7 @@ defmodule Sheetwork.Schema.Day do
 
     belongs_to :week, Week
     has_one :schedule, DailySchedule
-    has_many :named_lists, NamedList
+    has_many :insertions, Insertion
     many_to_many :tags, Tag, join_through: "day_tags"
 
     timestamps(type: :utc_datetime)

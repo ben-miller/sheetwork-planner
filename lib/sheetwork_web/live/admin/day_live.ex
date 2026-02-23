@@ -31,6 +31,13 @@ defmodule SheetworkWeb.Admin.DayLive do
         display_field: :name,
         live_resource: SheetworkWeb.Admin.TagLive,
         except: [:new, :edit]
+      },
+      insertions: %{
+        module: Backpex.Fields.HasMany,
+        label: "Insertions",
+        display_field: :name,
+        live_resource: SheetworkWeb.Admin.InsertionLive,
+        except: [:index, :new, :edit]
       }
     ]
   end
