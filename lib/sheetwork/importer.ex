@@ -323,48 +323,40 @@ defmodule Sheetwork.Importer do
   end
 
   defp add_daily_routines(acc, routines_raw, tag_map) do
-    daily =
-      Enum.map(routines_raw, fn r ->
-        all_items = r["items"] || []
-        regular_items = Enum.reject(all_items, &hint_item?/1)
-        hint_items = Enum.filter(all_items, &hint_item?/1)
+    daily = Enum.map(routines_raw, &build_daily_routine(&1, tag_map))
+    acc ++ daily
+  end
 
-        sections =
-          []
-          |> add_checklist_section_if(regular_items, tag_map)
-          |> add_hint_section_if(hint_items, tag_map)
-          |> Enum.with_index(1)
-          |> Enum.map(fn {s, pos} -> %{s | position: pos} end)
+  defp build_daily_routine(r, tag_map) do
+    all_items = r["items"] || []
 
-        %Routine{
-          position: 0,
-          name: r["name"],
-          only_tags: resolve_tags(r["only"] || [], tag_map),
-          except_tags: resolve_tags(r["except"] || [], tag_map),
-          sections: sections
-        }
+    sections =
+      all_items
+      |> Enum.chunk_by(&hint_item?/1)
+      |> Enum.with_index(1)
+      |> Enum.map(fn {group, pos} ->
+        if hint_item?(hd(group)) do
+          %Section{position: pos, type: :hint, name: nil,
+                   checklist_items: [], hints: build_hints(group, tag_map)}
+        else
+          %Section{position: pos, type: :checklist, name: nil,
+                   checklist_items: build_checklist_items(group, tag_map), hints: []}
+        end
       end)
 
-    acc ++ daily
+    %Routine{
+      position: 0,
+      name: r["name"],
+      only_tags: resolve_tags(r["only"] || [], tag_map),
+      except_tags: resolve_tags(r["except"] || [], tag_map),
+      sections: sections
+    }
   end
 
   defp hint_item?(item) when is_binary(item), do: false
   defp hint_item?(%{"hint" => true}), do: true
   defp hint_item?(_), do: false
 
-  defp add_checklist_section_if(acc, [], _tag_map), do: acc
-
-  defp add_checklist_section_if(acc, items, tag_map) do
-    acc ++ [%Section{position: 0, type: :checklist, name: nil,
-                     checklist_items: build_checklist_items(items, tag_map), hints: []}]
-  end
-
-  defp add_hint_section_if(acc, [], _tag_map), do: acc
-
-  defp add_hint_section_if(acc, items, tag_map) do
-    acc ++ [%Section{position: 0, type: :hint, name: nil,
-                     checklist_items: [], hints: build_hints(items, tag_map)}]
-  end
 
   defp maybe_add_reflection_routine(acc, nil, _tag_map), do: acc
   defp maybe_add_reflection_routine(acc, [], _tag_map), do: acc
@@ -389,6 +381,11 @@ defmodule Sheetwork.Importer do
     |> Enum.map(fn {item, pos} -> build_checklist_item(item, pos, tag_map) end)
   end
 
+  # "---" string → anonymous :separator
+  defp build_checklist_item("---", pos, _tag_map) do
+    %ChecklistItem{position: pos, type: :separator, only_tags: [], except_tags: [], children: []}
+  end
+
   # Plain string → :item
   defp build_checklist_item(text, pos, _tag_map) when is_binary(text) do
     %ChecklistItem{
@@ -398,6 +395,42 @@ defmodule Sheetwork.Importer do
       important: false,
       only_tags: [],
       except_tags: [],
+      children: []
+    }
+  end
+
+  # Dict with type: separator → named :separator (label from `name` or `text`)
+  defp build_checklist_item(%{"type" => "separator"} = item, pos, tag_map) do
+    label = item["name"] || item["text"]
+    %ChecklistItem{
+      position: pos,
+      type: :separator,
+      text: label,
+      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
+      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      children: []
+    }
+  end
+
+  # Dict with separator key → named :separator (e.g. `separator: Bedtime`)
+  defp build_checklist_item(%{"separator" => label} = item, pos, tag_map) do
+    %ChecklistItem{
+      position: pos,
+      type: :separator,
+      text: if(label == true, do: nil, else: label),
+      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
+      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      children: []
+    }
+  end
+
+  # Dict with text "---" → anonymous :separator (can carry only/except for tag filtering)
+  defp build_checklist_item(%{"text" => "---"} = item, pos, tag_map) do
+    %ChecklistItem{
+      position: pos,
+      type: :separator,
+      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
+      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
       children: []
     }
   end

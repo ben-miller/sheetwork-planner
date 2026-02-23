@@ -146,6 +146,9 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     [%{item | children: expanded}]
   end
 
+  defp expand_item(%ChecklistItem{type: type} = item, _insertions)
+       when type in [:item, :separator], do: [item]
+
   defp expand_item(item, _insertions), do: [item]
 
   # ── Render ────────────────────────────────────────────────────────────────────
@@ -301,6 +304,16 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         </li>
       </ul>
     </div>
+    """
+  end
+
+  defp render_item(%{item: %ChecklistItem{type: :separator}} = assigns) do
+    ~H"""
+    <li class="flex items-center gap-2 py-0.5">
+      <div class="flex-1 border-t border-base-300" />
+      <span :if={@item.text} class="text-xs text-base-content/40 italic shrink-0"><%= @item.text %></span>
+      <div :if={@item.text} class="flex-1 border-t border-base-300" />
+    </li>
     """
   end
 

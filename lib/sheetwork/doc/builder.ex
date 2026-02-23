@@ -173,6 +173,8 @@ defmodule Sheetwork.Doc.Builder do
     end
   end
 
+  defp item_to_raw_map(%ChecklistItem{type: :separator, text: nil}), do: "---"
+  defp item_to_raw_map(%ChecklistItem{type: :separator, text: text}), do: %{"separator" => text}
   defp item_to_raw_map(%ChecklistItem{text: text}), do: text
 
   defp maybe_put_quote(data, %Week{quote: nil}), do: data
@@ -280,6 +282,9 @@ defmodule Sheetwork.Doc.Builder do
     result = if item.important, do: Map.put(result, "important", true), else: result
     [result]
   end
+
+  defp expand_item(%ChecklistItem{type: :separator, text: nil}, _day, _day_tag_names), do: ["---"]
+  defp expand_item(%ChecklistItem{type: :separator, text: text}, _day, _day_tag_names), do: [%{"separator" => text}]
 
   defp expand_item(%ChecklistItem{type: :item} = item, _day, _day_tag_names) do
     text = item.text

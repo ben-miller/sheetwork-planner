@@ -6,7 +6,7 @@ defmodule Sheetwork.Schema.ChecklistItem do
 
   schema "checklist_items" do
     field :position, :integer
-    field :type, Ecto.Enum, values: [:item, :sub_checklist, :insert]
+    field :type, Ecto.Enum, values: [:item, :sub_checklist, :insert, :separator]
     field :text, :string
     field :important, :boolean, default: false
     field :slot_name, :string
