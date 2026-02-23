@@ -325,25 +325,45 @@ defmodule Sheetwork.Importer do
   defp add_daily_routines(acc, routines_raw, tag_map) do
     daily =
       Enum.map(routines_raw, fn r ->
-        items = r["items"] || []
-        section = %Section{
-          position: 1,
-          type: :checklist,
-          name: r["name"],
-          checklist_items: build_checklist_items(items, tag_map),
-          hints: []
-        }
+        all_items = r["items"] || []
+        regular_items = Enum.reject(all_items, &hint_item?/1)
+        hint_items = Enum.filter(all_items, &hint_item?/1)
+
+        sections =
+          []
+          |> add_checklist_section_if(regular_items, tag_map)
+          |> add_hint_section_if(hint_items, tag_map)
+          |> Enum.with_index(1)
+          |> Enum.map(fn {s, pos} -> %{s | position: pos} end)
 
         %Routine{
           position: 0,
           name: r["name"],
           only_tags: resolve_tags(r["only"] || [], tag_map),
           except_tags: resolve_tags(r["except"] || [], tag_map),
-          sections: [section]
+          sections: sections
         }
       end)
 
     acc ++ daily
+  end
+
+  defp hint_item?(item) when is_binary(item), do: false
+  defp hint_item?(%{"hint" => true}), do: true
+  defp hint_item?(_), do: false
+
+  defp add_checklist_section_if(acc, [], _tag_map), do: acc
+
+  defp add_checklist_section_if(acc, items, tag_map) do
+    acc ++ [%Section{position: 0, type: :checklist, name: nil,
+                     checklist_items: build_checklist_items(items, tag_map), hints: []}]
+  end
+
+  defp add_hint_section_if(acc, [], _tag_map), do: acc
+
+  defp add_hint_section_if(acc, items, tag_map) do
+    acc ++ [%Section{position: 0, type: :hint, name: nil,
+                     checklist_items: [], hints: build_hints(items, tag_map)}]
   end
 
   defp maybe_add_reflection_routine(acc, nil, _tag_map), do: acc
