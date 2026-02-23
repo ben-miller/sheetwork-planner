@@ -10,6 +10,8 @@ defmodule Sheetwork.Schema.Week do
     field :quote_text, :string
     field :quote_author, :string
     field :config, :map, default: %{}
+    field :pdf_bytes, :binary
+    field :pdf_cached_at, :utc_datetime
 
     has_many :days, Day
 
