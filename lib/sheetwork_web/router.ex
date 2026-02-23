@@ -20,6 +20,8 @@ defmodule SheetworkWeb.Router do
     pipe_through :browser
     backpex_routes()
 
+    get "/", PageController, :admin_redirect
+
     live_session :admin, on_mount: Backpex.InitAssigns do
       live_resources "/weeks", Admin.WeekLive
       live_resources "/quotes", Admin.QuoteLive

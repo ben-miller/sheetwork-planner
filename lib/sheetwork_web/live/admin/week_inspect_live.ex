@@ -57,9 +57,16 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             <.link navigate={~p"/admin/inspect"} class="text-sm text-base-content/50 hover:text-base-content">
               ← Weeks
             </.link>
-            <h1 class="text-xl font-semibold">
+            <h1 class="text-xl font-semibold flex-1">
               Week of <%= @week.start_date %> – <%= @week.end_date %>
             </h1>
+            <.link
+              href={~p"/worksheets/weekly/week-#{Date.to_iso8601(@week.start_date)}/view"}
+              target="_blank"
+              class="text-sm text-primary underline"
+            >
+              View PDF ↗
+            </.link>
           </div>
 
           <blockquote
