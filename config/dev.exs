@@ -91,3 +91,12 @@ config :sheetwork, watch_dirs: [
   Path.expand("../../worksheets/worksheets", __DIR__),
   Path.expand("../../sheetwork-lib", __DIR__)
 ]
+
+config :sheetwork, Sheetwork.Repo,
+  username: System.get_env("USER"),
+  password: "",
+  hostname: "localhost",
+  database: "sheetwork_dev",
+  stacktrace: true,
+  show_sensitive_data_on_connection_error: true,
+  pool_size: 10

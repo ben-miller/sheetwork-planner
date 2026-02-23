@@ -29,3 +29,11 @@ config :phoenix,
 
 # Point sheetwork-lib at the git repo for tests.
 config :sheetwork, sheetwork_lib_path: Path.expand("../../sheetwork-lib", __DIR__)
+
+config :sheetwork, Sheetwork.Repo,
+  username: System.get_env("USER"),
+  password: "",
+  hostname: "localhost",
+  database: "sheetwork_test#{System.get_env("MIX_TEST_PARTITION")}",
+  pool: Ecto.Adapters.SQL.Sandbox,
+  pool_size: System.schedulers_online() * 2

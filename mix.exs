@@ -64,7 +64,9 @@ defmodule Sheetwork.MixProject do
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
       {:rustler, "~> 0.34"},
-      {:yaml_elixir, "~> 2.11"}
+      {:yaml_elixir, "~> 2.11"},
+      {:ecto_sql, "~> 3.12"},
+      {:postgrex, ">= 0.0.0"}
     ]
   end
 

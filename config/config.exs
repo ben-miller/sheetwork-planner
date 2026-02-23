@@ -8,6 +8,7 @@
 import Config
 
 config :sheetwork,
+  ecto_repos: [Sheetwork.Repo],
   generators: [timestamp_type: :utc_datetime],
   # Path to the installed sheetwork-lib Typst package.
   # Override in dev.exs/test.exs to point at the local git repo.

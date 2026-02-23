@@ -9,6 +9,7 @@ defmodule Sheetwork.Application do
   def start(_type, _args) do
     children = [
       SheetworkWeb.Telemetry,
+      Sheetwork.Repo,
       {DNSCluster, query: Application.get_env(:sheetwork, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Sheetwork.PubSub},
       Sheetwork.FileWatcher,
