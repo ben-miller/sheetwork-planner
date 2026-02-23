@@ -40,10 +40,15 @@ defmodule Sheetwork.Doc.BuilderTest do
         "daily_checklist_section" => %{
           "layout" => "flow",
           "num_cols" => 3,
-          "items" => [
-            "Wake up",
-            %{"text" => "Gym", "only" => ["gym-day"]},
-            %{"insert" => "errands", "important" => true}
+          "routines" => [
+            %{
+              "name" => "Daily",
+              "items" => [
+                "Wake up",
+                %{"text" => "Gym", "only" => ["gym-day"]},
+                %{"insert" => "errands", "important" => true}
+              ]
+            }
           ]
         },
         "reflection_items" => [

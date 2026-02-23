@@ -98,6 +98,8 @@ defmodule Sheetwork.Doc.Builder do
           insertions: :insertion_items,
           schedule: [
             routines: [
+              :only_tags,
+              :except_tags,
               sections: [
                 checklist_items: [
                   :only_tags,
@@ -148,9 +150,9 @@ defmodule Sheetwork.Doc.Builder do
   defp extract_core_habits([]), do: []
 
   defp extract_core_habits([first_day | _]) do
-    routine = hd(first_day.schedule.routines)
+    routine = Enum.find(first_day.schedule.routines, &(&1.name == "Core Habits"))
 
-    case Enum.find(routine.sections, &(&1.name == "Core Habits")) do
+    case routine && Enum.find(routine.sections, &(&1.name == "Core Habits")) do
       nil -> []
       section -> Enum.map(section.checklist_items, &item_to_raw_map/1)
     end
@@ -183,13 +185,16 @@ defmodule Sheetwork.Doc.Builder do
   defp resolve_day(day) do
     day_tag_names = MapSet.new(day.tags, & &1.name)
 
-    routine = hd(day.schedule.routines)
+    daily_routines =
+      day.schedule.routines
+      |> Enum.reject(&(&1.name in ["Core Habits", "Reflection"]))
 
-    daily_section = Enum.find(routine.sections, &(&1.name == "Daily"))
-    reflection_section = Enum.find(routine.sections, &(&1.name == "Reflection"))
-
-    daily_items = if daily_section, do: daily_section.checklist_items, else: []
-    filtered_items = filter_and_expand_items(daily_items, day, day_tag_names)
+    filtered_items =
+      Enum.flat_map(daily_routines, fn routine ->
+        routine.sections
+        |> Enum.flat_map(& &1.checklist_items)
+        |> filter_and_expand_items(day, day_tag_names)
+      end)
 
     checklist_section = %{
       "layout" => "flow",
@@ -197,13 +202,19 @@ defmodule Sheetwork.Doc.Builder do
       "items" => filtered_items
     }
 
+    reflection_routine = Enum.find(day.schedule.routines, &(&1.name == "Reflection"))
+
     reflection_items =
-      if reflection_section do
-        reflection_section.hints
-        |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
-        |> Enum.map(&hint_to_output/1)
-      else
-        []
+      case reflection_routine do
+        nil ->
+          []
+
+        routine ->
+          routine.sections
+          |> Enum.filter(&(&1.type == :hint))
+          |> Enum.flat_map(& &1.hints)
+          |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+          |> Enum.map(&hint_to_output/1)
       end
 
     task_names =
@@ -320,6 +331,8 @@ defmodule Sheetwork.Doc.Builder do
         insertions: :insertion_items,
         schedule: [
           routines: [
+            :only_tags,
+            :except_tags,
             sections: [
               checklist_items: [
                 :only_tags,

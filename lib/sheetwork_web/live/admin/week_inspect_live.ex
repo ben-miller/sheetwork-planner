@@ -2,7 +2,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   use SheetworkWeb, :live_view
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.Week
+  alias Sheetwork.Schema.{Week, ChecklistItem}
 
   @topic "weeks:imported"
 
@@ -12,7 +12,13 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     if connected?(socket), do: Phoenix.PubSub.subscribe(Sheetwork.PubSub, @topic)
     week = load_week(start_date)
     days = Enum.sort_by(week.days, & &1.date)
-    {:ok, assign(socket, week: week, days: days, start_date: start_date, page_title: "Week #{start_date}")}
+    {:ok, assign(socket,
+      week: week,
+      days: days,
+      start_date: start_date,
+      resolved: true,
+      page_title: "Week #{start_date}"
+    )}
   end
 
   @impl true
@@ -23,6 +29,11 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   end
 
   def handle_info(_, socket), do: {:noreply, socket}
+
+  @impl true
+  def handle_event("toggle_resolved", _, socket) do
+    {:noreply, assign(socket, resolved: not socket.assigns.resolved)}
+  end
 
   defp load_week(start_date) do
     Repo.get_by!(Week, start_date: start_date)
@@ -45,6 +56,100 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     ])
   end
 
+  # ── Tag-based schedule resolution ─────────────────────────────────────────────
+
+  # Returns a DailySchedule with:
+  #   - Core Habits and Reflection routines excluded
+  #   - Remaining routines filtered by their own only/except tags
+  #   - Checklist items within each routine filtered by item-level tags
+  #   - Insert items expanded inline using day.insertions
+  #   - Hints filtered by item-level tags
+  defp resolve_schedule(day) do
+    day_tag_names = MapSet.new(day.tags, & &1.name)
+
+    routines =
+      day.schedule.routines
+      |> Enum.reject(&(&1.name in ["Core Habits", "Reflection"]))
+      |> Enum.filter(&matches_tags?(&1, day_tag_names))
+      |> Enum.map(fn routine ->
+        sections = Enum.map(routine.sections, fn section ->
+          items =
+            section.checklist_items
+            |> Enum.filter(&matches_tags?(&1, day_tag_names))
+            |> Enum.flat_map(&expand_item(&1, day.insertions))
+
+          hints = Enum.filter(section.hints, &matches_tags?(&1, day_tag_names))
+
+          %{section | checklist_items: items, hints: hints}
+        end)
+
+        %{routine | sections: sections}
+      end)
+
+    %{day.schedule | routines: routines}
+  end
+
+  defp matches_tags?(item, day_tag_names) do
+    only_names = Enum.map(item.only_tags, & &1.name)
+    except_names = Enum.map(item.except_tags, & &1.name)
+
+    pass_only =
+      if only_names == [],
+        do: true,
+        else: Enum.any?(only_names, &MapSet.member?(day_tag_names, &1))
+
+    pass_except =
+      if except_names == [],
+        do: true,
+        else: not Enum.any?(except_names, &MapSet.member?(day_tag_names, &1))
+
+    pass_only and pass_except
+  end
+
+  defp expand_item(%ChecklistItem{type: :insert} = item, insertions) do
+    case Enum.find(insertions, &(&1.name == item.slot_name)) do
+      nil ->
+        []
+
+      ins ->
+        items =
+          Enum.map(ins.insertion_items, fn ii ->
+            %ChecklistItem{
+              type: :item,
+              position: ii.position,
+              text: ii.text,
+              important: item.important or ii.important,
+              only_tags: [],
+              except_tags: [],
+              children: []
+            }
+          end)
+
+        if ins.display_name && items != [] do
+          [%ChecklistItem{
+            type: :sub_checklist,
+            position: item.position,
+            text: ins.display_name,
+            important: item.important,
+            only_tags: [],
+            except_tags: [],
+            children: items
+          }]
+        else
+          items
+        end
+    end
+  end
+
+  defp expand_item(%ChecklistItem{type: :sub_checklist} = item, insertions) do
+    expanded = Enum.flat_map(item.children, &expand_item(&1, insertions))
+    [%{item | children: expanded}]
+  end
+
+  defp expand_item(item, _insertions), do: [item]
+
+  # ── Render ────────────────────────────────────────────────────────────────────
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -60,6 +165,15 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             <h1 class="text-xl font-semibold flex-1">
               Week of <%= @week.start_date %> – <%= @week.end_date %>
             </h1>
+            <button
+              phx-click="toggle_resolved"
+              class={[
+                "btn btn-xs",
+                if(@resolved, do: "btn-primary", else: "btn-ghost border border-base-300")
+              ]}
+            >
+              <%= if @resolved, do: "Resolved", else: "Raw" %>
+            </button>
             <.link
               href={~p"/worksheets/weekly/week-#{Date.to_iso8601(@week.start_date)}/view"}
               target="_blank"
@@ -94,7 +208,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
               </summary>
               <div class="px-4 py-3 space-y-4 text-sm">
                 <.day_insertions insertions={day.insertions} />
-                <.day_routines schedule={day.schedule} />
+                <.day_routines schedule={if @resolved, do: resolve_schedule(day), else: day.schedule} />
               </div>
             </details>
           </div>
@@ -103,6 +217,8 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     </div>
     """
   end
+
+  # ── Day components ────────────────────────────────────────────────────────────
 
   defp day_insertions(%{insertions: []} = assigns), do: ~H""
 
