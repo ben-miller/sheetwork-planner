@@ -123,6 +123,11 @@ defmodule Sheetwork.Doc.Builder do
 
     days = Enum.map(week.days, &resolve_day/1)
 
+    # core_habits is a top-level raw array — Typst's cmp_checklist_grid does its
+    # own per-column filtering using matches_tags, so items must keep their
+    # only/except as string arrays, not be pre-filtered.
+    core_habits = extract_core_habits(week.days)
+
     base = week.config || %{}
 
     base
@@ -132,8 +137,40 @@ defmodule Sheetwork.Doc.Builder do
     |> Map.put("all_day_tags", all_day_tags)
     |> Map.put("dates", Enum.map(dates, &Date.to_iso8601/1))
     |> Map.put("days", days)
+    |> Map.put("core_habits", core_habits)
     |> maybe_put_quote(week)
   end
+
+  # Core habits are the same for every day (same template items, same tags),
+  # so we extract them from the first day and convert back to raw map format
+  # (string only/except arrays) so the Typst grid renderer can filter per-column.
+  defp extract_core_habits([]), do: []
+
+  defp extract_core_habits([first_day | _]) do
+    routine = hd(first_day.schedule.routines)
+
+    case Enum.find(routine.sections, &(&1.name == "Core Habits")) do
+      nil -> []
+      section -> Enum.map(section.checklist_items, &item_to_raw_map/1)
+    end
+  end
+
+  defp item_to_raw_map(%ChecklistItem{type: :item, text: text, important: important, only_tags: only, except_tags: except}) do
+    only_names = Enum.map(only, & &1.name)
+    except_names = Enum.map(except, & &1.name)
+
+    if only_names == [] and except_names == [] and not important do
+      text
+    else
+      item = %{"text" => text}
+      item = if important, do: Map.put(item, "important", true), else: item
+      item = if only_names != [], do: Map.put(item, "only", only_names), else: item
+      item = if except_names != [], do: Map.put(item, "except", except_names), else: item
+      item
+    end
+  end
+
+  defp item_to_raw_map(%ChecklistItem{text: text}), do: text
 
   defp maybe_put_quote(data, %Week{quote_text: nil}), do: data
 
@@ -146,15 +183,11 @@ defmodule Sheetwork.Doc.Builder do
 
     routine = hd(day.schedule.routines)
 
-    core_habits_section = Enum.find(routine.sections, &(&1.name == "Core Habits"))
     daily_section = Enum.find(routine.sections, &(&1.name == "Daily"))
     reflection_section = Enum.find(routine.sections, &(&1.name == "Reflection"))
 
-    core_items = if core_habits_section, do: core_habits_section.checklist_items, else: []
     daily_items = if daily_section, do: daily_section.checklist_items, else: []
-    all_items = core_items ++ daily_items
-
-    filtered_items = filter_and_expand_items(all_items, day, day_tag_names)
+    filtered_items = filter_and_expand_items(daily_items, day, day_tag_names)
 
     checklist_section = %{
       "layout" => "flow",
