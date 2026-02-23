@@ -26,8 +26,8 @@ defmodule Sheetwork.Doc.Builder do
   Set this to the project root when `base:` paths are project-relative
   (e.g. `base: templates/weekly.yml` in the worksheets repo).
   """
-  def from_yaml_file(path, root_dir: root_dir) do
-    effective_root = root_dir || Path.dirname(path)
+  def from_yaml_file(path, opts \\ []) do
+    root_dir = Keyword.get(opts, :root_dir, Path.dirname(path))
     data = YamlElixir.read_from_file!(path)
 
     data =
@@ -36,7 +36,7 @@ defmodule Sheetwork.Doc.Builder do
           data
 
         base_rel ->
-          base_path = Path.join(effective_root, base_rel)
+          base_path = Path.join(root_dir, base_rel)
           base_data = YamlElixir.read_from_file!(base_path)
           # Instance values override base values
           Map.merge(base_data, data)
@@ -44,8 +44,6 @@ defmodule Sheetwork.Doc.Builder do
 
     from_data(data)
   end
-
-  def from_yaml_file(path), do: from_yaml_file(path, root_dir: nil)
 
   @doc """
   Build a Doc from a pre-loaded (and optionally pre-merged) map.
@@ -90,7 +88,7 @@ defmodule Sheetwork.Doc.Builder do
         {task_names, tag_list} =
           day_tags_config
           |> Map.get(abbrev_for(date))
-          |> extract_day_summary()
+          |> extract_task_names_and_tags()
 
         %{
           "date_long" => format_date_long(date),
@@ -172,10 +170,10 @@ defmodule Sheetwork.Doc.Builder do
 
   # ── Day summary extraction ───────────────────────────────────────────────────
 
-  defp extract_day_summary(nil), do: {[], []}
-  defp extract_day_summary(entry) when is_list(entry), do: {[], entry}
+  defp extract_task_names_and_tags(nil), do: {[], []}
+  defp extract_task_names_and_tags(entry) when is_list(entry), do: {[], entry}
 
-  defp extract_day_summary(entry) when is_map(entry) do
+  defp extract_task_names_and_tags(entry) when is_map(entry) do
     tag_list = entry |> Map.get("tags", []) |> List.wrap()
 
     task_names =

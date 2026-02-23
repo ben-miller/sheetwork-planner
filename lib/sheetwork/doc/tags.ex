@@ -188,27 +188,10 @@ defmodule Sheetwork.Doc.Tags do
 
   @doc """
   Filter a section's items by tag matching.
-  For flow layout, items are raw checklist items filtered directly.
-  For grid layout, items are component specs whose inner `items` are also filtered.
+  Recurses into nested `items` sub-keys (handles both flow and grid layouts).
   """
-  def filter_section(%{"layout" => "flow"} = section, tags) do
-    Map.update(section, "items", [], &filter_items(&1, tags))
-  end
-
   def filter_section(section, tags) when is_map(section) do
-    new_items =
-      section
-      |> Map.get("items", [])
-      |> Enum.filter(&matches_tags?(&1, tags))
-      |> Enum.map(fn
-        %{"items" => sub_items} = item ->
-          Map.put(item, "items", filter_items(sub_items, tags))
-
-        item ->
-          item
-      end)
-
-    Map.put(section, "items", new_items)
+    Map.update(section, "items", [], &filter_items(&1, tags))
   end
 
   # ── Private helpers ──────────────────────────────────────────────────────────
