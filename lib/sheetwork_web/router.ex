@@ -26,6 +26,7 @@ defmodule SheetworkWeb.Router do
       live_resources "/tags", Admin.TagLive
       live_resources "/days", Admin.DayLive
       live_resources "/insertions", Admin.InsertionLive
+      live_resources "/insertion-items", Admin.InsertionItemLive
     end
   end
 

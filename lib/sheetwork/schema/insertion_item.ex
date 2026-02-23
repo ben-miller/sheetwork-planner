@@ -14,6 +14,8 @@ defmodule Sheetwork.Schema.InsertionItem do
     timestamps(type: :utc_datetime)
   end
 
+  def changeset(item, attrs, _metadata), do: changeset(item, attrs)
+
   def changeset(item, attrs) do
     item
     |> cast(attrs, [:position, :text, :important, :insertion_id])

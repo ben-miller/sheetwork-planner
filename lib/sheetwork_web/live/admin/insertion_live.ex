@@ -24,6 +24,13 @@ defmodule SheetworkWeb.Admin.InsertionLive do
         label: "Day",
         display_field: :date,
         live_resource: SheetworkWeb.Admin.DayLive
+      },
+      insertion_items: %{
+        module: Backpex.Fields.HasMany,
+        label: "Items",
+        display_field: :text,
+        live_resource: SheetworkWeb.Admin.InsertionItemLive,
+        except: [:index, :new, :edit]
       }
     ]
   end
