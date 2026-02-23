@@ -17,7 +17,7 @@ defmodule Sheetwork.Importer do
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
     Week, Day, DailySchedule, Routine, Section,
-    ChecklistItem, Hint, Insertion, InsertionItem, Tag, Quote
+    ChecklistItem, Hint, Insertion, InsertionItem, Tag, Quote, ReflectionPrompt
   }
 
   import Ecto.Query
@@ -99,12 +99,15 @@ defmodule Sheetwork.Importer do
         {text, author} -> %Quote{text: text, author: author}
       end
 
+    reflection_prompts = build_reflection_prompts(data["reflection_items"] || [], tag_map)
+
     %Week{
       start_date: List.first(dates),
       end_date: List.last(dates),
       quote: quote,
       config: config,
-      days: days
+      days: days,
+      reflection_prompts: reflection_prompts
     }
   end
 
@@ -300,7 +303,6 @@ defmodule Sheetwork.Importer do
       []
       |> maybe_add_core_habits_routine(data["core_habits"], tag_map)
       |> add_daily_routines(data["daily_checklist_section"]["routines"] || [], tag_map)
-      |> maybe_add_reflection_routine(data["reflection_items"], tag_map)
       |> Enum.with_index(1)
       |> Enum.map(fn {r, pos} -> %{r | position: pos} end)
 
@@ -358,19 +360,23 @@ defmodule Sheetwork.Importer do
   defp hint_item?(_), do: false
 
 
-  defp maybe_add_reflection_routine(acc, nil, _tag_map), do: acc
-  defp maybe_add_reflection_routine(acc, [], _tag_map), do: acc
+  defp build_reflection_prompts(items, tag_map) do
+    items
+    |> Enum.with_index(1)
+    |> Enum.map(fn {item, pos} ->
+      case item do
+        text when is_binary(text) ->
+          %ReflectionPrompt{position: pos, text: text, only_tags: [], except_tags: []}
 
-  defp maybe_add_reflection_routine(acc, items, tag_map) do
-    section = %Section{
-      position: 1,
-      type: :hint,
-      name: "Reflection",
-      checklist_items: [],
-      hints: build_hints(items, tag_map)
-    }
-
-    acc ++ [%Routine{position: 0, name: "Reflection", only_tags: [], except_tags: [], sections: [section]}]
+        %{"text" => text} = m ->
+          %ReflectionPrompt{
+            position: pos,
+            text: text,
+            only_tags: resolve_tags(Map.get(m, "only", []), tag_map),
+            except_tags: resolve_tags(Map.get(m, "except", []), tag_map)
+          }
+      end
+    end)
   end
 
   # ── ChecklistItem building ────────────────────────────────────────────────────
@@ -555,6 +561,14 @@ defmodule Sheetwork.Importer do
           Repo.insert(%Quote{week_id: saved_week.id, text: text, author: author})
       end
     end)
+    |> Ecto.Multi.run(:reflection_prompts, fn _repo, %{week: saved_week, tags: tag_map} ->
+      prompts =
+        Enum.map(week.reflection_prompts || [], fn prompt ->
+          persist_reflection_prompt(prompt, saved_week.id, tag_map)
+        end)
+
+      {:ok, prompts}
+    end)
     |> Ecto.Multi.run(:days, fn _repo, %{week: saved_week, tags: tag_map} ->
       days =
         Enum.map(week.days, fn day ->
@@ -565,35 +579,38 @@ defmodule Sheetwork.Importer do
     end)
     |> Repo.transaction()
     |> case do
-      {:ok, %{week: saved_week, quote: saved_quote, days: days}} ->
-        {:ok, %{saved_week | quote: saved_quote, days: days}}
+      {:ok, %{week: saved_week, quote: saved_quote, reflection_prompts: prompts, days: days}} ->
+        {:ok, %{saved_week | quote: saved_quote, reflection_prompts: prompts, days: days}}
 
       {:error, _step, reason, _changes} ->
         {:error, reason}
     end
   end
 
-  defp collect_tag_structs(%Week{days: days}) do
-    Enum.flat_map(days, fn day ->
-      day_tags = day.tags
+  defp collect_tag_structs(%Week{days: days, reflection_prompts: prompts}) do
+    prompt_tags = Enum.flat_map(prompts, fn p -> p.only_tags ++ p.except_tags end)
 
-      item_tags =
-        case day.schedule do
-          %DailySchedule{routines: routines} ->
-            Enum.flat_map(routines, fn routine ->
-              Enum.flat_map(routine.sections, fn section ->
-                item_t = Enum.flat_map(section.checklist_items, &item_tags/1)
-                hint_t = Enum.flat_map(section.hints, &hint_tags/1)
-                item_t ++ hint_t
+    day_tags =
+      Enum.flat_map(days, fn day ->
+        item_tags =
+          case day.schedule do
+            %DailySchedule{routines: routines} ->
+              Enum.flat_map(routines, fn routine ->
+                Enum.flat_map(routine.sections, fn section ->
+                  item_t = Enum.flat_map(section.checklist_items, &item_tags/1)
+                  hint_t = Enum.flat_map(section.hints, &hint_tags/1)
+                  item_t ++ hint_t
+                end)
               end)
-            end)
 
-          _ ->
-            []
-        end
+            _ ->
+              []
+          end
 
-      day_tags ++ item_tags
-    end)
+        day.tags ++ item_tags
+      end)
+
+    prompt_tags ++ day_tags
   end
 
   defp item_tags(%ChecklistItem{only_tags: o, except_tags: e, children: c}) do
@@ -657,6 +674,21 @@ defmodule Sheetwork.Importer do
       | insertions: insertions,
         schedule: %{saved_schedule | routines: routines}
     }
+  end
+
+  defp persist_reflection_prompt(%ReflectionPrompt{} = prompt, week_id, tag_map) do
+    {:ok, saved} =
+      Repo.insert(%ReflectionPrompt{
+        position: prompt.position,
+        text: prompt.text,
+        week_id: week_id
+      })
+
+    insert_join_tags("reflection_prompt_only_tags", :reflection_prompt_id, saved.id, prompt.only_tags, tag_map)
+    insert_join_tags("reflection_prompt_except_tags", :reflection_prompt_id, saved.id, prompt.except_tags, tag_map)
+
+    %{saved | only_tags: resolve_saved_tags(prompt.only_tags, tag_map),
+              except_tags: resolve_saved_tags(prompt.except_tags, tag_map)}
   end
 
   defp persist_insertion(%Insertion{} = ins, day_id) do

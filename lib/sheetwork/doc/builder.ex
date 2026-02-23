@@ -93,6 +93,7 @@ defmodule Sheetwork.Doc.Builder do
       Repo.get!(Week, week_id)
       |> Repo.preload([
         :quote,
+        reflection_prompts: [:only_tags, :except_tags],
         days: [
           :tags,
           insertions: :insertion_items,
@@ -124,7 +125,8 @@ defmodule Sheetwork.Doc.Builder do
     col_labels = Enum.map(dates, &format_weekday_long/1)
     all_day_tags = Enum.map(week.days, fn day -> Enum.map(day.tags, & &1.name) end)
 
-    days = Enum.map(week.days, &resolve_day/1)
+    reflection_prompts = week.reflection_prompts || []
+    days = Enum.map(week.days, &resolve_day(&1, reflection_prompts))
 
     # core_habits is a top-level raw array — Typst's cmp_checklist_grid does its
     # own per-column filtering using matches_tags, so items must keep their
@@ -174,7 +176,7 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   defp item_to_raw_map(%ChecklistItem{type: :separator, text: nil}), do: "---"
-  defp item_to_raw_map(%ChecklistItem{type: :separator, text: text}), do: %{"separator" => text}
+  defp item_to_raw_map(%ChecklistItem{type: :separator, text: text}), do: "--- #{text} ---"
   defp item_to_raw_map(%ChecklistItem{text: text}), do: text
 
   defp maybe_put_quote(data, %Week{quote: nil}), do: data
@@ -184,18 +186,34 @@ defmodule Sheetwork.Doc.Builder do
     Map.put(data, "quote", %{"text" => text, "author" => author})
   end
 
-  defp resolve_day(day) do
+  defp resolve_day(day, reflection_prompts) do
     day_tag_names = MapSet.new(day.tags, & &1.name)
 
     daily_routines =
       day.schedule.routines
-      |> Enum.reject(&(&1.name in ["Core Habits", "Reflection"]))
+      |> Enum.reject(&(&1.name == "Core Habits"))
 
     filtered_items =
       Enum.flat_map(daily_routines, fn routine ->
-        routine.sections
-        |> Enum.flat_map(& &1.checklist_items)
-        |> filter_and_expand_items(day, day_tag_names)
+        items =
+          Enum.flat_map(routine.sections, fn section ->
+            case section.type do
+              :checklist ->
+                section.checklist_items
+                |> filter_and_expand_items(day, day_tag_names)
+
+              :hint ->
+                section.hints
+                |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+                |> Enum.map(fn hint -> %{"text" => hint.text, "hint" => true} end)
+            end
+          end)
+
+        if routine.name && items != [] do
+          ["--- #{routine.name} ---" | items]
+        else
+          items
+        end
       end)
 
     checklist_section = %{
@@ -204,20 +222,10 @@ defmodule Sheetwork.Doc.Builder do
       "items" => filtered_items
     }
 
-    reflection_routine = Enum.find(day.schedule.routines, &(&1.name == "Reflection"))
-
     reflection_items =
-      case reflection_routine do
-        nil ->
-          []
-
-        routine ->
-          routine.sections
-          |> Enum.filter(&(&1.type == :hint))
-          |> Enum.flat_map(& &1.hints)
-          |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
-          |> Enum.map(&hint_to_output/1)
-      end
+      reflection_prompts
+      |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+      |> Enum.map(& &1.text)
 
     task_names =
       Enum.flat_map(day.insertions, fn ins ->
@@ -284,7 +292,7 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   defp expand_item(%ChecklistItem{type: :separator, text: nil}, _day, _day_tag_names), do: ["---"]
-  defp expand_item(%ChecklistItem{type: :separator, text: text}, _day, _day_tag_names), do: [%{"separator" => text}]
+  defp expand_item(%ChecklistItem{type: :separator, text: text}, _day, _day_tag_names), do: ["--- #{text} ---"]
 
   defp expand_item(%ChecklistItem{type: :item} = item, _day, _day_tag_names) do
     text = item.text
@@ -295,13 +303,6 @@ defmodule Sheetwork.Doc.Builder do
       [text]
     end
   end
-
-  # ── Hint output ──────────────────────────────────────────────────────────────
-
-  # Hints that had no tag conditions were originally plain strings; preserve that
-  # form so callers (and tests) see the same types as the old map-based path.
-  defp hint_to_output(%{only_tags: [], except_tags: []} = hint), do: hint.text
-  defp hint_to_output(hint), do: %{"text" => hint.text}
 
   # ── Tag matching (struct-based) ──────────────────────────────────────────────
 
@@ -331,6 +332,7 @@ defmodule Sheetwork.Doc.Builder do
   defp ensure_preloaded(%Week{days: %Ecto.Association.NotLoaded{}} = week) do
     Repo.preload(week, [
       :quote,
+      reflection_prompts: [:only_tags, :except_tags],
       days: [
         :tags,
         insertions: :insertion_items,

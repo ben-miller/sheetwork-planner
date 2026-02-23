@@ -118,18 +118,12 @@ defmodule Sheetwork.Doc.BuilderTest do
 
     test "weekend reflection item filtered out for monday", %{doc: doc} do
       monday = hd(doc.data["days"])
-      refute Enum.any?(monday["reflection_items"], fn
-        %{"text" => "Weekend only?"} -> true
-        _ -> false
-      end)
+      refute "Weekend only?" in monday["reflection_items"]
     end
 
     test "weekend reflection item present for saturday", %{doc: doc} do
       saturday = Enum.at(doc.data["days"], 5)
-      assert Enum.any?(saturday["reflection_items"], fn
-        %{"text" => "Weekend only?"} -> true
-        _ -> false
-      end)
+      assert "Weekend only?" in saturday["reflection_items"]
     end
 
     test "task_names extracted from day entry", %{doc: doc} do

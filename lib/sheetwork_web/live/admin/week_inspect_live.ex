@@ -39,6 +39,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     Repo.get_by!(Week, start_date: start_date)
     |> Repo.preload([
       :quote,
+      reflection_prompts: [:only_tags, :except_tags],
       days: [
         :tags,
         insertions: :insertion_items,
