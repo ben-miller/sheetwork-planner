@@ -89,6 +89,7 @@ config :sheetwork, worksheets_path: Path.expand("../../worksheets", __DIR__)
 
 config :sheetwork, watch_dirs: [
   Path.expand("../../worksheets/worksheets", __DIR__),
+  Path.expand("../../worksheets/templates", __DIR__),
   Path.expand("../../sheetwork-lib", __DIR__)
 ]
 

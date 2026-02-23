@@ -19,18 +19,22 @@ defmodule Sheetwork.ImportWatcher do
     {:ok, state}
   end
 
+  @instance_pattern ~r/week-\d{4}-\d{2}-\d{2}\.yml$/
+
   # state is a map of path => timer_ref for pending imports
   @impl true
   def handle_info(%{path: path}, timers) do
-    case Regex.run(~r/(week-\d{4}-\d{2}-\d{2}\.yml)$/, path) do
-      nil ->
-        {:noreply, timers}
+    cond do
+      Regex.match?(@instance_pattern, path) ->
+        {:noreply, schedule_import(timers, path)}
 
-      [_, _filename] ->
-        # Cancel any pending timer for this path and restart the debounce
-        if ref = Map.get(timers, path), do: Process.cancel_timer(ref)
-        ref = Process.send_after(self(), {:import, path}, @debounce_ms)
-        {:noreply, Map.put(timers, path, ref)}
+      String.ends_with?(path, ".yml") ->
+        ws = Application.get_env(:sheetwork, :worksheets_path)
+        instances = Path.wildcard(Path.join([ws, "worksheets", "**", "week-*.yml"]))
+        {:noreply, Enum.reduce(instances, timers, &schedule_import(&2, &1))}
+
+      true ->
+        {:noreply, timers}
     end
   end
 
@@ -51,4 +55,10 @@ defmodule Sheetwork.ImportWatcher do
   end
 
   def handle_info(_msg, state), do: {:noreply, state}
+
+  defp schedule_import(timers, path) do
+    if ref = Map.get(timers, path), do: Process.cancel_timer(ref)
+    ref = Process.send_after(self(), {:import, path}, @debounce_ms)
+    Map.put(timers, path, ref)
+  end
 end
