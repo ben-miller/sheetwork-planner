@@ -251,12 +251,12 @@ defmodule Sheetwork.Importer do
     entry = Map.get(day_tags_config, abbrev, [])
 
     case entry do
-      map when is_map(map) ->
-        map
-        |> Map.delete("tags")
+      %{"insertions" => insertions} when is_list(insertions) ->
+        insertions
         |> Enum.with_index(1)
-        |> Enum.map(fn {{name, val}, pos} ->
-          build_insertion(name, val, pos)
+        |> Enum.map(fn {ins, pos} ->
+          name = ins["insertion"]
+          build_insertion(name, Map.delete(ins, "insertion"), pos)
         end)
 
       _ ->
@@ -285,7 +285,15 @@ defmodule Sheetwork.Importer do
             %InsertionItem{position: pos, text: text, important: false}
 
           %{"text" => text} = m ->
-            %InsertionItem{position: pos, text: text, important: Map.get(m, "important", false)}
+            %InsertionItem{
+              position:    pos,
+              text:        text,
+              important:   Map.get(m, "important", false),
+              appointment: Map.get(m, "appointment", false),
+              core_task:   Map.get(m, "core_task", false),
+              start_time:  Map.get(m, "start_time"),
+              end_time:    Map.get(m, "end_time")
+            }
         end
       end)
 
@@ -476,7 +484,9 @@ defmodule Sheetwork.Importer do
       position: pos,
       type: :item,
       text: text,
-      important: Map.get(item, "important", false),
+      important:   Map.get(item, "important", false),
+      appointment: Map.get(item, "appointment", false),
+      core_task:   Map.get(item, "core_task", false),
       only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
       except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
       children: []
@@ -703,9 +713,13 @@ defmodule Sheetwork.Importer do
       Enum.map(ins.insertion_items, fn item ->
         {:ok, saved} =
           Repo.insert(%InsertionItem{
-            position: item.position,
-            text: item.text,
-            important: item.important,
+            position:    item.position,
+            text:        item.text,
+            important:   item.important,
+            appointment: item.appointment,
+            core_task:   item.core_task,
+            start_time:  item.start_time,
+            end_time:    item.end_time,
             insertion_id: saved_ins.id
           })
 
@@ -762,7 +776,9 @@ defmodule Sheetwork.Importer do
         position: item.position,
         type: item.type,
         text: item.text,
-        important: item.important,
+        important:   item.important,
+        appointment: item.appointment,
+        core_task:   item.core_task,
         slot_name: item.slot_name,
         section_id: section_id,
         parent_id: parent_id

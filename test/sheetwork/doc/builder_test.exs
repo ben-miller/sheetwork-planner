@@ -30,7 +30,7 @@ defmodule Sheetwork.Doc.BuilderTest do
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "A quote.", "author" => "Someone"},
         "day_tags" => %{
-          "mon" => %{"tags" => ["class"], "errands" => ["Kaldi"]},
+          "mon" => %{"tags" => ["class"], "insertions" => [%{"insertion" => "errands", "items" => ["Kaldi"]}]},
           "tue" => ["gym-day"]
         },
         "core_habits" => [
@@ -126,14 +126,75 @@ defmodule Sheetwork.Doc.BuilderTest do
       assert "Weekend only?" in saturday["reflection_items"]
     end
 
-    test "task_names extracted from day entry", %{doc: doc} do
+    test "day_items extracted for monday (regular task)", %{doc: doc} do
       monday = hd(doc.data["days"])
-      assert "Kaldi" in monday["task_names"]
+      assert [%{"text" => "Kaldi"}] = monday["day_items"]
     end
 
     test "tag_list extracted from day entry", %{doc: doc} do
       monday = hd(doc.data["days"])
       assert "class" in monday["tag_list"]
+    end
+
+    test "appointment item is bold with no time keys when times absent", %{data: data} do
+      data = put_in(data, ["day_tags", "mon", "insertions"], [
+        %{"insertion" => "errands", "items" => [%{"text" => "Doctor visit", "appointment" => true}, "Buy milk"]}
+      ])
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      assert [
+        %{"text" => "Doctor visit", "bold" => true},
+        %{"text" => "Buy milk"}
+      ] = monday["day_items"]
+    end
+
+    test "core_task item is bold, regular task is not", %{data: data} do
+      data = put_in(data, ["day_tags", "mon", "insertions"], [
+        %{"insertion" => "errands", "items" => [%{"text" => "Core thing", "core_task" => true}, "Other thing"]}
+      ])
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      assert [
+        %{"text" => "Core thing", "bold" => true},
+        %{"text" => "Other thing"}
+      ] = monday["day_items"]
+    end
+
+    test "appointment+core_task item is bold", %{data: data} do
+      data = put_in(data, ["day_tags", "mon", "insertions"], [
+        %{"insertion" => "errands", "items" => [%{"text" => "Class", "appointment" => true, "core_task" => true}]}
+      ])
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      assert [%{"text" => "Class", "bold" => true}] = monday["day_items"]
+    end
+
+    test "appointment with times is still just bold text (times excluded)", %{data: data} do
+      data = put_in(data, ["day_tags", "mon", "insertions"], [
+        %{"insertion" => "errands", "items" => [%{"text" => "Class", "appointment" => true, "start_time" => "9:00", "end_time" => "11:00"}]}
+      ])
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      assert [%{"text" => "Class", "bold" => true}] = monday["day_items"]
+      refute Map.has_key?(hd(monday["day_items"]), "start_time")
+    end
+
+    test "order matches insertion order", %{data: data} do
+      data = put_in(data, ["day_tags", "mon", "insertions"], [
+        %{"insertion" => "errands", "items" => ["First", %{"text" => "Second", "core_task" => true}, "Third"]}
+      ])
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      assert [
+        %{"text" => "First"},
+        %{"text" => "Second", "bold" => true},
+        %{"text" => "Third"}
+      ] = monday["day_items"]
+    end
+
+    test "day with no insertions omits day_items key", %{doc: doc} do
+      tuesday = Enum.at(doc.data["days"], 1)
+      refute Map.has_key?(tuesday, "day_items")
     end
   end
 

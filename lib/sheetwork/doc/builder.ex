@@ -227,22 +227,62 @@ defmodule Sheetwork.Doc.Builder do
       |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
       |> Enum.map(& &1.text)
 
-    task_names =
-      Enum.flat_map(day.insertions, fn ins ->
-        Enum.map(ins.insertion_items, & &1.text)
+    day_items =
+      daily_routines
+      |> Enum.flat_map(fn routine ->
+        Enum.flat_map(routine.sections, fn
+          %{type: :checklist} = section ->
+            section.checklist_items
+            |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+            |> Enum.flat_map(&collect_day_item(&1, day))
+
+          _ -> []
+        end)
       end)
 
     tag_list = Enum.map(day.tags, & &1.name)
 
-    %{
+    day_map = %{
       "date_long" => format_date_long(day.date),
       "date_short" => format_date_short(day.date),
-      "task_names" => task_names,
       "tag_list" => tag_list,
       "checklist_section" => checklist_section,
       "reflection_items" => reflection_items
     }
+
+    if day_items != [], do: Map.put(day_map, "day_items", day_items), else: day_map
   end
+
+  # ── Day items (agenda line) ───────────────────────────────────────────────────
+
+  # Walks template items in routine order, collecting:
+  #   :insert markers → all insertion slot items (bold if appointment/core_task)
+  #   :item           → only if appointment or core_task (always bold)
+  defp collect_day_item(%ChecklistItem{type: :insert} = item, day) do
+    insertion = Enum.find(day.insertions, &(&1.name == item.slot_name))
+
+    case insertion do
+      nil -> []
+      ins ->
+        Enum.map(ins.insertion_items, fn nli ->
+          if nli.appointment or nli.core_task do
+            %{"text" => nli.text, "bold" => true}
+          else
+            %{"text" => nli.text}
+          end
+        end)
+    end
+  end
+
+  defp collect_day_item(%ChecklistItem{type: :item} = item, _day) do
+    if item.appointment or item.core_task do
+      [%{"text" => item.text, "bold" => true}]
+    else
+      []
+    end
+  end
+
+  defp collect_day_item(_, _), do: []
 
   # ── Item filtering and insert expansion ──────────────────────────────────────
 

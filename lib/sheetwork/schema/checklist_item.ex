@@ -9,6 +9,8 @@ defmodule Sheetwork.Schema.ChecklistItem do
     field :type, Ecto.Enum, values: [:item, :sub_checklist, :insert, :separator]
     field :text, :string
     field :important, :boolean, default: false
+    field :appointment, :boolean, default: false
+    field :core_task,   :boolean, default: false
     field :slot_name, :string
 
     belongs_to :section, Section
@@ -22,7 +24,7 @@ defmodule Sheetwork.Schema.ChecklistItem do
 
   def changeset(item, attrs) do
     item
-    |> cast(attrs, [:position, :type, :text, :important, :slot_name, :section_id, :parent_id])
+    |> cast(attrs, [:position, :type, :text, :important, :appointment, :core_task, :slot_name, :section_id, :parent_id])
     |> validate_required([:position, :type, :section_id])
     |> foreign_key_constraint(:section_id)
     |> foreign_key_constraint(:parent_id)

@@ -13,8 +13,10 @@ quote:
 day_tags:
   mon:
     tags: [class]
-    errands:
-      - Kaldi
+    insertions:
+      - insertion: errands
+        items:
+          - Kaldi
   tue:
     tags: [gym-day]
   sat:

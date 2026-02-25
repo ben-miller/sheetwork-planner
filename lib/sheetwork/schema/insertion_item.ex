@@ -8,6 +8,10 @@ defmodule Sheetwork.Schema.InsertionItem do
     field :position, :integer
     field :text, :string
     field :important, :boolean, default: false
+    field :appointment, :boolean, default: false
+    field :core_task,   :boolean, default: false
+    field :start_time,  :string
+    field :end_time,    :string
 
     belongs_to :insertion, Insertion
 
@@ -18,7 +22,7 @@ defmodule Sheetwork.Schema.InsertionItem do
 
   def changeset(item, attrs) do
     item
-    |> cast(attrs, [:position, :text, :important, :insertion_id])
+    |> cast(attrs, [:position, :text, :important, :appointment, :core_task, :start_time, :end_time, :insertion_id])
     |> validate_required([:position, :insertion_id])
     |> foreign_key_constraint(:insertion_id)
   end
