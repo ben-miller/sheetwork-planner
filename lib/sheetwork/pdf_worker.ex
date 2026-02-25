@@ -48,6 +48,19 @@ defmodule Sheetwork.PdfWorker do
   end
 
   @doc """
+  Clears the ETS cache and wipes all cached PDFs from Postgres.
+  Useful in development after Elixir code changes affect rendering output.
+
+      mix run -e "Sheetwork.PdfWorker.clear_cache()"
+  """
+  def clear_cache do
+    :ets.delete_all_objects(@table)
+
+    Repo.update_all(Week, set: [pdf_bytes: nil, pdf_cached_at: nil])
+    :ok
+  end
+
+  @doc """
   Load all Postgres-cached PDFs into ETS. Called once at startup by the
   prewarm task — fast path that avoids NIF renders for already-cached weeks.
   """
