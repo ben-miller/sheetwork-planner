@@ -303,7 +303,7 @@ defmodule Sheetwork.Doc.Builder do
       ins ->
         list_items =
           Enum.map(ins.insertion_items, fn nli ->
-            if force_important or nli.important do
+            if force_important or nli.important or nli.core_task do
               %{"text" => nli.text, "important" => true}
             else
               nli.text
@@ -327,7 +327,7 @@ defmodule Sheetwork.Doc.Builder do
       |> Enum.flat_map(&expand_item(&1, day, day_tag_names))
 
     result = %{"text" => item.text, "items" => children}
-    result = if item.important, do: Map.put(result, "important", true), else: result
+    result = if item.important or item.core_task, do: Map.put(result, "important", true), else: result
     [result]
   end
 
@@ -337,7 +337,7 @@ defmodule Sheetwork.Doc.Builder do
   defp expand_item(%ChecklistItem{type: :item} = item, _day, _day_tag_names) do
     text = item.text
 
-    if item.important do
+    if item.important or item.core_task do
       [%{"text" => text, "important" => true}]
     else
       [text]
