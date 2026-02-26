@@ -256,8 +256,8 @@ defmodule Sheetwork.Doc.Builder do
   # ── Day items (agenda line) ───────────────────────────────────────────────────
 
   # Walks template items in routine order, collecting:
-  #   :insert markers → all insertion slot items (bold if appointment/core_task)
-  #   :item           → only if appointment or core_task (always bold)
+  #   :insert markers → all insertion slot items (bold if appointment/core_task/highlight)
+  #   :item           → only if appointment, core_task, or highlight (always bold)
   defp collect_day_item(%ChecklistItem{type: :insert} = item, day) do
     insertion = Enum.find(day.insertions, &(&1.name == item.slot_name))
 
@@ -265,7 +265,7 @@ defmodule Sheetwork.Doc.Builder do
       nil -> []
       ins ->
         Enum.map(ins.insertion_items, fn nli ->
-          if nli.appointment or nli.core_task do
+          if nli.appointment or nli.core_task or nli.highlight do
             %{"text" => nli.text, "bold" => true}
           else
             %{"text" => nli.text}
@@ -276,7 +276,7 @@ defmodule Sheetwork.Doc.Builder do
 
   defp collect_day_item(%ChecklistItem{type: type} = item, _day)
        when type in [:item, :sub_checklist] do
-    if item.appointment or item.core_task do
+    if item.appointment or item.core_task or item.highlight do
       [%{"text" => item.text, "bold" => true}]
     else
       []
@@ -330,6 +330,7 @@ defmodule Sheetwork.Doc.Builder do
     result = %{"text" => item.text, "items" => children}
     result = if item.important or item.core_task, do: Map.put(result, "important", true), else: result
     result = if item.appointment, do: Map.put(result, "appointment", true), else: result
+    result = if item.highlight, do: Map.put(result, "highlight", true), else: result
     [result]
   end
 
@@ -340,10 +341,11 @@ defmodule Sheetwork.Doc.Builder do
     text = item.text
     important = item.important or item.core_task
 
-    if important or item.appointment do
+    if important or item.appointment or item.highlight do
       m = %{"text" => text}
       m = if important, do: Map.put(m, "important", true), else: m
       m = if item.appointment, do: Map.put(m, "appointment", true), else: m
+      m = if item.highlight, do: Map.put(m, "highlight", true), else: m
       [m]
     else
       [text]

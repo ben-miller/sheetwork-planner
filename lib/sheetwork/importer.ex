@@ -291,6 +291,7 @@ defmodule Sheetwork.Importer do
               important:   Map.get(m, "important", false),
               appointment: Map.get(m, "appointment", false),
               core_task:   Map.get(m, "core_task", false),
+              highlight:   Map.get(m, "highlight", false),
               start_time:  Map.get(m, "start_time"),
               end_time:    Map.get(m, "end_time")
             }
@@ -474,6 +475,7 @@ defmodule Sheetwork.Importer do
       important:   Map.get(item, "important", false),
       appointment: Map.get(item, "appointment", false),
       core_task:   Map.get(item, "core_task", false),
+      highlight:   Map.get(item, "highlight", false),
       only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
       except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
       children: children
@@ -489,6 +491,7 @@ defmodule Sheetwork.Importer do
       important:   Map.get(item, "important", false),
       appointment: Map.get(item, "appointment", false),
       core_task:   Map.get(item, "core_task", false),
+      highlight:   Map.get(item, "highlight", false),
       only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
       except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
       children: []
@@ -720,6 +723,7 @@ defmodule Sheetwork.Importer do
             important:   item.important,
             appointment: item.appointment,
             core_task:   item.core_task,
+            highlight:   item.highlight,
             start_time:  item.start_time,
             end_time:    item.end_time,
             insertion_id: saved_ins.id
@@ -781,6 +785,7 @@ defmodule Sheetwork.Importer do
         important:   item.important,
         appointment: item.appointment,
         core_task:   item.core_task,
+        highlight:   item.highlight,
         slot_name: item.slot_name,
         section_id: section_id,
         parent_id: parent_id
