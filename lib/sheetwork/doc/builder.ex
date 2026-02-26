@@ -328,6 +328,7 @@ defmodule Sheetwork.Doc.Builder do
 
     result = %{"text" => item.text, "items" => children}
     result = if item.important or item.core_task, do: Map.put(result, "important", true), else: result
+    result = if item.appointment, do: Map.put(result, "appointment", true), else: result
     [result]
   end
 
@@ -336,9 +337,13 @@ defmodule Sheetwork.Doc.Builder do
 
   defp expand_item(%ChecklistItem{type: :item} = item, _day, _day_tag_names) do
     text = item.text
+    important = item.important or item.core_task
 
-    if item.important or item.core_task do
-      [%{"text" => text, "important" => true}]
+    if important or item.appointment do
+      m = %{"text" => text}
+      m = if important, do: Map.put(m, "important", true), else: m
+      m = if item.appointment, do: Map.put(m, "appointment", true), else: m
+      [m]
     else
       [text]
     end

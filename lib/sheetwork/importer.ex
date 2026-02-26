@@ -471,7 +471,9 @@ defmodule Sheetwork.Importer do
       position: pos,
       type: :sub_checklist,
       text: text,
-      important: Map.get(item, "important", false),
+      important:   Map.get(item, "important", false),
+      appointment: Map.get(item, "appointment", false),
+      core_task:   Map.get(item, "core_task", false),
       only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
       except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
       children: children
