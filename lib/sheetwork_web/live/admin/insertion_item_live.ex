@@ -1,10 +1,10 @@
 defmodule SheetworkWeb.Admin.InsertionItemLive do
   use Backpex.LiveResource,
     adapter_config: [
-      schema: Sheetwork.Schema.InsertionItem,
+      schema: Sheetwork.Schema.ChecklistItem,
       repo: Sheetwork.Repo,
-      update_changeset: &Sheetwork.Schema.InsertionItem.changeset/3,
-      create_changeset: &Sheetwork.Schema.InsertionItem.changeset/3
+      update_changeset: &Sheetwork.Schema.ChecklistItem.changeset/3,
+      create_changeset: &Sheetwork.Schema.ChecklistItem.changeset/3
     ],
     layout: {SheetworkWeb.Layouts, :admin}
 

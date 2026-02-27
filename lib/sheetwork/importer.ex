@@ -17,7 +17,7 @@ defmodule Sheetwork.Importer do
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
     Week, Day, DailySchedule, Routine, Section,
-    ChecklistItem, Hint, Insertion, InsertionItem, Tag, Quote, ReflectionPrompt
+    ChecklistItem, Hint, Insertion, Tag, Quote, ReflectionPrompt
   }
 
   import Ecto.Query
@@ -280,20 +280,58 @@ defmodule Sheetwork.Importer do
       items
       |> Enum.with_index(1)
       |> Enum.map(fn {item, pos} ->
+        # Normalize "name" → "text" so both keys work as the item text field.
+        item = if is_map(item) and not Map.has_key?(item, "text") and Map.has_key?(item, "name"),
+          do: Map.put(item, "text", item["name"]),
+          else: item
+
         case item do
           text when is_binary(text) ->
-            %InsertionItem{position: pos, text: text, important: false}
+            %ChecklistItem{type: :item, position: pos, text: text,
+                           only_tags: [], except_tags: [], children: []}
 
-          %{"text" => text} = m ->
-            %InsertionItem{
+          %{"text" => text, "items" => sub_items} = m ->
+            children =
+              sub_items
+              |> Enum.with_index(1)
+              |> Enum.map(fn
+                {s, p} when is_binary(s) ->
+                  %ChecklistItem{type: :item, position: p, text: s,
+                                 only_tags: [], except_tags: [], children: []}
+                {sm, p} when is_map(sm) ->
+                  t = sm["text"] || sm["name"]
+                  %ChecklistItem{
+                    type:        :item,
+                    position:    p,
+                    text:        t,
+                    important:   Map.get(sm, "important", false),
+                    appointment: Map.get(sm, "appointment", false),
+                    core_task:   Map.get(sm, "core_task", false),
+                    highlight:   Map.get(sm, "highlight", false),
+                    only_tags: [], except_tags: [], children: []
+                  }
+              end)
+            %ChecklistItem{
+              type:        :sub_checklist,
               position:    pos,
               text:        text,
               important:   Map.get(m, "important", false),
               appointment: Map.get(m, "appointment", false),
               core_task:   Map.get(m, "core_task", false),
               highlight:   Map.get(m, "highlight", false),
-              start_time:  Map.get(m, "start_time"),
-              end_time:    Map.get(m, "end_time")
+              only_tags: [], except_tags: [], children: children
+            }
+
+          %{"text" => text} = m ->
+            %ChecklistItem{
+              type:        :item,
+              position:    pos,
+              text:        text,
+              important:   Map.get(m, "important", false),
+              appointment: Map.get(m, "appointment", false),
+              core_task:   Map.get(m, "core_task", false),
+              highlight:   Map.get(m, "highlight", false),
+              only_tags: [], except_tags: [], children: []
             }
         end
       end)
@@ -716,23 +754,58 @@ defmodule Sheetwork.Importer do
 
     items =
       Enum.map(ins.insertion_items, fn item ->
-        {:ok, saved} =
-          Repo.insert(%InsertionItem{
-            position:    item.position,
-            text:        item.text,
-            important:   item.important,
-            appointment: item.appointment,
-            core_task:   item.core_task,
-            highlight:   item.highlight,
-            start_time:  item.start_time,
-            end_time:    item.end_time,
-            insertion_id: saved_ins.id
-          })
-
-        saved
+        persist_insertion_item(item, saved_ins.id)
       end)
 
     %{saved_ins | insertion_items: items}
+  end
+
+  defp persist_insertion_item(%ChecklistItem{type: :sub_checklist} = item, insertion_id) do
+    {:ok, saved} =
+      Repo.insert(%ChecklistItem{
+        position:     item.position,
+        type:         item.type,
+        text:         item.text,
+        important:    item.important,
+        appointment:  item.appointment,
+        core_task:    item.core_task,
+        highlight:    item.highlight,
+        insertion_id: insertion_id
+      })
+
+    children =
+      Enum.map(item.children, fn child ->
+        {:ok, saved_child} =
+          Repo.insert(%ChecklistItem{
+            position:  child.position,
+            type:      child.type,
+            text:      child.text,
+            important: child.important,
+            appointment: child.appointment,
+            core_task:   child.core_task,
+            highlight:   child.highlight,
+            parent_id: saved.id
+          })
+        saved_child
+      end)
+
+    %{saved | children: children}
+  end
+
+  defp persist_insertion_item(%ChecklistItem{} = item, insertion_id) do
+    {:ok, saved} =
+      Repo.insert(%ChecklistItem{
+        position:     item.position,
+        type:         item.type,
+        text:         item.text,
+        important:    item.important,
+        appointment:  item.appointment,
+        core_task:    item.core_task,
+        highlight:    item.highlight,
+        insertion_id: insertion_id
+      })
+
+    %{saved | children: []}
   end
 
   defp persist_routine(%Routine{} = routine, schedule_id, tag_map) do

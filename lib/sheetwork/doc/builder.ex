@@ -96,7 +96,7 @@ defmodule Sheetwork.Doc.Builder do
         reflection_prompts: [:only_tags, :except_tags],
         days: [
           :tags,
-          insertions: :insertion_items,
+          insertions: [insertion_items: :children],
           schedule: [
             routines: [
               :only_tags,
@@ -304,10 +304,26 @@ defmodule Sheetwork.Doc.Builder do
       ins ->
         list_items =
           Enum.map(ins.insertion_items, fn nli ->
-            if force_important or nli.important or nli.core_task do
-              %{"text" => nli.text, "important" => true}
-            else
-              nli.text
+            case nli.type do
+              :sub_checklist ->
+                children =
+                  Enum.map(nli.children, fn c ->
+                    if c.important or c.core_task do
+                      %{"text" => c.text, "important" => true}
+                    else
+                      c.text
+                    end
+                  end)
+                m = %{"text" => nli.text, "items" => children}
+                if force_important or nli.important or nli.core_task,
+                  do: Map.put(m, "important", true), else: m
+
+              :item ->
+                if force_important or nli.important or nli.core_task do
+                  %{"text" => nli.text, "important" => true}
+                else
+                  nli.text
+                end
             end
           end)
 

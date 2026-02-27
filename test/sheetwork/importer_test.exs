@@ -2,7 +2,7 @@ defmodule Sheetwork.ImporterTest do
   use ExUnit.Case, async: true
 
   alias Sheetwork.Importer
-  alias Sheetwork.Schema.InsertionItem
+  alias Sheetwork.Schema.ChecklistItem
 
   @base_data %{
     "template" => "weekly",
@@ -19,7 +19,7 @@ defmodule Sheetwork.ImporterTest do
     "reflection_items" => []
   }
 
-  describe "parse_weekly_map/1 — InsertionItem flags" do
+  describe "parse_weekly_map/1 — insertion item flags" do
     test "plain string item has false for all flags" do
       data = put_in(@base_data, ["day_tags"], %{
         "mon" => %{"insertions" => [%{"insertion" => "tasks", "items" => ["Buy milk"]}]}
@@ -27,7 +27,7 @@ defmodule Sheetwork.ImporterTest do
       {:ok, week} = Importer.parse_weekly_map(data)
       monday = Enum.find(week.days, &(&1.day_of_week == 1))
       item = monday.insertions |> hd() |> Map.fetch!(:insertion_items) |> hd()
-      assert %InsertionItem{text: "Buy milk", appointment: false, core_task: false} = item
+      assert %ChecklistItem{text: "Buy milk", appointment: false, core_task: false} = item
     end
 
     test "appointment flag is parsed from dict item" do
@@ -37,7 +37,7 @@ defmodule Sheetwork.ImporterTest do
       {:ok, week} = Importer.parse_weekly_map(data)
       monday = Enum.find(week.days, &(&1.day_of_week == 1))
       item = monday.insertions |> hd() |> Map.fetch!(:insertion_items) |> hd()
-      assert %InsertionItem{text: "Doctor", appointment: true, core_task: false} = item
+      assert %ChecklistItem{text: "Doctor", appointment: true, core_task: false} = item
     end
 
     test "core_task flag is parsed from dict item" do
@@ -47,7 +47,7 @@ defmodule Sheetwork.ImporterTest do
       {:ok, week} = Importer.parse_weekly_map(data)
       monday = Enum.find(week.days, &(&1.day_of_week == 1))
       item = monday.insertions |> hd() |> Map.fetch!(:insertion_items) |> hd()
-      assert %InsertionItem{text: "Main thing", appointment: false, core_task: true} = item
+      assert %ChecklistItem{text: "Main thing", appointment: false, core_task: true} = item
     end
 
     test "both flags parsed when both set" do
@@ -57,7 +57,7 @@ defmodule Sheetwork.ImporterTest do
       {:ok, week} = Importer.parse_weekly_map(data)
       monday = Enum.find(week.days, &(&1.day_of_week == 1))
       item = monday.insertions |> hd() |> Map.fetch!(:insertion_items) |> hd()
-      assert %InsertionItem{text: "Class", appointment: true, core_task: true} = item
+      assert %ChecklistItem{text: "Class", appointment: true, core_task: true} = item
     end
   end
 end

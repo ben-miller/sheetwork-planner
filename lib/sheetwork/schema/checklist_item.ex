@@ -2,7 +2,7 @@ defmodule Sheetwork.Schema.ChecklistItem do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.{Section, Tag}
+  alias Sheetwork.Schema.{Section, Insertion, Tag}
 
   schema "checklist_items" do
     field :position, :integer
@@ -16,6 +16,7 @@ defmodule Sheetwork.Schema.ChecklistItem do
 
     belongs_to :section, Section
     belongs_to :parent, __MODULE__
+    belongs_to :insertion, Insertion
     has_many :children, __MODULE__, foreign_key: :parent_id
     many_to_many :only_tags, Tag, join_through: "checklist_item_only_tags"
     many_to_many :except_tags, Tag, join_through: "checklist_item_except_tags"
@@ -23,11 +24,14 @@ defmodule Sheetwork.Schema.ChecklistItem do
     timestamps(type: :utc_datetime)
   end
 
+  def changeset(item, attrs, _metadata), do: changeset(item, attrs)
+
   def changeset(item, attrs) do
     item
-    |> cast(attrs, [:position, :type, :text, :important, :appointment, :core_task, :highlight, :slot_name, :section_id, :parent_id])
-    |> validate_required([:position, :type, :section_id])
+    |> cast(attrs, [:position, :type, :text, :important, :appointment, :core_task, :highlight, :slot_name, :section_id, :parent_id, :insertion_id])
+    |> validate_required([:position, :type])
     |> foreign_key_constraint(:section_id)
     |> foreign_key_constraint(:parent_id)
+    |> foreign_key_constraint(:insertion_id)
   end
 end

@@ -2,14 +2,14 @@ defmodule Sheetwork.Schema.Insertion do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.{Day, InsertionItem}
+  alias Sheetwork.Schema.{Day, ChecklistItem}
 
   schema "insertions" do
     field :name, :string
     field :display_name, :string
 
     belongs_to :day, Day
-    has_many :insertion_items, InsertionItem
+    has_many :insertion_items, ChecklistItem, foreign_key: :insertion_id
 
     timestamps(type: :utc_datetime)
   end
