@@ -99,11 +99,38 @@ in a full-screen `<iframe>` with a `?t=` cache-busting param.
 `"worksheets:changed"` on any file event. The LiveView subscribes and bumps
 `t` on each broadcast, triggering an iframe reload.
 
+`watch_dirs` includes `lib/` so **Elixir source changes also trigger a reload**:
+file save → ETS cache cleared → iframe refreshes → `Phoenix.CodeReloader`
+recompiles → fresh render with new code.
+
 A **Reload** button (top-right of the page) manually bumps `t` as a fallback.
 
 The NIF creates a fresh `SheetworkWorld` per render call with an empty
 `source_cache` — no cross-request file caching. Every request reads `.typ`
 files from disk.
+
+## YAML key conventions
+
+In `daily_checklist_section.routines`, each routine is a **named group** that can
+carry its own `only:`/`except:` tag constraints:
+
+```yaml
+routines:
+  - name: "7:00 PM"       # display label for the routine group
+    except: [night-out]   # entire routine hidden on night-out days
+    items:
+      - text: Dinner
+        except: [eat-out]
+      - Clean room
+```
+
+Key rules:
+- **Routines** use `name:` as the label key. `only:`/`except:` on a routine filters
+  the entire group (all its items) for a given day.
+- **Checklist items** use `text:` as the text key. Items inside a routine's `items:`
+  list use `text:`, not `name:`.
+- **Insertion items** (in `day_tags.*.insertions`) accept both `text:` and `name:`.
+  They also support a nested `items:` list for sub-checklists.
 
 ## Dependency on sheetwork-lib
 
