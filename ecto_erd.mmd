@@ -1,0 +1,166 @@
+erDiagram
+  schema_migrations {
+    integer version PK
+    timestamp inserted_at
+  }
+  checklist_items {
+    integer id PK
+    integer position
+    varchar type
+    varchar text
+    boolean important
+    boolean appointment
+    boolean core_task
+    boolean highlight
+    varchar slot_name
+    integer section_id
+    integer parent_id
+    integer insertion_id
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  daily_schedules {
+    integer id PK
+    integer day_id
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  days {
+    integer id PK
+    date date
+    integer day_of_week
+    integer week_id
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  hints {
+    integer id PK
+    integer position
+    varchar text
+    integer section_id
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  insertions {
+    integer id PK
+    varchar name
+    varchar display_name
+    integer day_id
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  quotes {
+    integer id PK
+    varchar text
+    varchar author
+    integer week_id
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  reflection_prompts {
+    integer id PK
+    integer position
+    varchar text
+    integer week_id
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  routines {
+    integer id PK
+    integer position
+    varchar name
+    integer daily_schedule_id
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  sections {
+    integer id PK
+    integer position
+    varchar type
+    varchar name
+    integer routine_id
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  tags {
+    integer id PK
+    varchar name
+    varchar label
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  weeks {
+    integer id PK
+    date start_date
+    date end_date
+    jsonb config
+    bytea pdf_bytes
+    timestamp pdf_cached_at
+    timestamp inserted_at
+    timestamp updated_at
+  }
+  checklist_item_except_tags {
+    integer checklist_item_id
+    integer tag_id
+  }
+  checklist_item_only_tags {
+    integer checklist_item_id
+    integer tag_id
+  }
+  day_tags {
+    integer day_id
+    integer tag_id
+  }
+  hint_except_tags {
+    integer hint_id
+    integer tag_id
+  }
+  hint_only_tags {
+    integer hint_id
+    integer tag_id
+  }
+  reflection_prompt_except_tags {
+    integer reflection_prompt_id
+    integer tag_id
+  }
+  reflection_prompt_only_tags {
+    integer reflection_prompt_id
+    integer tag_id
+  }
+  routine_except_tags {
+    integer routine_id
+    integer tag_id
+  }
+  routine_only_tags {
+    integer routine_id
+    integer tag_id
+  }
+  checklist_items ||--|{ checklist_item_except_tags : ""
+  checklist_items ||--|{ checklist_item_only_tags : ""
+  checklist_items ||--|{ checklist_items : ""
+  daily_schedules ||--|{ routines : ""
+  days ||--o| daily_schedules : ""
+  days ||--|{ day_tags : ""
+  days ||--|{ insertions : ""
+  hints ||--|{ hint_except_tags : ""
+  hints ||--|{ hint_only_tags : ""
+  insertions ||--|{ checklist_items : ""
+  reflection_prompts ||--|{ reflection_prompt_except_tags : ""
+  reflection_prompts ||--|{ reflection_prompt_only_tags : ""
+  routines ||--|{ routine_except_tags : ""
+  routines ||--|{ routine_only_tags : ""
+  routines ||--|{ sections : ""
+  sections ||--|{ checklist_items : ""
+  sections ||--|{ hints : ""
+  tags ||--|{ checklist_item_except_tags : ""
+  tags ||--|{ checklist_item_only_tags : ""
+  tags ||--|{ day_tags : ""
+  tags ||--|{ hint_except_tags : ""
+  tags ||--|{ hint_only_tags : ""
+  tags ||--|{ reflection_prompt_except_tags : ""
+  tags ||--|{ reflection_prompt_only_tags : ""
+  tags ||--|{ routine_except_tags : ""
+  tags ||--|{ routine_only_tags : ""
+  weeks ||--|{ days : ""
+  weeks ||--o| quotes : ""
+  weeks ||--|{ reflection_prompts : ""

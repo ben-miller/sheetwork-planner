@@ -67,7 +67,8 @@ defmodule Sheetwork.MixProject do
       {:yaml_elixir, "~> 2.11"},
       {:ecto_sql, "~> 3.12"},
       {:postgrex, ">= 0.0.0"},
-      {:backpex, "~> 0.17.1"}
+      {:backpex, "~> 0.17.1"},
+      {:ecto_erd, "~> 0.6", only: :dev, runtime: false}
     ]
   end
 
