@@ -4,6 +4,7 @@ defmodule Sheetwork.Repo.Migrations.UnifyInsertionItemsIntoChecklistItems do
   def up do
     alter table(:checklist_items) do
       add :insertion_id, references(:insertions, on_delete: :delete_all), null: true
+      modify :section_id, references(:sections, on_delete: :delete_all), null: true, from: references(:sections, on_delete: :delete_all)
     end
 
     create index(:checklist_items, [:insertion_id])
@@ -49,6 +50,7 @@ defmodule Sheetwork.Repo.Migrations.UnifyInsertionItemsIntoChecklistItems do
 
     alter table(:checklist_items) do
       remove :insertion_id
+      modify :section_id, references(:sections, on_delete: :delete_all), null: false, from: references(:sections, on_delete: :delete_all)
     end
   end
 end

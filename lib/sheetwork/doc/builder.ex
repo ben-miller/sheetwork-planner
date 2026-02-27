@@ -192,6 +192,7 @@ defmodule Sheetwork.Doc.Builder do
     daily_routines =
       day.schedule.routines
       |> Enum.reject(&(&1.name == "Core Habits"))
+      |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
 
     filtered_items =
       Enum.flat_map(daily_routines, fn routine ->
