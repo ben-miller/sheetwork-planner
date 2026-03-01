@@ -11,7 +11,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     start_date = Date.from_iso8601!(start_date_str)
     if connected?(socket), do: Phoenix.PubSub.subscribe(Sheetwork.PubSub, @topic)
     week = load_week(start_date)
-    days = Enum.sort_by(week.days, & &1.date)
+    days = Enum.sort_by(week.days, &Date.to_erl(&1.date))
     {:ok, assign(socket,
       week: week,
       days: days,
@@ -25,7 +25,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   @impl true
   def handle_info({:imported, start_date}, %{assigns: %{start_date: start_date}} = socket) do
     week = load_week(start_date)
-    days = Enum.sort_by(week.days, & &1.date)
+    days = Enum.sort_by(week.days, &Date.to_erl(&1.date))
     {:noreply, assign(socket, week: week, days: days)}
   end
 
@@ -167,7 +167,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       <.admin_sidebar current_url={@current_url} />
       <main class="flex-1 overflow-y-auto p-6">
         <SheetworkWeb.Layouts.flash_group flash={@flash} />
-        <div class="max-w-3xl">
+        <div class="max-w-5xl">
           <div class="flex items-center gap-3 mb-5">
             <.link navigate={~p"/admin/inspect"} class="text-sm text-base-content/50 hover:text-base-content">
               ← Weeks
@@ -195,6 +195,8 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
           </blockquote>
 
           <.week_slots_panel week={@week} />
+
+          <.daily_insertions_panel days={@days} week={@week} />
 
           <div class="border border-base-300 rounded">
             <div class="flex items-center gap-3 px-4 py-2 bg-base-200 rounded-t">
@@ -340,18 +342,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       <ul class="space-y-0.5">
         <li :for={item <- Enum.sort_by(display_items, & &1.position)} class="text-sm flex items-baseline gap-1">
           <span class="text-base-content/30 shrink-0">·</span>
-          <span>
-            <%= item.text %>
-            <span :if={item.short_name} class="ml-1 text-xs text-base-content/40 font-mono">
-              (<%= item.short_name %>)
-            </span>
-            <span :if={item.tags && item.tags != []} class="inline-flex gap-1 ml-1">
-              <span
-                :for={tag <- item.tags}
-                class="badge badge-xs badge-ghost font-mono"
-              ><%= tag["name"] %></span>
-            </span>
-          </span>
+          <%= item.text %>
         </li>
       </ul>
     </div>
@@ -470,6 +461,67 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       [a, b] -> {String.to_integer(a), String.to_integer(b)}
       [a] -> {String.to_integer(a), nil}
     end
+  end
+
+  # ── Daily insertions panel ────────────────────────────────────────────────────
+
+  defp daily_insertions_panel(%{days: days, week: week} = assigns) do
+    slot_types = get_in(week.config, ["slot_types"]) || %{}
+    assigns = assign(assigns, slot_types: slot_types)
+
+    ~H"""
+    <div class="mb-5">
+      <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40 mb-2">
+        Daily Schedule
+      </h2>
+      <div class="grid grid-cols-7 gap-2">
+        <.day_insertion_card :for={day <- @days} day={day} slot_types={@slot_types} />
+      </div>
+    </div>
+    """
+  end
+
+  defp day_insertion_card(assigns) do
+    insertions = Enum.filter(assigns.day.insertions, fn ins ->
+      ins.insertion_items != []
+    end)
+    assigns = assign(assigns, insertions: insertions)
+
+    ~H"""
+    <div class="border border-base-300 rounded p-2 min-h-16">
+      <div class="text-xs font-semibold text-center mb-1.5">
+        <%= day_abbrev(@day.date) %>
+      </div>
+      <div :if={@insertions == []} class="text-xs text-base-content/30 italic text-center">—</div>
+      <div class="space-y-2">
+        <div :for={ins <- @insertions}>
+          <div class="text-xs font-medium text-base-content/40 leading-none mb-0.5">
+            <%= slot_label(ins.name, @slot_types) %>
+          </div>
+          <ul class="space-y-0.5">
+            <li
+              :for={item <- Enum.sort_by(ins.insertion_items, & &1.position)}
+              class={["text-xs leading-tight", if(item.important, do: "font-semibold")]}
+            >
+              <%= item.text %>
+              <ul :if={item.children != []} class="ml-2 space-y-0.5">
+                <li
+                  :for={child <- Enum.sort_by(item.children, & &1.position)}
+                  class={["text-xs leading-tight flex gap-1", if(child.important, do: "font-semibold")]}
+                >
+                  <span class="text-base-content/30 shrink-0">·</span><%= child.text %>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    """
+  end
+
+  defp day_abbrev(date) do
+    Enum.at(~w[Mon Tue Wed Thu Fri Sat Sun], Date.day_of_week(date) - 1)
   end
 
   # ── Day components ────────────────────────────────────────────────────────────
