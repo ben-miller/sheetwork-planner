@@ -140,6 +140,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
               position: ii.position,
               text: ii.text,
               important: item.important or ii.important,
+              appointment: ii.appointment,
               only_tags: [],
               except_tags: [],
               children: []
@@ -171,6 +172,19 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
        when type in [:item, :separator], do: [item]
 
   defp expand_item(item, _insertions), do: [item]
+
+  defp collect_resolved_items(days, predicate) do
+    Enum.flat_map(days, fn day ->
+      schedule = resolve_schedule(day)
+      items =
+        Enum.flat_map(schedule.routines, fn routine ->
+          Enum.flat_map(routine.sections, fn section ->
+            Enum.filter(section.checklist_items, predicate)
+          end)
+        end)
+      Enum.map(items, &{day.date, &1})
+    end)
+  end
 
   # ── Render ────────────────────────────────────────────────────────────────────
 
@@ -260,7 +274,8 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     by_type = Map.new(slots, &{&1.slot_type, &1})
     inbox = Map.get(by_type, "inbox")
 
-    {scheduled_counts, scheduled_items, untagged_items, appointment_items} = compute_scheduled_data(days, slot_types)
+    {scheduled_counts, scheduled_items, untagged_items} = compute_scheduled_data(days, slot_types)
+    appointment_items = collect_resolved_items(days, & &1.appointment)
 
     all_week =
       slot_types
@@ -358,7 +373,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         </div>
         <div class="border border-base-300 rounded p-3">
           <ul class="space-y-0.5">
-            <li :for={item <- @appointment_items} class="text-sm flex items-baseline gap-1">
+            <li :for={{_date, item} <- @appointment_items} class="text-sm flex items-baseline gap-1">
               <span class="text-base-content/30 shrink-0">·</span>
               <%= item.text %>
             </li>
@@ -506,9 +521,8 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   end
 
   # Collect insertion items (across all days) matching each slot type's tag list.
-  # Returns {counts_map, items_map, untagged_items, appointment_items}.
+  # Returns {counts_map, items_map, untagged_items}.
   # untagged_items: no tags and not an appointment.
-  # appointment_items: appointment: true (regardless of tags).
   defp compute_scheduled_data(days, slot_types) do
     all_items =
       Enum.flat_map(days, fn day ->
@@ -537,13 +551,6 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       |> Enum.flat_map(fn {_name, cfg} -> cfg["tags"] || [] end)
       |> MapSet.new()
 
-    appointment_items =
-      Enum.flat_map(days, fn day ->
-        Enum.flat_map(day.insertions, fn ins ->
-          Enum.filter(ins.insertion_items, & &1.appointment)
-        end)
-      end)
-
     untagged_items =
       Enum.flat_map(days, fn day ->
         Enum.flat_map(day.insertions, fn ins ->
@@ -555,7 +562,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         end)
       end)
 
-    {counts, slot_items, untagged_items, appointment_items}
+    {counts, slot_items, untagged_items}
   end
 
   defp parse_target(nil), do: {nil, nil}
@@ -586,18 +593,35 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   end
 
   defp day_insertion_card(assigns) do
-    insertions = Enum.filter(assigns.day.insertions, fn ins ->
-      ins.insertion_items != []
-    end)
-    assigns = assign(assigns, insertions: insertions)
+    day = assigns.day
+    schedule = resolve_schedule(day)
+
+    appointments =
+      Enum.flat_map(schedule.routines, fn routine ->
+        Enum.flat_map(routine.sections, fn section ->
+          Enum.filter(section.checklist_items, & &1.appointment)
+        end)
+      end)
+
+    insertions =
+      day.insertions
+      |> Enum.map(fn ins -> %{ins | insertion_items: Enum.reject(ins.insertion_items, & &1.appointment)} end)
+      |> Enum.reject(fn ins -> ins.insertion_items == [] end)
+
+    assigns = assign(assigns, insertions: insertions, appointments: appointments)
 
     ~H"""
     <div class="border border-base-300 rounded p-2 min-h-16">
       <div class="text-xs font-semibold text-center mb-1.5">
         <%= day_abbrev(@day.date) %>
       </div>
-      <div :if={@insertions == []} class="text-xs text-base-content/30 italic text-center">—</div>
+      <div :if={@insertions == [] and @appointments == []} class="text-xs text-base-content/30 italic text-center">—</div>
       <div class="space-y-2">
+        <ul :if={@appointments != []} class="space-y-0.5">
+          <li :for={appt <- @appointments} class="text-xs font-semibold leading-tight flex gap-1">
+            <span class="text-base-content/30 shrink-0">·</span><%= appt.text %>
+          </li>
+        </ul>
         <div :for={ins <- @insertions}>
           <div class="text-xs font-medium text-base-content/40 leading-none mb-0.5">
             <%= slot_label(ins.name, @slot_types) %>
@@ -605,9 +629,9 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
           <ul class="space-y-0.5">
             <li
               :for={item <- Enum.sort_by(ins.insertion_items, & &1.position)}
-              class={["text-xs leading-tight", if(item.important, do: "font-semibold")]}
+              class={["text-xs leading-tight", if(item.important or item.appointment, do: "font-semibold")]}
             >
-              <%= item.text %>
+              <div class="flex gap-1"><span class="text-base-content/30 shrink-0">·</span><%= item.text %></div>
               <ul :if={item.children != []} class="ml-2 space-y-0.5">
                 <li
                   :for={child <- Enum.sort_by(item.children, & &1.position)}
