@@ -463,7 +463,11 @@ defmodule Sheetwork.Importer do
   end
 
   defp add_daily_routines(acc, routines_raw, tag_map) do
-    daily = Enum.map(routines_raw, &build_daily_routine(&1, tag_map))
+    daily =
+      routines_raw
+      |> Enum.reject(fn r -> is_map(r) and Map.has_key?(r, "insert") and not Map.has_key?(r, "name") end)
+      |> Enum.map(&build_daily_routine(&1, tag_map))
+
     acc ++ daily
   end
 

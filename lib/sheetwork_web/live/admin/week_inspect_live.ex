@@ -260,7 +260,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     by_type = Map.new(slots, &{&1.slot_type, &1})
     inbox = Map.get(by_type, "inbox")
 
-    {scheduled_counts, scheduled_items} = compute_scheduled_data(days, slot_types)
+    {scheduled_counts, scheduled_items, untagged_items} = compute_scheduled_data(days, slot_types)
 
     all_week =
       slot_types
@@ -300,6 +300,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         targeted: targeted,
         could_do: could_do,
         other: other,
+        untagged_items: untagged_items,
         slot_types: slot_types,
         scheduled_counts: scheduled_counts,
         scheduled_items: scheduled_items
@@ -334,6 +335,18 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <.slot_card :for={slot <- @could_do} slot={slot} slot_types={@slot_types} scheduled_counts={@scheduled_counts} scheduled_items={@scheduled_items} />
         </div>
+      </div>
+
+      <div :if={@untagged_items != []}>
+        <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40 mb-2">
+          Scheduled
+        </h2>
+        <ul class="space-y-0.5">
+          <li :for={item <- @untagged_items} class="text-sm flex items-baseline gap-1">
+            <span class="text-base-content/30 shrink-0">·</span>
+            <%= item.text %>
+          </li>
+        </ul>
       </div>
     </div>
     """
@@ -440,8 +453,8 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   end
 
   # Collect insertion items (across all days) matching each slot type's tag list.
-  # Returns {counts_map, items_map} — both keyed by slot_type name.
-  # Targeted slot cards use items_map to display matched items in their body.
+  # Returns {counts_map, items_map, untagged_items} — counts and items keyed by
+  # slot_type name. untagged_items is a flat list of insertion items with no tags.
   defp compute_scheduled_data(days, slot_types) do
     all_items =
       Enum.flat_map(days, fn day ->
@@ -464,7 +477,15 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       end)
 
     counts = Map.new(slot_items, fn {name, items} -> {name, length(items)} end)
-    {counts, slot_items}
+
+    untagged_items =
+      Enum.flat_map(days, fn day ->
+        Enum.flat_map(day.insertions, fn ins ->
+          Enum.filter(ins.insertion_items, fn item -> (item.tags || []) == [] end)
+        end)
+      end)
+
+    {counts, slot_items, untagged_items}
   end
 
   defp parse_target(nil), do: {nil, nil}
