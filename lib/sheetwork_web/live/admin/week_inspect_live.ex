@@ -3,6 +3,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{Week, ChecklistItem}
+  alias Sheetwork.Doc.Builder
 
   @topic "weeks:imported"
   @changed_topic "worksheets:changed"
@@ -24,7 +25,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       show_routines: false,
       show_nav: false,
       t: System.system_time(:millisecond),
-      page_title: "Week #{start_date}"
+      page_title: "Week of " <> format_week_range(week.start_date, week.end_date)
     )}
   end
 
@@ -201,21 +202,11 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
               ← Weeks
             </.link>
             <h1 class="text-xl font-semibold flex-1">
-              Week of <%= @week.start_date %> – <%= @week.end_date %>
+              Week of <%= format_week_range(@week.start_date, @week.end_date) %>
             </h1>
           </div>
 
-          <blockquote
-            :if={@week.quote}
-            class="mb-5 border-l-2 border-base-300 pl-4 text-sm italic text-base-content/60"
-          >
-            "<%= @week.quote.text %>"
-            <cite :if={@week.quote.author} class="block mt-0.5 not-italic">
-              — <%= @week.quote.author %>
-            </cite>
-          </blockquote>
-
-          <.week_slots_panel week={@week} />
+<.week_slots_panel week={@week} />
 
           <.daily_insertions_panel days={@days} week={@week} />
 
@@ -650,6 +641,10 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   defp day_abbrev(date) do
     Enum.at(~w[Mon Tue Wed Thu Fri Sat Sun], Date.day_of_week(date) - 1)
+  end
+
+  defp format_week_range(start_date, end_date) do
+    Builder.format_date_range(start_date, end_date)
   end
 
   # ── Day components ────────────────────────────────────────────────────────────

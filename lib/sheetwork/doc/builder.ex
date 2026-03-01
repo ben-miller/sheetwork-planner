@@ -472,7 +472,7 @@ defmodule Sheetwork.Doc.Builder do
     "Week of " <> format_date_range(start_date, end_date)
   end
 
-  defp format_date_range(start_date, end_date) do
+  def format_date_range(start_date, end_date) do
     start_month = Enum.at(@month_names_long, start_date.month - 1)
     end_month = Enum.at(@month_names_long, end_date.month - 1)
     year = start_date.year
