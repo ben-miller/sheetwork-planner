@@ -17,6 +17,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       days: days,
       start_date: start_date,
       resolved: true,
+      show_routines: false,
       page_title: "Week #{start_date}"
     )}
   end
@@ -33,6 +34,10 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   @impl true
   def handle_event("toggle_resolved", _, socket) do
     {:noreply, assign(socket, resolved: not socket.assigns.resolved)}
+  end
+
+  def handle_event("toggle_routines", _, socket) do
+    {:noreply, assign(socket, show_routines: not socket.assigns.show_routines)}
   end
 
   defp load_week(start_date) do
@@ -170,15 +175,6 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             <h1 class="text-xl font-semibold flex-1">
               Week of <%= @week.start_date %> – <%= @week.end_date %>
             </h1>
-            <button
-              phx-click="toggle_resolved"
-              class={[
-                "btn btn-xs",
-                if(@resolved, do: "btn-primary", else: "btn-ghost border border-base-300")
-              ]}
-            >
-              <%= if @resolved, do: "Resolved", else: "Raw" %>
-            </button>
             <.link
               href={~p"/worksheets/weekly/week-#{Date.to_iso8601(@week.start_date)}/view"}
               target="_blank"
@@ -200,24 +196,40 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
           <.week_slots_panel week={@week} />
 
-          <div class="space-y-2">
-            <details :for={day <- @days} class="border border-base-300 rounded" open>
-              <summary class="cursor-pointer select-none list-none flex items-center gap-2 px-4 py-2 bg-base-200 rounded-t">
-                <span class="font-semibold text-sm w-20 shrink-0"><%= day_label(day.date) %></span>
-                <div class="flex flex-wrap gap-1">
-                  <span
-                    :for={tag <- Enum.sort_by(day.tags, & &1.name)}
-                    class="badge badge-sm badge-ghost font-mono"
-                  >
-                    <%= tag.name %>
-                  </span>
+          <div class="border border-base-300 rounded">
+            <div class="flex items-center gap-3 px-4 py-2 bg-base-200 rounded-t">
+              <button phx-click="toggle_routines" class="font-semibold text-sm flex-1 text-left">
+                Daily Routines <%= if @show_routines, do: "▾", else: "▸" %>
+              </button>
+              <label class="flex items-center gap-1.5 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  class="checkbox checkbox-sm"
+                  checked={@resolved}
+                  phx-click="toggle_resolved"
+                />
+                Resolved
+              </label>
+            </div>
+            <div :if={@show_routines} class="space-y-2 p-2">
+              <details :for={day <- @days} class="border border-base-300 rounded" open>
+                <summary class="cursor-pointer select-none list-none flex items-center gap-2 px-4 py-2 bg-base-200 rounded-t">
+                  <span class="font-semibold text-sm w-20 shrink-0"><%= day_label(day.date) %></span>
+                  <div class="flex flex-wrap gap-1">
+                    <span
+                      :for={tag <- Enum.sort_by(day.tags, & &1.name)}
+                      class="badge badge-sm badge-ghost font-mono"
+                    >
+                      <%= tag.name %>
+                    </span>
+                  </div>
+                </summary>
+                <div class="px-4 py-3 space-y-4 text-sm">
+                  <.day_insertions insertions={day.insertions} />
+                  <.day_routines schedule={if @resolved, do: resolve_schedule(day), else: day.schedule} />
                 </div>
-              </summary>
-              <div class="px-4 py-3 space-y-4 text-sm">
-                <.day_insertions insertions={day.insertions} />
-                <.day_routines schedule={if @resolved, do: resolve_schedule(day), else: day.schedule} />
-              </div>
-            </details>
+              </details>
+            </div>
           </div>
         </div>
       </main>
