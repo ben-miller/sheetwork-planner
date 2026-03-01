@@ -45,8 +45,29 @@ Status: **COMPLETE** (2026-03-01)
   - Slot labels from `slot_types` config or auto-generated from snake_case name
   - Item tags shown as badges; short_name in parens when present
 
+## Phase 1.5 — Suggestions dict + scheduled counting (2026-03-02, COMPLETE)
+
+### YAML model changes
+- `movies`/`albums` moved into a `suggestions:` dict in weekly instance files:
+  `suggestions.movies`, `suggestions.albums` (scope: `week-suggestions`)
+- Targeted slots (`dance_events`, `social_plans`, `avoidance_tasks`, etc.) no longer
+  populated as top-level week-level lists; items exist only as day insertion items
+  tagged with the slot's implicit tags
+
+### Importer changes
+- `build_week_slots/1`: `week-suggestions` slots now read from `data["suggestions"][slot_type]`
+  instead of `data[slot_type]`; plain `week` slots unchanged
+
+### Admin UI changes
+- New `compute_scheduled_counts/2`: counts insertion items across all days whose
+  semantic tags intersect a slot type's `tags` list
+- `week_slots_panel`: computes scheduled counts, threads through `slot_card` → `slot_badge`
+- `slot_badge`: uses `scheduled_counts` instead of `length(slot.items)` for badge count
+- `targeted` filter: uses `scheduled_counts` instead of `slot.items == []` for hide logic
+
 ## Remaining phases
 - Phase 2: "Weekly Planning" agenda page in Typst PDF
 - Phase 3: Inbox + task movement web UI
-- Phase 4: Quarterly planning
+- Phase 4: Quarterly planning — reads from `<quarter>.yml` (same key format as current
+  week-level slot lists) to populate a "Quarterly Planning" page
 - Phase 5: Refactor (rename ChecklistItem → Task, etc.)

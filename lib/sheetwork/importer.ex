@@ -128,21 +128,34 @@ defmodule Sheetwork.Importer do
   # ── Week slots ───────────────────────────────────────────────────────────────
 
   # Build WeekSlot structs for all week-scoped slot_types that appear in `data`.
+  # week-suggestions slots are sourced from data["suggestions"][slot_type];
+  # plain week slots are sourced from data[slot_type].
   defp build_week_slots(data) do
     slot_types = data["slot_types"] || %{}
 
-    week_scoped =
-      slot_types
-      |> Enum.filter(fn {_name, cfg} -> Map.get(cfg, "scope") in ["week", "week-suggestions"] end)
-      |> Enum.map(fn {name, _cfg} -> name end)
-
-    week_scoped
+    slot_types
+    |> Enum.filter(fn {_name, cfg} -> Map.get(cfg, "scope") in ["week", "week-suggestions"] end)
     |> Enum.with_index(1)
-    |> Enum.flat_map(fn {slot_type, pos} ->
-      case data[slot_type] do
+    |> Enum.flat_map(fn {{slot_type, cfg}, pos} ->
+      items_source =
+        case cfg["scope"] do
+          "week-suggestions" -> get_in(data, ["suggestions", slot_type])
+          _                  -> data[slot_type]
+        end
+
+      case items_source do
         nil -> []
-        items when is_list(items) ->
-          [build_week_slot(slot_type, items, pos)]
+        items when is_list(items) -> [build_week_slot(slot_type, items, pos)]
+        items when is_map(items) ->
+          # Dict-of-lists format (e.g. inbox containing sub-keys): flatten while
+          # preserving the sub-key name in short_name for grouped display.
+          section_items =
+            Enum.flat_map(items, fn {section, vals} ->
+              List.wrap(vals) |> Enum.map(&{section, &1})
+            end)
+          if section_items == [],
+            do: [],
+            else: [build_sectioned_week_slot(slot_type, section_items, pos)]
         _ -> []
       end
     end)
@@ -163,6 +176,28 @@ defmodule Sheetwork.Importer do
             raw_tags = List.wrap(m["tags"])
             tags = Enum.map(raw_tags, fn t -> %{"name" => t} end)
             %WeekSlotItem{position: pos, text: text, short_name: short, tags: tags}
+        end
+      end)
+
+    %WeekSlot{slot_type: slot_type, position: position, items: slot_items}
+  end
+
+  # Like build_week_slot but items come pre-paired with their section name,
+  # which is stored in short_name for grouped display.
+  defp build_sectioned_week_slot(slot_type, section_items, position) do
+    slot_items =
+      section_items
+      |> Enum.with_index(1)
+      |> Enum.map(fn {{section, item}, pos} ->
+        case item do
+          text when is_binary(text) ->
+            %WeekSlotItem{position: pos, text: text, short_name: section, tags: []}
+
+          %{} = m ->
+            text = m["text"] || m["name"]
+            raw_tags = List.wrap(m["tags"])
+            tags = Enum.map(raw_tags, fn t -> %{"name" => t} end)
+            %WeekSlotItem{position: pos, text: text, short_name: section, tags: tags}
         end
       end)
 
