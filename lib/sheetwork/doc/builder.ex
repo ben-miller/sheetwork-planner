@@ -93,6 +93,7 @@ defmodule Sheetwork.Doc.Builder do
       Repo.get!(Week, week_id)
       |> Repo.preload([
         :quote,
+        week_slots: :items,
         reflection_prompts: [:only_tags, :except_tags],
         days: [
           :tags,
@@ -135,15 +136,20 @@ defmodule Sheetwork.Doc.Builder do
 
     base = week.config || %{}
 
-    base
-    |> Map.put("template", "weekly")
-    |> Map.put("week_header", week_header(dates))
-    |> Map.put("col_labels", col_labels)
-    |> Map.put("all_day_tags", all_day_tags)
-    |> Map.put("dates", Enum.map(dates, &Date.to_iso8601/1))
-    |> Map.put("days", days)
-    |> Map.put("core_habits", core_habits)
-    |> maybe_put_quote(week)
+    week_slots = resolve_week_slots(week)
+
+    result =
+      base
+      |> Map.put("template", "weekly")
+      |> Map.put("week_header", week_header(dates))
+      |> Map.put("col_labels", col_labels)
+      |> Map.put("all_day_tags", all_day_tags)
+      |> Map.put("dates", Enum.map(dates, &Date.to_iso8601/1))
+      |> Map.put("days", days)
+      |> Map.put("core_habits", core_habits)
+      |> maybe_put_quote(week)
+
+    if week_slots != [], do: Map.put(result, "week_slots", week_slots), else: result
   end
 
   # Core habits are the same for every day (same template items, same tags),
@@ -178,6 +184,27 @@ defmodule Sheetwork.Doc.Builder do
   defp item_to_raw_map(%ChecklistItem{type: :separator, text: nil}), do: "---"
   defp item_to_raw_map(%ChecklistItem{type: :separator, text: text}), do: "--- #{text} ---"
   defp item_to_raw_map(%ChecklistItem{text: text}), do: text
+
+  defp resolve_week_slots(%Week{week_slots: week_slots})
+       when is_list(week_slots) and week_slots != [] do
+    week_slots
+    |> Enum.sort_by(& &1.position)
+    |> Enum.map(fn slot ->
+      items =
+        slot.items
+        |> Enum.sort_by(& &1.position)
+        |> Enum.map(fn item ->
+          base = %{"text" => item.text}
+          base = if item.short_name, do: Map.put(base, "short", item.short_name), else: base
+          base = if item.tags != [], do: Map.put(base, "tags", item.tags), else: base
+          base
+        end)
+
+      %{"slot_type" => slot.slot_type, "items" => items}
+    end)
+  end
+
+  defp resolve_week_slots(_), do: []
 
   defp maybe_put_quote(data, %Week{quote: nil}), do: data
   defp maybe_put_quote(data, %Week{quote: %Ecto.Association.NotLoaded{}}), do: data
@@ -397,6 +424,7 @@ defmodule Sheetwork.Doc.Builder do
   defp ensure_preloaded(%Week{days: %Ecto.Association.NotLoaded{}} = week) do
     Repo.preload(week, [
       :quote,
+      week_slots: :items,
       reflection_prompts: [:only_tags, :except_tags],
       days: [
         :tags,

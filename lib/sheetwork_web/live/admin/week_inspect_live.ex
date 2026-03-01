@@ -39,10 +39,11 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     Repo.get_by!(Week, start_date: start_date)
     |> Repo.preload([
       :quote,
+      week_slots: :items,
       reflection_prompts: [:only_tags, :except_tags],
       days: [
         :tags,
-        insertions: :insertion_items,
+        insertions: [insertion_items: :children],
         schedule: [
           routines: [
             :only_tags,
@@ -197,6 +198,8 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             </cite>
           </blockquote>
 
+          <.week_slots_panel week={@week} />
+
           <div class="space-y-2">
             <details :for={day <- @days} class="border border-base-300 rounded" open>
               <summary class="cursor-pointer select-none list-none flex items-center gap-2 px-4 py-2 bg-base-200 rounded-t">
@@ -220,6 +223,191 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       </main>
     </div>
     """
+  end
+
+  # ── Week slots panel ──────────────────────────────────────────────────────────
+
+  defp week_slots_panel(%{week: %{week_slots: slots, config: config}} = assigns)
+       when is_list(slots) and is_map(config) do
+    slot_types = get_in(config, ["slot_types"]) || %{}
+    by_type = Map.new(slots, &{&1.slot_type, &1})
+    inbox = Map.get(by_type, "inbox")
+
+    all_week =
+      slot_types
+      |> Enum.filter(fn {name, cfg} -> cfg["scope"] in ["week", "week-suggestions"] and name != "inbox" end)
+      |> Enum.with_index()
+      |> Enum.map(fn {{name, _cfg}, i} ->
+        slot = Map.get(by_type, name, %{slot_type: name, items: [], position: i})
+        cfg = slot_types[name] || %{}
+        {slot, cfg}
+      end)
+
+    targeted =
+      all_week
+      |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week" and Map.has_key?(cfg, "target") end)
+      |> Enum.reject(fn {slot, cfg} ->
+        {min, _} = parse_target(cfg["target"])
+        min == 0 and slot.items == []
+      end)
+      |> Enum.map(fn {slot, _} -> slot end)
+
+    could_do =
+      all_week
+      |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week-suggestions" end)
+      |> Enum.reject(fn {slot, _} -> slot.items == [] end)
+      |> Enum.map(fn {slot, _} -> slot end)
+
+    other =
+      all_week
+      |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week" and not Map.has_key?(cfg, "target") end)
+      |> Enum.reject(fn {slot, _} -> slot.items == [] end)
+      |> Enum.map(fn {slot, _} -> slot end)
+
+    assigns =
+      assign(assigns,
+        inbox: inbox,
+        targeted: targeted,
+        could_do: could_do,
+        other: other,
+        slot_types: slot_types
+      )
+
+    ~H"""
+    <div class="mb-5 space-y-4">
+      <.inbox_panel :if={@inbox} inbox={@inbox} />
+
+      <div :if={@targeted != []}>
+        <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40 mb-2">
+          Week Slots
+        </h2>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <.slot_card :for={slot <- @targeted} slot={slot} slot_types={@slot_types} />
+        </div>
+      </div>
+
+      <div :if={@other != []}>
+        <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40 mb-2">
+          Other Tasks
+        </h2>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <.slot_card :for={slot <- @other} slot={slot} slot_types={@slot_types} />
+        </div>
+      </div>
+
+      <div :if={@could_do != []}>
+        <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40 mb-2">
+          Week Suggestions
+        </h2>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <.slot_card :for={slot <- @could_do} slot={slot} slot_types={@slot_types} />
+        </div>
+      </div>
+    </div>
+    """
+  end
+
+  defp week_slots_panel(assigns), do: ~H""
+
+  defp slot_card(assigns) do
+    ~H"""
+    <div class="border border-base-300 rounded p-3">
+      <div class="flex items-start justify-between gap-2 mb-1.5">
+        <span class="font-semibold text-sm">
+          <%= slot_label(@slot.slot_type, @slot_types) %>
+        </span>
+        <.slot_badge slot={@slot} slot_types={@slot_types} />
+      </div>
+      <div :if={@slot.items == []} class="text-xs text-base-content/30 italic">empty</div>
+      <ul class="space-y-0.5">
+        <li :for={item <- Enum.sort_by(@slot.items, & &1.position)} class="text-sm flex items-baseline gap-1">
+          <span class="text-base-content/30 shrink-0">·</span>
+          <span>
+            <%= item.text %>
+            <span :if={item.short_name} class="ml-1 text-xs text-base-content/40 font-mono">
+              (<%= item.short_name %>)
+            </span>
+            <span :if={item.tags && item.tags != []} class="inline-flex gap-1 ml-1">
+              <span
+                :for={tag <- item.tags}
+                class="badge badge-xs badge-ghost font-mono"
+              ><%= tag["name"] %></span>
+            </span>
+          </span>
+        </li>
+      </ul>
+    </div>
+    """
+  end
+
+  defp inbox_panel(assigns) do
+    ~H"""
+    <div>
+      <div class="flex items-center gap-2 mb-2">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40">
+          Inbox
+        </h2>
+        <span :if={@inbox.items != []} class="badge badge-sm badge-warning shrink-0">
+          +<%= length(@inbox.items) %>
+        </span>
+      </div>
+      <div class="border border-base-300 rounded p-3">
+        <div :if={@inbox.items == []} class="text-sm text-base-content/30 italic">empty</div>
+        <ul class="space-y-1">
+          <li :for={item <- Enum.sort_by(@inbox.items, & &1.position)} class="text-sm flex items-baseline gap-2">
+            <span class="text-base-content/30 shrink-0">·</span>
+            <span>
+              <%= item.text %>
+              <span :if={item.tags && item.tags != []} class="inline-flex gap-1 ml-1">
+                <span
+                  :for={tag <- item.tags}
+                  class="badge badge-xs badge-ghost font-mono"
+                ><%= tag["name"] %></span>
+              </span>
+            </span>
+          </li>
+        </ul>
+      </div>
+    </div>
+    """
+  end
+
+  defp slot_label(slot_type, slot_types) do
+    case get_in(slot_types, [slot_type, "label"]) do
+      nil -> slot_type |> String.replace("_", " ") |> String.split() |> Enum.map_join(" ", &String.capitalize/1)
+      label -> label
+    end
+  end
+
+  defp slot_badge(%{slot: slot, slot_types: slot_types} = assigns) do
+    cfg = slot_types[slot.slot_type] || %{}
+    count = length(slot.items)
+    {min, max} = parse_target(cfg["target"])
+
+    {kind, n} =
+      cond do
+        min == nil                   -> {:none, 0}
+        count < min                  -> {:under, min - count}
+        max != nil and count > max   -> {:over, count - max}
+        true                         -> {:met, 0}
+      end
+
+    assigns = assign(assigns, kind: kind, n: n)
+
+    ~H"""
+    <span :if={@kind == :under} class="badge badge-sm badge-warning shrink-0">-<%= @n %></span>
+    <span :if={@kind == :met}   class="badge badge-sm badge-success shrink-0">✓</span>
+    <span :if={@kind == :over}  class="badge badge-sm badge-warning shrink-0">+<%= @n %></span>
+    """
+  end
+
+  defp parse_target(nil), do: {nil, nil}
+  defp parse_target(n) when is_integer(n), do: {n, nil}
+  defp parse_target(s) when is_binary(s) do
+    case String.split(s, "-") do
+      [a, b] -> {String.to_integer(a), String.to_integer(b)}
+      [a] -> {String.to_integer(a), nil}
+    end
   end
 
   # ── Day components ────────────────────────────────────────────────────────────
@@ -330,7 +518,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
           <span :if={@item.type != :insert}><%= @item.text %></span>
         </span>
         <.tag_badges only={@item.only_tags} except={@item.except_tags} />
-        <ul :if={@item.children != []} class="ml-4 mt-0.5 space-y-0.5">
+        <ul :if={is_list(@item.children) and @item.children != []} class="ml-4 mt-0.5 space-y-0.5">
           <.render_item
             :for={child <- Enum.sort_by(@item.children, & &1.position)}
             item={child}

@@ -17,7 +17,8 @@ defmodule Sheetwork.Importer do
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
     Week, Day, DailySchedule, Routine, Section,
-    ChecklistItem, Hint, Insertion, Tag, Quote, ReflectionPrompt
+    ChecklistItem, Hint, Insertion, Tag, Quote, ReflectionPrompt,
+    WeekSlot, WeekSlotItem
   }
 
   import Ecto.Query
@@ -101,13 +102,16 @@ defmodule Sheetwork.Importer do
 
     reflection_prompts = build_reflection_prompts(data["reflection_items"] || [], tag_map)
 
+    week_slots = build_week_slots(data)
+
     %Week{
       start_date: List.first(dates),
       end_date: List.last(dates),
       quote: quote,
       config: config,
       days: days,
-      reflection_prompts: reflection_prompts
+      reflection_prompts: reflection_prompts,
+      week_slots: week_slots
     }
   end
 
@@ -116,7 +120,53 @@ defmodule Sheetwork.Importer do
   @config_keys ~w[blanklist_width reflection_item_height week_date_range]
 
   defp extract_template_config(data) do
-    Map.take(data, @config_keys)
+    base = Map.take(data, @config_keys)
+    slot_types = data["slot_types"] || %{}
+    if slot_types == %{}, do: base, else: Map.put(base, "slot_types", slot_types)
+  end
+
+  # ── Week slots ───────────────────────────────────────────────────────────────
+
+  # Build WeekSlot structs for all week-scoped slot_types that appear in `data`.
+  defp build_week_slots(data) do
+    slot_types = data["slot_types"] || %{}
+
+    week_scoped =
+      slot_types
+      |> Enum.filter(fn {_name, cfg} -> Map.get(cfg, "scope") in ["week", "week-suggestions"] end)
+      |> Enum.map(fn {name, _cfg} -> name end)
+
+    week_scoped
+    |> Enum.with_index(1)
+    |> Enum.flat_map(fn {slot_type, pos} ->
+      case data[slot_type] do
+        nil -> []
+        items when is_list(items) ->
+          [build_week_slot(slot_type, items, pos)]
+        _ -> []
+      end
+    end)
+  end
+
+  defp build_week_slot(slot_type, items, position) do
+    slot_items =
+      items
+      |> Enum.with_index(1)
+      |> Enum.map(fn {item, pos} ->
+        case item do
+          text when is_binary(text) ->
+            %WeekSlotItem{position: pos, text: text, tags: [], short_name: nil}
+
+          %{} = m ->
+            text = m["text"] || m["name"]
+            short = m["short"]
+            raw_tags = List.wrap(m["tags"])
+            tags = Enum.map(raw_tags, fn t -> %{"name" => t} end)
+            %WeekSlotItem{position: pos, text: text, short_name: short, tags: tags}
+        end
+      end)
+
+    %WeekSlot{slot_type: slot_type, position: position, items: slot_items}
   end
 
   defp build_day_struct(date, data, day_tags_config, tag_map) do
@@ -288,7 +338,7 @@ defmodule Sheetwork.Importer do
         case item do
           text when is_binary(text) ->
             %ChecklistItem{type: :item, position: pos, text: text,
-                           only_tags: [], except_tags: [], children: []}
+                           tags: [], only_tags: [], except_tags: [], children: []}
 
           %{"text" => text, "items" => sub_items} = m ->
             children =
@@ -297,7 +347,7 @@ defmodule Sheetwork.Importer do
               |> Enum.map(fn
                 {s, p} when is_binary(s) ->
                   %ChecklistItem{type: :item, position: p, text: s,
-                                 only_tags: [], except_tags: [], children: []}
+                                 tags: [], only_tags: [], except_tags: [], children: []}
                 {sm, p} when is_map(sm) ->
                   t = sm["text"] || sm["name"]
                   %ChecklistItem{
@@ -308,6 +358,8 @@ defmodule Sheetwork.Importer do
                     appointment: Map.get(sm, "appointment", false),
                     core_task:   Map.get(sm, "core_task", false),
                     highlight:   Map.get(sm, "highlight", false),
+                    tags:        parse_semantic_tags(Map.get(sm, "tags")),
+                    short_name:  sm["short"],
                     only_tags: [], except_tags: [], children: []
                   }
               end)
@@ -319,6 +371,8 @@ defmodule Sheetwork.Importer do
               appointment: Map.get(m, "appointment", false),
               core_task:   Map.get(m, "core_task", false),
               highlight:   Map.get(m, "highlight", false),
+              tags:        parse_semantic_tags(Map.get(m, "tags")),
+              short_name:  m["short"],
               only_tags: [], except_tags: [], children: children
             }
 
@@ -331,6 +385,8 @@ defmodule Sheetwork.Importer do
               appointment: Map.get(m, "appointment", false),
               core_task:   Map.get(m, "core_task", false),
               highlight:   Map.get(m, "highlight", false),
+              tags:        parse_semantic_tags(Map.get(m, "tags")),
+              short_name:  m["short"],
               only_tags: [], except_tags: [], children: []
             }
         end
@@ -559,6 +615,18 @@ defmodule Sheetwork.Importer do
 
   # ── Helpers ──────────────────────────────────────────────────────────────────
 
+  # Converts a YAML tags list ["movie", "dance-practice"] into
+  # the structured format [%{"name" => "movie"}, %{"name" => "dance-practice"}]
+  # stored in the tags JSONB column.
+  defp parse_semantic_tags(nil), do: []
+  defp parse_semantic_tags([]), do: []
+  defp parse_semantic_tags(tags) when is_list(tags) do
+    Enum.map(tags, fn
+      t when is_binary(t) -> %{"name" => t}
+      %{"name" => _} = m -> m
+    end)
+  end
+
   defp resolve_tags(tag_names, tag_map) do
     tag_names
     |> List.wrap()
@@ -630,10 +698,18 @@ defmodule Sheetwork.Importer do
 
       {:ok, days}
     end)
+    |> Ecto.Multi.run(:week_slots, fn _repo, %{week: saved_week} ->
+      slots =
+        Enum.map(week.week_slots || [], fn slot ->
+          persist_week_slot(slot, saved_week.id)
+        end)
+
+      {:ok, slots}
+    end)
     |> Repo.transaction()
     |> case do
-      {:ok, %{week: saved_week, quote: saved_quote, reflection_prompts: prompts, days: days}} ->
-        {:ok, %{saved_week | quote: saved_quote, reflection_prompts: prompts, days: days}}
+      {:ok, %{week: saved_week, quote: saved_quote, reflection_prompts: prompts, days: days, week_slots: slots}} ->
+        {:ok, %{saved_week | quote: saved_quote, reflection_prompts: prompts, days: days, week_slots: slots}}
 
       {:error, _step, reason, _changes} ->
         {:error, reason}
@@ -690,6 +766,35 @@ defmodule Sheetwork.Importer do
     tags = Repo.all(from t in Tag, where: t.name in ^names)
     tag_map = Map.new(tags, &{&1.name, &1})
     {:ok, tag_map}
+  end
+
+  defp persist_week_slot(%WeekSlot{} = slot, week_id) do
+    {:ok, saved_slot} =
+      Repo.insert(%WeekSlot{
+        week_id: week_id,
+        slot_type: slot.slot_type,
+        position: slot.position
+      })
+
+    items =
+      Enum.map(slot.items, fn item ->
+        persist_week_slot_item(item, saved_slot.id)
+      end)
+
+    %{saved_slot | items: items}
+  end
+
+  defp persist_week_slot_item(%WeekSlotItem{} = item, week_slot_id) do
+    {:ok, saved} =
+      Repo.insert(%WeekSlotItem{
+        week_slot_id: week_slot_id,
+        position: item.position,
+        text: item.text,
+        short_name: item.short_name,
+        tags: item.tags || []
+      })
+
+    saved
   end
 
   defp persist_day(%Day{} = day, week_id, tag_map) do
@@ -770,6 +875,8 @@ defmodule Sheetwork.Importer do
         appointment:  item.appointment,
         core_task:    item.core_task,
         highlight:    item.highlight,
+        tags:         item.tags || [],
+        short_name:   item.short_name,
         insertion_id: insertion_id
       })
 
@@ -777,14 +884,16 @@ defmodule Sheetwork.Importer do
       Enum.map(item.children, fn child ->
         {:ok, saved_child} =
           Repo.insert(%ChecklistItem{
-            position:  child.position,
-            type:      child.type,
-            text:      child.text,
-            important: child.important,
+            position:    child.position,
+            type:        child.type,
+            text:        child.text,
+            important:   child.important,
             appointment: child.appointment,
             core_task:   child.core_task,
             highlight:   child.highlight,
-            parent_id: saved.id
+            tags:        child.tags || [],
+            short_name:  child.short_name,
+            parent_id:   saved.id
           })
         saved_child
       end)
@@ -802,6 +911,8 @@ defmodule Sheetwork.Importer do
         appointment:  item.appointment,
         core_task:    item.core_task,
         highlight:    item.highlight,
+        tags:         item.tags || [],
+        short_name:   item.short_name,
         insertion_id: insertion_id
       })
 
@@ -852,16 +963,18 @@ defmodule Sheetwork.Importer do
   defp persist_checklist_item(%ChecklistItem{} = item, section_id, parent_id, tag_map) do
     {:ok, saved} =
       Repo.insert(%ChecklistItem{
-        position: item.position,
-        type: item.type,
-        text: item.text,
+        position:    item.position,
+        type:        item.type,
+        text:        item.text,
         important:   item.important,
         appointment: item.appointment,
         core_task:   item.core_task,
         highlight:   item.highlight,
-        slot_name: item.slot_name,
-        section_id: section_id,
-        parent_id: parent_id
+        slot_name:   item.slot_name,
+        tags:        item.tags || [],
+        short_name:  item.short_name,
+        section_id:  section_id,
+        parent_id:   parent_id
       })
 
     insert_join_tags("checklist_item_only_tags", :checklist_item_id, saved.id, item.only_tags, tag_map)
