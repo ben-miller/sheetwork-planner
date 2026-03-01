@@ -75,8 +75,21 @@ defmodule Sheetwork.Importer do
       base_rel ->
         base_path = Path.join(root_dir, base_rel)
         base_data = YamlElixir.read_from_file!(base_path)
-        Map.merge(base_data, data)
+        deep_merge(base_data, data)
     end
+  end
+
+  # Recursive deep merge: if both values for a key are maps, recurse.
+  # This lets instance files patch nested config (e.g. slot_types.dance_practice.target)
+  # without clobbering sibling keys like tags or scope.
+  defp deep_merge(base, override) do
+    Map.merge(base, override, fn _key, base_val, override_val ->
+      if is_map(base_val) and is_map(override_val) do
+        deep_merge(base_val, override_val)
+      else
+        override_val
+      end
+    end)
   end
 
   # ── Struct building ──────────────────────────────────────────────────────────
