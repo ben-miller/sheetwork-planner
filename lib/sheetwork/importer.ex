@@ -352,9 +352,9 @@ defmodule Sheetwork.Importer do
   defp build_insertion(name, val, _pos) do
     {display_name, items} =
       case val do
-        %{"name" => dn, "items" => items} -> {dn, items}
+        %{"name" => dn, "items" => items} -> {dn, List.wrap(items)}
         %{"name" => dn} -> {dn, []}
-        %{"items" => items} -> {nil, items}
+        %{"items" => items} -> {nil, List.wrap(items)}
         list when is_list(list) -> {nil, list}
         str when is_binary(str) -> {nil, [str]}
         nil -> {nil, []}
