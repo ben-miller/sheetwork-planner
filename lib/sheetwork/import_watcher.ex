@@ -51,13 +51,17 @@ defmodule Sheetwork.ImportWatcher do
     ws = Application.get_env(:sheetwork, :worksheets_path)
     Logger.info("[ImportWatcher] Re-importing #{Path.basename(path)}")
 
-    case Sheetwork.Importer.import_weekly(path, root_dir: ws) do
-      {:ok, week} ->
-        Logger.info("[ImportWatcher] Done.")
-        Phoenix.PubSub.broadcast(Sheetwork.PubSub, "weeks:imported", {:imported, week.start_date})
+    try do
+      case Sheetwork.Importer.import_weekly(path, root_dir: ws) do
+        {:ok, week} ->
+          Logger.info("[ImportWatcher] Done.")
+          Phoenix.PubSub.broadcast(Sheetwork.PubSub, "weeks:imported", {:imported, week.start_date})
 
-      {:error, e} ->
-        Logger.error("[ImportWatcher] Failed: #{inspect(e)}")
+        {:error, e} ->
+          Logger.error("[ImportWatcher] Failed: #{inspect(e)}")
+      end
+    rescue
+      e -> Logger.error("[ImportWatcher] Exception importing #{Path.basename(path)}: #{Exception.message(e)}")
     end
 
     {:noreply, Map.delete(timers, path)}

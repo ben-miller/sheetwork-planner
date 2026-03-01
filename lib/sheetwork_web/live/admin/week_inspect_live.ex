@@ -5,11 +5,15 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   alias Sheetwork.Schema.{Week, ChecklistItem}
 
   @topic "weeks:imported"
+  @changed_topic "worksheets:changed"
 
   @impl true
   def mount(%{"start_date" => start_date_str}, _session, socket) do
     start_date = Date.from_iso8601!(start_date_str)
-    if connected?(socket), do: Phoenix.PubSub.subscribe(Sheetwork.PubSub, @topic)
+    if connected?(socket) do
+      Phoenix.PubSub.subscribe(Sheetwork.PubSub, @topic)
+      Phoenix.PubSub.subscribe(Sheetwork.PubSub, @changed_topic)
+    end
     week = load_week(start_date)
     days = Enum.sort_by(week.days, &Date.to_erl(&1.date))
     {:ok, assign(socket,
@@ -18,6 +22,8 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       start_date: start_date,
       resolved: true,
       show_routines: false,
+      show_nav: false,
+      t: System.system_time(:millisecond),
       page_title: "Week #{start_date}"
     )}
   end
@@ -26,7 +32,11 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   def handle_info({:imported, start_date}, %{assigns: %{start_date: start_date}} = socket) do
     week = load_week(start_date)
     days = Enum.sort_by(week.days, &Date.to_erl(&1.date))
-    {:noreply, assign(socket, week: week, days: days)}
+    {:noreply, assign(socket, week: week, days: days, t: System.system_time(:millisecond))}
+  end
+
+  def handle_info(%{path: _}, socket) do
+    {:noreply, assign(socket, t: System.system_time(:millisecond))}
   end
 
   def handle_info(_, socket), do: {:noreply, socket}
@@ -38,6 +48,10 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   def handle_event("toggle_routines", _, socket) do
     {:noreply, assign(socket, show_routines: not socket.assigns.show_routines)}
+  end
+
+  def handle_event("toggle_nav", _, socket) do
+    {:noreply, assign(socket, show_nav: not socket.assigns.show_nav)}
   end
 
   defp load_week(start_date) do
@@ -164,10 +178,10 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   def render(assigns) do
     ~H"""
     <div class="flex h-screen overflow-hidden">
-      <.admin_sidebar current_url={@current_url} />
-      <main class="flex-1 overflow-y-auto p-6">
-        <SheetworkWeb.Layouts.flash_group flash={@flash} />
-        <div class="max-w-5xl">
+      <.admin_sidebar current_url={@current_url} show_nav={@show_nav} />
+      <div class="flex-1 flex min-w-0 overflow-hidden">
+        <main class="flex-1 min-w-0 overflow-y-auto p-6 border-r border-base-300">
+          <SheetworkWeb.Layouts.flash_group flash={@flash} />
           <div class="flex items-center gap-3 mb-5">
             <.link navigate={~p"/admin/inspect"} class="text-sm text-base-content/50 hover:text-base-content">
               ← Weeks
@@ -175,13 +189,6 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             <h1 class="text-xl font-semibold flex-1">
               Week of <%= @week.start_date %> – <%= @week.end_date %>
             </h1>
-            <.link
-              href={~p"/worksheets/weekly/week-#{Date.to_iso8601(@week.start_date)}/view"}
-              target="_blank"
-              class="text-sm text-primary underline"
-            >
-              View PDF ↗
-            </.link>
           </div>
 
           <blockquote
@@ -233,8 +240,14 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
               </details>
             </div>
           </div>
+        </main>
+        <div class="w-[620px] shrink-0">
+          <iframe
+            src={~p"/worksheets/weekly/week-#{Date.to_iso8601(@week.start_date)}?t=#{@t}"}
+            class="w-full h-full border-none"
+          />
         </div>
-      </main>
+      </div>
     </div>
     """
   end
@@ -654,26 +667,35 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   defp admin_sidebar(assigns) do
     ~H"""
-    <nav class="w-56 shrink-0 bg-base-200 border-r border-base-300 overflow-y-auto p-2 space-y-0.5">
-      <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/weeks"}>
-        <.icon name="hero-calendar" class="size-5" /> Weeks
-      </Backpex.HTML.Layout.sidebar_item>
-      <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/quotes"}>
-        <.icon name="hero-chat-bubble-left" class="size-5" /> Quotes
-      </Backpex.HTML.Layout.sidebar_item>
-      <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/tags"}>
-        <.icon name="hero-tag" class="size-5" /> Tags
-      </Backpex.HTML.Layout.sidebar_item>
-      <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/days"}>
-        <.icon name="hero-sun" class="size-5" /> Days
-      </Backpex.HTML.Layout.sidebar_item>
-      <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/insertions"}>
-        <.icon name="hero-arrow-down-on-square" class="size-5" /> Insertions
-      </Backpex.HTML.Layout.sidebar_item>
-      <div class="border-t border-base-300 my-1" />
-      <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/inspect"}>
-        <.icon name="hero-magnifying-glass" class="size-5" /> Inspect
-      </Backpex.HTML.Layout.sidebar_item>
+    <nav class={["shrink-0 bg-base-200 border-r border-base-300 overflow-y-auto", if(@show_nav, do: "w-56 p-2", else: "w-10 p-1")]}>
+      <button
+        phx-click="toggle_nav"
+        class="w-full flex items-center justify-center h-8 rounded hover:bg-base-300 text-base-content/50 hover:text-base-content mb-1 text-xs font-mono"
+        title={if @show_nav, do: "Collapse", else: "Expand"}
+      >
+        <%= if @show_nav, do: "«", else: "»" %>
+      </button>
+      <div :if={@show_nav} class="space-y-0.5">
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/weeks"}>
+          <.icon name="hero-calendar" class="size-5" /> Weeks
+        </Backpex.HTML.Layout.sidebar_item>
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/quotes"}>
+          <.icon name="hero-chat-bubble-left" class="size-5" /> Quotes
+        </Backpex.HTML.Layout.sidebar_item>
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/tags"}>
+          <.icon name="hero-tag" class="size-5" /> Tags
+        </Backpex.HTML.Layout.sidebar_item>
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/days"}>
+          <.icon name="hero-sun" class="size-5" /> Days
+        </Backpex.HTML.Layout.sidebar_item>
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/insertions"}>
+          <.icon name="hero-arrow-down-on-square" class="size-5" /> Insertions
+        </Backpex.HTML.Layout.sidebar_item>
+        <div class="border-t border-base-300 my-1" />
+        <Backpex.HTML.Layout.sidebar_item current_url={@current_url} navigate={~p"/admin/inspect"}>
+          <.icon name="hero-magnifying-glass" class="size-5" /> Inspect
+        </Backpex.HTML.Layout.sidebar_item>
+      </div>
     </nav>
     """
   end
