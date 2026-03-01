@@ -1,0 +1,3 @@
+# Minimal fixture for PdfController tests — content doesn't matter,
+# just needs to exist for File.exists? check.
+template: weekly
