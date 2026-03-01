@@ -411,7 +411,11 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     <div class="border border-base-300 rounded p-3">
       <div class="flex items-start justify-between gap-2 mb-1.5">
         <span class="font-semibold text-sm">
-          <%= slot_label(@slot.slot_type, @slot_types) %>
+          <%= if label = slot_label(@slot.slot_type, @slot_types) do %>
+            <%= label %>
+          <% else %>
+            <span class="text-error font-mono font-normal">unknown: <%= @slot.slot_type %></span>
+          <% end %>
         </span>
         <.slot_badge slot={@slot} slot_types={@slot_types} scheduled_counts={@scheduled_counts} />
       </div>
@@ -460,7 +464,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             :if={section not in [nil, "inbox"]}
             class="text-xs font-semibold uppercase tracking-wider text-base-content/40 mb-1"
           >
-            <%= slot_label(section, @slot_types) %>
+            <%= slot_label(section, @slot_types) || section %>
           </div>
           <ul class="space-y-0.5">
             <li :for={item <- Enum.sort_by(items, & &1.position)} class="text-sm flex items-baseline gap-2">
@@ -483,10 +487,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   end
 
   defp slot_label(slot_type, slot_types) do
-    case get_in(slot_types, [slot_type, "label"]) do
-      nil -> slot_type |> String.replace("_", " ") |> String.split() |> Enum.map_join(" ", &String.capitalize/1)
-      label -> label
-    end
+    get_in(slot_types, [slot_type, "label"])
   end
 
   defp slot_badge(%{slot: slot, slot_types: slot_types, scheduled_counts: scheduled_counts} = assigns) do
@@ -614,8 +615,12 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
           </li>
         </ul>
         <div :for={ins <- @insertions}>
-          <div class="text-xs font-medium text-base-content/40 leading-none mb-0.5">
-            <%= slot_label(ins.name, @slot_types) %>
+          <div class="text-xs font-medium leading-none mb-0.5">
+            <%= if label = slot_label(ins.name, @slot_types) do %>
+              <span class="text-base-content/40"><%= label %></span>
+            <% else %>
+              <span class="text-error font-mono">unknown: <%= ins.name %></span>
+            <% end %>
           </div>
           <ul class="space-y-0.5">
             <li
