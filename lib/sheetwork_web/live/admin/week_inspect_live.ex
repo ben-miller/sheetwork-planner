@@ -260,7 +260,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     by_type = Map.new(slots, &{&1.slot_type, &1})
     inbox = Map.get(by_type, "inbox")
 
-    {scheduled_counts, scheduled_items, untagged_items} = compute_scheduled_data(days, slot_types)
+    {scheduled_counts, scheduled_items, untagged_items, appointment_items} = compute_scheduled_data(days, slot_types)
 
     all_week =
       slot_types
@@ -272,14 +272,22 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         {slot, cfg}
       end)
 
-    targeted =
+    visible_week_slot? = fn {slot, cfg} ->
+      count = Map.get(scheduled_counts, slot.slot_type, 0)
+      {min, _} = parse_target(cfg["target"])
+      slot.items != [] or count > 0 or (min != nil and min > 0)
+    end
+
+    important_slots =
       all_week
-      |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week" and Map.has_key?(cfg, "target") end)
-      |> Enum.reject(fn {slot, cfg} ->
-        {min, _} = parse_target(cfg["target"])
-        count = Map.get(scheduled_counts, slot.slot_type, 0)
-        min == 0 and count == 0
-      end)
+      |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week" and cfg["important"] == true end)
+      |> Enum.filter(visible_week_slot?)
+      |> Enum.map(fn {slot, _} -> slot end)
+
+    regular_slots =
+      all_week
+      |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week" and cfg["important"] != true end)
+      |> Enum.filter(visible_week_slot?)
       |> Enum.map(fn {slot, _} -> slot end)
 
     could_do =
@@ -288,43 +296,91 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       |> Enum.reject(fn {slot, _} -> slot.items == [] end)
       |> Enum.map(fn {slot, _} -> slot end)
 
-    other =
-      all_week
-      |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week" and not Map.has_key?(cfg, "target") end)
-      |> Enum.reject(fn {slot, _} -> slot.items == [] end)
-      |> Enum.map(fn {slot, _} -> slot end)
+    slot_tag_names =
+      slot_types
+      |> Enum.flat_map(fn {_name, cfg} -> cfg["tags"] || [] end)
+      |> MapSet.new()
 
     assigns =
       assign(assigns,
         inbox: inbox,
-        targeted: targeted,
+        appointment_items: appointment_items,
+        important_slots: important_slots,
+        regular_slots: regular_slots,
         could_do: could_do,
-        other: other,
         untagged_items: untagged_items,
         slot_types: slot_types,
+        slot_tag_names: slot_tag_names,
         scheduled_counts: scheduled_counts,
         scheduled_items: scheduled_items
       )
 
     ~H"""
     <div class="mb-5 space-y-4">
-      <.inbox_panel :if={@inbox} inbox={@inbox} slot_types={@slot_types} />
+      <div :if={@inbox || @untagged_items != []} class="flex gap-2 items-stretch">
+        <.inbox_panel :if={@inbox} inbox={@inbox} slot_types={@slot_types} />
+        <div :if={@untagged_items != []} class="flex flex-col flex-1">
+          <div class="flex items-center gap-2 mb-2">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40">
+              Un-tagged
+            </h2>
+            <span class="badge badge-sm badge-warning shrink-0">+<%= length(@untagged_items) %></span>
+          </div>
+          <div class="border border-base-300 rounded p-3 flex-1">
+            <ul class="space-y-0.5">
+              <li :for={item <- @untagged_items} class="text-sm">
+                <div class="flex items-baseline gap-1 flex-wrap">
+                  <span class="text-base-content/30 shrink-0">·</span>
+                  <%= item.text %>
+                  <span
+                    :for={tag <- Enum.filter(item.tags || [], fn t -> not MapSet.member?(@slot_tag_names, t["name"]) end)}
+                    class="badge badge-xs badge-warning font-mono"
+                  ><%= tag["name"] %></span>
+                </div>
+                <ul :if={item.children != []} class="ml-3 mt-0.5 space-y-0.5">
+                  <li :for={child <- Enum.sort_by(item.children, & &1.position)} class="flex items-baseline gap-1">
+                    <span class="text-base-content/30 shrink-0">·</span>
+                    <%= child.text %>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
 
-      <div :if={@targeted != []}>
+      <div :if={@appointment_items != []}>
+        <div class="flex items-center gap-2 mb-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40">
+            Appointments
+          </h2>
+          <span class="badge badge-sm badge-ghost shrink-0"><%= length(@appointment_items) %></span>
+        </div>
+        <div class="border border-base-300 rounded p-3">
+          <ul class="space-y-0.5">
+            <li :for={item <- @appointment_items} class="text-sm flex items-baseline gap-1">
+              <span class="text-base-content/30 shrink-0">·</span>
+              <%= item.text %>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div :if={@important_slots != []}>
+        <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40 mb-2">
+          Important
+        </h2>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <.slot_card :for={slot <- @important_slots} slot={slot} slot_types={@slot_types} scheduled_counts={@scheduled_counts} scheduled_items={@scheduled_items} />
+        </div>
+      </div>
+
+      <div :if={@regular_slots != []}>
         <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40 mb-2">
           Week Slots
         </h2>
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <.slot_card :for={slot <- @targeted} slot={slot} slot_types={@slot_types} scheduled_counts={@scheduled_counts} scheduled_items={@scheduled_items} />
-        </div>
-      </div>
-
-      <div :if={@other != []}>
-        <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40 mb-2">
-          Other Tasks
-        </h2>
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <.slot_card :for={slot <- @other} slot={slot} slot_types={@slot_types} scheduled_counts={@scheduled_counts} scheduled_items={@scheduled_items} />
+          <.slot_card :for={slot <- @regular_slots} slot={slot} slot_types={@slot_types} scheduled_counts={@scheduled_counts} scheduled_items={@scheduled_items} />
         </div>
       </div>
 
@@ -337,17 +393,6 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         </div>
       </div>
 
-      <div :if={@untagged_items != []}>
-        <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40 mb-2">
-          Scheduled
-        </h2>
-        <ul class="space-y-0.5">
-          <li :for={item <- @untagged_items} class="text-sm flex items-baseline gap-1">
-            <span class="text-base-content/30 shrink-0">·</span>
-            <%= item.text %>
-          </li>
-        </ul>
-      </div>
     </div>
     """
   end
@@ -366,9 +411,17 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       </div>
       <div :if={display_items == []} class="text-xs text-base-content/30 italic">empty</div>
       <ul class="space-y-0.5">
-        <li :for={item <- Enum.sort_by(display_items, & &1.position)} class="text-sm flex items-baseline gap-1">
-          <span class="text-base-content/30 shrink-0">·</span>
-          <%= item.text %>
+        <li :for={item <- Enum.sort_by(display_items, & &1.position)} class="text-sm">
+          <div class="flex items-baseline gap-1">
+            <span class="text-base-content/30 shrink-0">·</span>
+            <%= item.text %>
+          </div>
+          <ul :if={Map.get(item, :children, []) != []} class="ml-3 mt-0.5 space-y-0.5">
+            <li :for={child <- Enum.sort_by(item.children, & &1.position)} class="flex items-baseline gap-1">
+              <span class="text-base-content/30 shrink-0">·</span>
+              <%= child.text %>
+            </li>
+          </ul>
         </li>
       </ul>
     </div>
@@ -385,7 +438,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     assigns = assign(assigns, sections: sections)
 
     ~H"""
-    <div>
+    <div class="flex flex-col flex-1">
       <div class="flex items-center gap-2 mb-2">
         <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40">
           Inbox
@@ -394,7 +447,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
           +<%= length(@inbox.items) %>
         </span>
       </div>
-      <div class="border border-base-300 rounded p-3 space-y-3">
+      <div class="border border-base-300 rounded p-3 space-y-3 flex-1">
         <div :if={@inbox.items == []} class="text-sm text-base-content/30 italic">empty</div>
         <div :for={{section, items} <- @sections}>
           <div
@@ -453,8 +506,9 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   end
 
   # Collect insertion items (across all days) matching each slot type's tag list.
-  # Returns {counts_map, items_map, untagged_items} — counts and items keyed by
-  # slot_type name. untagged_items is a flat list of insertion items with no tags.
+  # Returns {counts_map, items_map, untagged_items, appointment_items}.
+  # untagged_items: no tags and not an appointment.
+  # appointment_items: appointment: true (regardless of tags).
   defp compute_scheduled_data(days, slot_types) do
     all_items =
       Enum.flat_map(days, fn day ->
@@ -478,14 +532,30 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
     counts = Map.new(slot_items, fn {name, items} -> {name, length(items)} end)
 
-    untagged_items =
+    slot_tag_names =
+      slot_types
+      |> Enum.flat_map(fn {_name, cfg} -> cfg["tags"] || [] end)
+      |> MapSet.new()
+
+    appointment_items =
       Enum.flat_map(days, fn day ->
         Enum.flat_map(day.insertions, fn ins ->
-          Enum.filter(ins.insertion_items, fn item -> (item.tags || []) == [] end)
+          Enum.filter(ins.insertion_items, & &1.appointment)
         end)
       end)
 
-    {counts, slot_items, untagged_items}
+    untagged_items =
+      Enum.flat_map(days, fn day ->
+        Enum.flat_map(day.insertions, fn ins ->
+          Enum.filter(ins.insertion_items, fn item ->
+            item_tag_names = Enum.map(item.tags || [], & &1["name"])
+            not item.appointment and
+              not Enum.any?(item_tag_names, &MapSet.member?(slot_tag_names, &1))
+          end)
+        end)
+      end)
+
+    {counts, slot_items, untagged_items, appointment_items}
   end
 
   defp parse_target(nil), do: {nil, nil}
