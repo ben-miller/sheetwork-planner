@@ -30,15 +30,20 @@ defmodule SheetworkWeb.PdfController do
             Sheetwork.PdfWorker.render(category, name, doc)
         end
 
-      if client_etag && client_etag == etag do
-        send_resp(conn, 304, "")
-      else
-        conn
-        |> put_resp_content_type("application/pdf")
-        |> put_resp_header("content-disposition", ~s(inline; filename="#{name}.pdf"))
-        |> put_resp_header("cache-control", "private, no-cache")
-        |> maybe_put_etag(etag)
-        |> send_resp(200, pdf)
+      cond do
+        not is_binary(pdf) ->
+          send_resp(conn, 500, "render failed: #{inspect(pdf)}")
+
+        client_etag && client_etag == etag ->
+          send_resp(conn, 304, "")
+
+        true ->
+          conn
+          |> put_resp_content_type("application/pdf")
+          |> put_resp_header("content-disposition", ~s(inline; filename="#{name}.pdf"))
+          |> put_resp_header("cache-control", "private, no-cache")
+          |> maybe_put_etag(etag)
+          |> send_resp(200, pdf)
       end
     end
   end

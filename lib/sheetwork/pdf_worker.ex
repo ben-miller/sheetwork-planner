@@ -12,6 +12,7 @@ defmodule Sheetwork.PdfWorker do
   for already-cached worksheets.
   """
   use GenServer
+  require Logger
 
   import Ecto.Query
   alias Sheetwork.Repo
@@ -113,9 +114,14 @@ defmodule Sheetwork.PdfWorker do
 
         [] ->
           pdf = Sheetwork.Pdf.render(doc)
-          etag = persist_to_db(category, name, pdf)
-          :ets.insert(@table, {{category, name}, pdf, etag})
-          {pdf, etag}
+          if is_binary(pdf) do
+            etag = persist_to_db(category, name, pdf)
+            :ets.insert(@table, {{category, name}, pdf, etag})
+            {pdf, etag}
+          else
+            Logger.error("[PdfWorker] render failed: #{inspect(pdf)}")
+            {pdf, nil}
+          end
       end
 
     {:reply, result, state}

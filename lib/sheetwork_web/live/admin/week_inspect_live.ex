@@ -206,7 +206,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             </h1>
           </div>
 
-<.week_slots_panel week={@week} />
+          <.week_slots_panel week={@week} />
 
           <.daily_insertions_panel days={@days} week={@week} />
 
@@ -568,7 +568,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   # ── Daily insertions panel ────────────────────────────────────────────────────
 
-  defp daily_insertions_panel(%{days: days, week: week} = assigns) do
+  defp daily_insertions_panel(%{week: week} = assigns) do
     slot_types = get_in(week.config, ["slot_types"]) || %{}
     assigns = assign(assigns, slot_types: slot_types)
 

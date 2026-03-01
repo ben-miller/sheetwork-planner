@@ -314,9 +314,15 @@ fn generate_weekly_source(data: &Value) -> String {
 
 fn compile_to_pdf(world: &dyn World) -> Result<Vec<u8>, rustler::Error> {
     let result: typst::diag::Warned<SourceResult<PagedDocument>> = typst::compile(world);
-    let document = result
-        .output
-        .map_err(|_| rustler::Error::Atom("compile_error"))?;
+    let document = match result.output {
+        Ok(doc) => doc,
+        Err(diagnostics) => {
+            for diag in diagnostics.iter() {
+                eprintln!("[Typst] {}", diag.message);
+            }
+            return Err(rustler::Error::Atom("compile_error"));
+        }
+    };
 
     typst_pdf::pdf(&document, &typst_pdf::PdfOptions::default())
         .map_err(|_| rustler::Error::Atom("pdf_error"))

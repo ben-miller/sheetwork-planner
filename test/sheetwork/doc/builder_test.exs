@@ -196,6 +196,49 @@ defmodule Sheetwork.Doc.BuilderTest do
       tuesday = Enum.at(doc.data["days"], 1)
       refute Map.has_key?(tuesday, "day_items")
     end
+
+    # ── weekly_render contract ─────────────────────────────────────────────────
+    # weekly_render in sheetwork-lib requires exactly these top-level keys.
+    # If this test fails after a builder change, check that resolve_from_week
+    # still outputs all required fields.
+
+    test "doc.data contains all keys required by weekly_render", %{doc: doc} do
+      required = ~w[
+        template week_header col_labels all_day_tags dates days
+        core_habits blanklist_width reflection_item_height
+      ]
+
+      for key <- required do
+        assert Map.has_key?(doc.data, key), "doc.data missing required key: #{key}"
+      end
+    end
+
+    test "each day has all fields required by weekly_render", %{doc: doc} do
+      required_day_keys = ~w[date_long date_short tag_list checklist_section reflection_items]
+
+      for day <- doc.data["days"] do
+        for key <- required_day_keys do
+          assert Map.has_key?(day, key), "day missing required key: #{key}"
+        end
+
+        assert is_list(day["checklist_section"]["items"]),
+               "checklist_section.items must be a list"
+      end
+    end
+
+    test "doc.data does not leak raw YAML-only keys to the top level", %{doc: doc} do
+      # These keys exist in the raw YAML but are resolved into the days array.
+      # If they appear here, from_data is incorrectly merging raw YAML into doc.data
+      # (regression: the Map.merge approach that was tried and reverted).
+      refute Map.has_key?(doc.data, "daily_checklist_section"),
+             "daily_checklist_section should not be at top level — it is resolved per-day"
+
+      refute Map.has_key?(doc.data, "reflection_items"),
+             "reflection_items should not be at top level — they live inside each day"
+
+      refute Map.has_key?(doc.data, "day_tags"),
+             "day_tags should not be at top level — resolved into days"
+    end
   end
 
   # ── from_yaml_file ──────────────────────────────────────────────────────────
