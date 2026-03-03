@@ -239,6 +239,64 @@ defmodule Sheetwork.Doc.BuilderTest do
       refute Map.has_key?(doc.data, "day_tags"),
              "day_tags should not be at top level — resolved into days"
     end
+
+    test "only_insert suppresses item when named insertion is empty", %{data: data} do
+      data =
+        data
+        |> put_in(["day_tags", "mon", "insertions"], [
+          %{"insertion" => "at_combini", "items" => []}
+        ])
+        |> put_in(["daily_checklist_section", "routines"], [
+          %{
+            "name" => "Daily",
+            "items" => [
+              "Wake up",
+              %{
+                "text" => "711",
+                "only_insert" => "at_combini",
+                "items" => [%{"insert" => "at_combini", "important" => true}]
+              }
+            ]
+          }
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+      refute Enum.any?(items, fn
+        %{"text" => "711"} -> true
+        _ -> false
+      end)
+    end
+
+    test "only_insert shows item when named insertion is non-empty", %{data: data} do
+      data =
+        data
+        |> put_in(["day_tags", "mon", "insertions"], [
+          %{"insertion" => "at_combini", "items" => ["Pocari Sweat"]}
+        ])
+        |> put_in(["daily_checklist_section", "routines"], [
+          %{
+            "name" => "Daily",
+            "items" => [
+              "Wake up",
+              %{
+                "text" => "711",
+                "only_insert" => "at_combini",
+                "items" => [%{"insert" => "at_combini", "important" => true}]
+              }
+            ]
+          }
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+      assert Enum.any?(items, fn
+        %{"text" => "711", "items" => [%{"text" => "Pocari Sweat", "important" => true}]} -> true
+        _ -> false
+      end)
+    end
   end
 
   # ── from_yaml_file ──────────────────────────────────────────────────────────

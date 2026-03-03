@@ -15,6 +15,7 @@ defmodule Sheetwork.Schema.ChecklistItem do
     field :slot_name, :string
     field :tags, {:array, :map}, default: []
     field :short_name, :string
+    field :only_insert, {:array, :string}, default: []
 
     belongs_to :section, Section
     belongs_to :parent, __MODULE__
@@ -30,7 +31,7 @@ defmodule Sheetwork.Schema.ChecklistItem do
 
   def changeset(item, attrs) do
     item
-    |> cast(attrs, [:position, :type, :text, :important, :appointment, :core_task, :highlight, :slot_name, :tags, :short_name, :section_id, :parent_id, :insertion_id])
+    |> cast(attrs, [:position, :type, :text, :important, :appointment, :core_task, :highlight, :slot_name, :tags, :short_name, :only_insert, :section_id, :parent_id, :insertion_id])
     |> validate_required([:position, :type])
     |> foreign_key_constraint(:section_id)
     |> foreign_key_constraint(:parent_id)

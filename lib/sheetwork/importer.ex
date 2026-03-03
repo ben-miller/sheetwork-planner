@@ -615,32 +615,34 @@ defmodule Sheetwork.Importer do
     children = build_checklist_items(sub_items, tag_map)
 
     %ChecklistItem{
-      position: pos,
-      type: :sub_checklist,
-      text: text,
+      position:    pos,
+      type:        :sub_checklist,
+      text:        text,
       important:   Map.get(item, "important", false),
       appointment: Map.get(item, "appointment", false),
       core_task:   Map.get(item, "core_task", false),
       highlight:   Map.get(item, "highlight", false),
-      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
+      only_insert: Map.get(item, "only_insert", []) |> List.wrap(),
+      only_tags:   resolve_tags(Map.get(item, "only", []), tag_map),
       except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
-      children: children
+      children:    children
     }
   end
 
   # Dict with text (and possibly only/except) → :item
   defp build_checklist_item(%{"text" => text} = item, pos, tag_map) do
     %ChecklistItem{
-      position: pos,
-      type: :item,
-      text: text,
+      position:    pos,
+      type:        :item,
+      text:        text,
       important:   Map.get(item, "important", false),
       appointment: Map.get(item, "appointment", false),
       core_task:   Map.get(item, "core_task", false),
       highlight:   Map.get(item, "highlight", false),
-      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
+      only_insert: Map.get(item, "only_insert", []) |> List.wrap(),
+      only_tags:   resolve_tags(Map.get(item, "only", []), tag_map),
       except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
-      children: []
+      children:    []
     }
   end
 
@@ -1025,6 +1027,7 @@ defmodule Sheetwork.Importer do
         slot_name:   item.slot_name,
         tags:        item.tags || [],
         short_name:  item.short_name,
+        only_insert: item.only_insert || [],
         section_id:  section_id,
         parent_id:   parent_id
       })

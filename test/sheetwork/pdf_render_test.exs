@@ -24,5 +24,46 @@ defmodule Sheetwork.PdfRenderTest do
       result = Pdf.render(doc)
       assert result == :compile_error
     end
+
+    test "renders weekly doc with only_insert sub_checklist" do
+      data = %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "blanklist_width" => "85%",
+        "reflection_item_height" => "8em",
+        "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
+        "quote" => %{"text" => "Quote.", "author" => "Author"},
+        "day_tags" => %{
+          "mon" => %{
+            "tags" => ["class"],
+            "insertions" => [%{"insertion" => "at_combini", "items" => ["Pocari Sweat"]}]
+          }
+        },
+        "core_habits" => [],
+        "daily_checklist_section" => %{
+          "layout" => "flow",
+          "num_cols" => 3,
+          "routines" => [
+            %{
+              "name" => "Daily",
+              "items" => [
+                "Wake up",
+                %{
+                  "text" => "711",
+                  "only_insert" => "at_combini",
+                  "items" => [%{"insert" => "at_combini", "important" => true}]
+                }
+              ]
+            }
+          ]
+        },
+        "reflection_items" => []
+      }
+
+      doc = Builder.from_data(data)
+      result = Pdf.render(doc)
+      assert is_binary(result), "render failed: #{inspect(result)}"
+      assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
+    end
   end
 end

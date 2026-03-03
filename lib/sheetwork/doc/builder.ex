@@ -318,6 +318,7 @@ defmodule Sheetwork.Doc.Builder do
   defp filter_and_expand_items(items, day, day_tag_names) do
     items
     |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+    |> Enum.filter(&matches_only_insert?(&1, day.insertions))
     |> Enum.flat_map(&expand_item(&1, day, day_tag_names))
   end
 
@@ -369,6 +370,7 @@ defmodule Sheetwork.Doc.Builder do
     children =
       item.children
       |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+      |> Enum.filter(&matches_only_insert?(&1, day.insertions))
       |> Enum.flat_map(&expand_item(&1, day, day_tag_names))
 
     result = %{"text" => item.text, "items" => children}
@@ -414,6 +416,18 @@ defmodule Sheetwork.Doc.Builder do
 
     pass_only and pass_except
   end
+
+  # ── Insertion slot matching ───────────────────────────────────────────────────
+
+  defp matches_only_insert?(%ChecklistItem{only_insert: []}, _insertions), do: true
+
+  defp matches_only_insert?(%ChecklistItem{only_insert: names}, insertions) do
+    Enum.any?(names, fn name ->
+      Enum.any?(insertions, &(&1.name == name and &1.insertion_items != []))
+    end)
+  end
+
+  defp matches_only_insert?(_, _), do: true
 
   # ── Preload guard ────────────────────────────────────────────────────────────
 
