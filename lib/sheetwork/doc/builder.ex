@@ -223,24 +223,33 @@ defmodule Sheetwork.Doc.Builder do
 
     filtered_items =
       Enum.flat_map(daily_routines, fn routine ->
-        items =
-          Enum.flat_map(routine.sections, fn section ->
-            case section.type do
-              :checklist ->
-                section.checklist_items
-                |> filter_and_expand_items(day, day_tag_names)
+        case routine.kind do
+          :hint_block ->
+            hints =
+              routine.sections
+              |> Enum.flat_map(& &1.hints)
+              |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+              |> Enum.map(& &1.text)
 
-              :hint ->
-                section.hints
-                |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
-                |> Enum.map(fn hint -> %{"text" => hint.text, "hint" => true} end)
+            if hints == [] do
+              []
+            else
+              hint_map = %{"hint_block" => routine.name, "hints" => hints}
+              hint_map = if routine.separator,
+                do: Map.put(hint_map, "separator", routine.separator), else: hint_map
+              [hint_map]
             end
-          end)
 
-        if routine.name && items != [] do
-          ["--- #{routine.name} ---" | items]
-        else
-          items
+          _ ->
+            items =
+              Enum.flat_map(routine.sections, fn section ->
+                case section.type do
+                  :checklist -> filter_and_expand_items(section.checklist_items, day, day_tag_names)
+                  :hint -> []
+                end
+              end)
+
+            if routine.name && items != [], do: ["--- #{routine.name} ---" | items], else: items
         end
       end)
 

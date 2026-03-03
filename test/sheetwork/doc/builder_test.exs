@@ -299,6 +299,107 @@ defmodule Sheetwork.Doc.BuilderTest do
     end
   end
 
+  # ── hint_block routines ──────────────────────────────────────────────────────
+
+  describe "hint_block routines" do
+    defp base_weekly_data do
+      %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "blanklist_width" => "85%",
+        "reflection_item_height" => "8em",
+        "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
+        "day_tags" => %{},
+        "core_habits" => [],
+        "daily_checklist_section" => %{"layout" => "flow", "num_cols" => 3, "routines" => []},
+        "reflection_items" => []
+      }
+    end
+
+    test "hint_block with all hints tag-filtered → omitted from items" do
+      data =
+        put_in(base_weekly_data(), ["daily_checklist_section", "routines"], [
+          %{
+            "hint_block" => "Break",
+            "only" => ["easy-day"],
+            "hints" => ["Dance", "Do Nothing"]
+          }
+        ])
+
+      doc = Builder.from_data(data)
+      # Monday has no easy-day tag — the entire hint_block routine is filtered
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      refute Enum.any?(items, fn
+        %{"hint_block" => _} -> true
+        _ -> false
+      end)
+    end
+
+    test "hint_block with matching hints → grouped dict in items" do
+      data =
+        put_in(base_weekly_data(), ["daily_checklist_section", "routines"], [
+          %{
+            "hint_block" => "Break",
+            "hints" => ["Dance", "Do Nothing"]
+          }
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+        %{"hint_block" => "Break", "hints" => ["Dance", "Do Nothing"]} -> true
+        _ -> false
+      end)
+    end
+
+    test "hint_block with separator → separator key present in output" do
+      data =
+        put_in(base_weekly_data(), ["daily_checklist_section", "routines"], [
+          %{
+            "hint_block" => "Relax",
+            "hints" => ["Meditation"],
+            "separator" => "Bedtime"
+          }
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+        %{"hint_block" => "Relax", "hints" => ["Meditation"], "separator" => "Bedtime"} -> true
+        _ -> false
+      end)
+    end
+
+    test "hint_block with tag-filtered individual hints → only matching hints in output" do
+      data =
+        put_in(base_weekly_data(), ["daily_checklist_section", "routines"], [
+          %{
+            "hint_block" => "Relax",
+            "hints" => [
+              %{"text" => "Meditation", "except" => ["fri"]},
+              %{"text" => "Movie", "only" => ["fri"]}
+            ]
+          }
+        ])
+
+      doc = Builder.from_data(data)
+      # Monday (index 0) is not fri — Meditation shows, Movie doesn't
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+        %{"hint_block" => "Relax", "hints" => ["Meditation"]} -> true
+        _ -> false
+      end)
+    end
+  end
+
   # ── from_yaml_file ──────────────────────────────────────────────────────────
 
   describe "from_yaml_file/1" do

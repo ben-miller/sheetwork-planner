@@ -284,7 +284,8 @@ defmodule Sheetwork.Importer do
       Enum.flat_map(routines, fn routine ->
         routine_tags = List.wrap(routine["only"]) ++ List.wrap(routine["except"])
         item_tags = add_item_tags([], routine["items"] || [])
-        routine_tags ++ item_tags
+        hint_tags = add_hint_tags([], routine["hints"] || [])
+        routine_tags ++ item_tags ++ hint_tags
       end)
 
     acc ++ tags
@@ -478,41 +479,53 @@ defmodule Sheetwork.Importer do
   defp add_daily_routines(acc, routines_raw, tag_map) do
     daily =
       routines_raw
-      |> Enum.reject(fn r -> is_map(r) and Map.has_key?(r, "insert") and not Map.has_key?(r, "name") end)
+      |> Enum.reject(fn r ->
+        is_map(r) and Map.has_key?(r, "insert") and
+          not Map.has_key?(r, "name") and
+          not Map.has_key?(r, "routine") and
+          not Map.has_key?(r, "hint_block")
+      end)
       |> Enum.map(&build_daily_routine(&1, tag_map))
 
     acc ++ daily
   end
 
-  defp build_daily_routine(r, tag_map) do
-    all_items = r["items"] || []
-
-    sections =
-      all_items
-      |> Enum.chunk_by(&hint_item?/1)
-      |> Enum.with_index(1)
-      |> Enum.map(fn {group, pos} ->
-        if hint_item?(hd(group)) do
-          %Section{position: pos, type: :hint, name: nil,
-                   checklist_items: [], hints: build_hints(group, tag_map)}
-        else
-          %Section{position: pos, type: :checklist, name: nil,
-                   checklist_items: build_checklist_items(group, tag_map), hints: []}
-        end
-      end)
+  defp build_daily_routine(%{"hint_block" => name} = r, tag_map) do
+    hints = build_hints(List.wrap(r["hints"] || []), tag_map)
+    section = %Section{position: 1, type: :hint, name: nil, checklist_items: [], hints: hints}
 
     %Routine{
       position: 0,
-      name: r["name"],
+      name: name,
+      kind: :hint_block,
+      separator: r["separator"],
       only_tags: resolve_tags(r["only"] || [], tag_map),
       except_tags: resolve_tags(r["except"] || [], tag_map),
-      sections: sections
+      sections: [section]
     }
   end
 
-  defp hint_item?(item) when is_binary(item), do: false
-  defp hint_item?(%{"hint" => true}), do: true
-  defp hint_item?(_), do: false
+  defp build_daily_routine(r, tag_map) do
+    all_items = r["items"] || []
+
+    section = %Section{
+      position: 1,
+      type: :checklist,
+      name: nil,
+      checklist_items: build_checklist_items(all_items, tag_map),
+      hints: []
+    }
+
+    %Routine{
+      position: 0,
+      name: r["routine"] || r["name"],
+      kind: :routine,
+      separator: nil,
+      only_tags: resolve_tags(r["only"] || [], tag_map),
+      except_tags: resolve_tags(r["except"] || [], tag_map),
+      sections: [section]
+    }
+  end
 
 
   defp build_reflection_prompts(items, tag_map) do
@@ -978,6 +991,8 @@ defmodule Sheetwork.Importer do
       Repo.insert(%Routine{
         position: routine.position,
         name: routine.name,
+        kind: routine.kind,
+        separator: routine.separator,
         daily_schedule_id: schedule_id
       })
 
