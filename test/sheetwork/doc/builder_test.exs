@@ -297,6 +297,56 @@ defmodule Sheetwork.Doc.BuilderTest do
         _ -> false
       end)
     end
+
+    test "highlight item with unsatisfied only_insert is excluded from agenda", %{data: data} do
+      data =
+        data
+        |> put_in(["day_tags", "mon", "insertions"], [
+          %{"insertion" => "cook_dinner", "items" => []}
+        ])
+        |> put_in(["daily_checklist_section", "routines"], [
+          %{
+            "name" => "Evening",
+            "items" => [
+              %{
+                "text" => "Cook",
+                "only_insert" => "cook_dinner",
+                "highlight" => true,
+                "items" => [%{"insert" => "cook_dinner", "important" => true}]
+              }
+            ]
+          }
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      refute Map.has_key?(monday, "day_items")
+    end
+
+    test "highlight item with satisfied only_insert appears in agenda", %{data: data} do
+      data =
+        data
+        |> put_in(["day_tags", "mon", "insertions"], [
+          %{"insertion" => "cook_dinner", "items" => ["Pasta"]}
+        ])
+        |> put_in(["daily_checklist_section", "routines"], [
+          %{
+            "name" => "Evening",
+            "items" => [
+              %{
+                "text" => "Cook",
+                "only_insert" => "cook_dinner",
+                "highlight" => true,
+                "items" => [%{"insert" => "cook_dinner", "important" => true}]
+              }
+            ]
+          }
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      assert [%{"text" => "Cook", "bold" => true}] = monday["day_items"]
+    end
   end
 
   # ── hint_block routines ──────────────────────────────────────────────────────

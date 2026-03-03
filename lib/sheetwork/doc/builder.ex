@@ -311,9 +311,10 @@ defmodule Sheetwork.Doc.Builder do
     end
   end
 
-  defp collect_day_item(%ChecklistItem{type: type} = item, _day)
+  defp collect_day_item(%ChecklistItem{type: type} = item, day)
        when type in [:item, :sub_checklist] do
-    if item.appointment or item.core_task or item.highlight do
+    if (item.appointment or item.core_task or item.highlight) and
+         matches_only_insert?(item, day.insertions) do
       [%{"text" => item.text, "bold" => true}]
     else
       []
