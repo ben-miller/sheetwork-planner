@@ -10,7 +10,7 @@ quote:
   text: Say what you will, but a method has its virtues.
   author: Tarkovsky
 
-day_tags:
+days:
   mon:
     tags: [class]
     insertions:

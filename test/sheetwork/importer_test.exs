@@ -21,7 +21,7 @@ defmodule Sheetwork.ImporterTest do
 
   describe "parse_weekly_map/1 — insertion item flags" do
     test "plain string item has false for all flags" do
-      data = put_in(@base_data, ["day_tags"], %{
+      data = put_in(@base_data, ["days"], %{
         "mon" => %{"insertions" => [%{"insertion" => "tasks", "items" => ["Buy milk"]}]}
       })
       {:ok, week} = Importer.parse_weekly_map(data)
@@ -31,7 +31,7 @@ defmodule Sheetwork.ImporterTest do
     end
 
     test "appointment flag is parsed from dict item" do
-      data = put_in(@base_data, ["day_tags"], %{
+      data = put_in(@base_data, ["days"], %{
         "mon" => %{"insertions" => [%{"insertion" => "tasks", "items" => [%{"text" => "Doctor", "appointment" => true}]}]}
       })
       {:ok, week} = Importer.parse_weekly_map(data)
@@ -41,7 +41,7 @@ defmodule Sheetwork.ImporterTest do
     end
 
     test "core_task flag is parsed from dict item" do
-      data = put_in(@base_data, ["day_tags"], %{
+      data = put_in(@base_data, ["days"], %{
         "mon" => %{"insertions" => [%{"insertion" => "tasks", "items" => [%{"text" => "Main thing", "core_task" => true}]}]}
       })
       {:ok, week} = Importer.parse_weekly_map(data)
@@ -51,7 +51,7 @@ defmodule Sheetwork.ImporterTest do
     end
 
     test "both flags parsed when both set" do
-      data = put_in(@base_data, ["day_tags"], %{
+      data = put_in(@base_data, ["days"], %{
         "mon" => %{"insertions" => [%{"insertion" => "tasks", "items" => [%{"text" => "Class", "appointment" => true, "core_task" => true}]}]}
       })
       {:ok, week} = Importer.parse_weekly_map(data)

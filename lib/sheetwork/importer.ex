@@ -96,15 +96,15 @@ defmodule Sheetwork.Importer do
 
   defp build_week_struct(data) do
     dates = generate_dates(data["week_date_range"])
-    day_tags_config = data["day_tags"] || %{}
+    day_config = data["days"] || %{}
 
-    tag_map = collect_all_tags(data, dates, day_tags_config)
+    tag_map = collect_all_tags(data, dates, day_config)
 
     config = extract_template_config(data)
 
     days =
       Enum.map(dates, fn date ->
-        build_day_struct(date, data, day_tags_config, tag_map)
+        build_day_struct(date, data, day_config, tag_map)
       end)
 
     quote =
@@ -217,14 +217,14 @@ defmodule Sheetwork.Importer do
     %WeekSlot{slot_type: slot_type, position: position, items: slot_items}
   end
 
-  defp build_day_struct(date, data, day_tags_config, tag_map) do
+  defp build_day_struct(date, data, day_config, tag_map) do
     dow = Date.day_of_week(date)
     abbrev = Enum.at(@day_abbrevs, dow - 1)
 
-    day_tag_names = compute_day_tag_names(date, day_tags_config)
+    day_tag_names = compute_day_tag_names(date, day_config)
     day_tags = Enum.map(day_tag_names, &Map.fetch!(tag_map, &1))
 
-    insertions = build_insertions(abbrev, day_tags_config)
+    insertions = build_insertions(abbrev, day_config)
     schedule = build_schedule(data, tag_map)
 
     %Day{
@@ -240,11 +240,11 @@ defmodule Sheetwork.Importer do
 
   # Builds a map of %{name => %Tag{}} for every tag name encountered anywhere
   # in the document: auto-tags, per-day custom tags, item only/except values.
-  defp collect_all_tags(data, dates, day_tags_config) do
+  defp collect_all_tags(data, dates, day_config) do
     names =
       []
       |> add_auto_tags(dates)
-      |> add_day_custom_tags(day_tags_config)
+      |> add_day_custom_tags(day_config)
       |> add_routine_tags(data["daily_checklist_section"]["routines"] || [])
       |> add_item_tags(data["core_habits"] || [])
       |> add_hint_tags(data["reflection_items"] || [])
@@ -265,9 +265,9 @@ defmodule Sheetwork.Importer do
     acc ++ auto
   end
 
-  defp add_day_custom_tags(acc, day_tags_config) do
+  defp add_day_custom_tags(acc, day_config) do
     custom =
-      Enum.flat_map(day_tags_config, fn {_abbrev, val} ->
+      Enum.flat_map(day_config, fn {_abbrev, val} ->
         case val do
           %{"tags" => tags} -> List.wrap(tags)
           list when is_list(list) -> list
@@ -322,14 +322,14 @@ defmodule Sheetwork.Importer do
   # ── Day tag computation ──────────────────────────────────────────────────────
 
   # Returns ordered list of tag names for a given day (same logic as Doc.Tags.compute_day_tags).
-  defp compute_day_tag_names(%Date{} = date, day_tags_config) do
+  defp compute_day_tag_names(%Date{} = date, day_config) do
     dow = Date.day_of_week(date)
     abbrev = Enum.at(@day_abbrevs, dow - 1)
     is_weekend = dow >= 6
 
     base = [abbrev, if(is_weekend, do: "weekend", else: "weekday")]
 
-    custom_raw = Map.get(day_tags_config, abbrev, [])
+    custom_raw = Map.get(day_config, abbrev, [])
 
     custom =
       case custom_raw do
@@ -346,8 +346,8 @@ defmodule Sheetwork.Importer do
 
   # ── Insertions ───────────────────────────────────────────────────────────────
 
-  defp build_insertions(abbrev, day_tags_config) do
-    entry = Map.get(day_tags_config, abbrev, [])
+  defp build_insertions(abbrev, day_config) do
+    entry = Map.get(day_config, abbrev, [])
 
     case entry do
       %{"insertions" => insertions} when is_list(insertions) ->

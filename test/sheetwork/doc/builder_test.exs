@@ -29,7 +29,7 @@ defmodule Sheetwork.Doc.BuilderTest do
         "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "A quote.", "author" => "Someone"},
-        "day_tags" => %{
+        "days" => %{
           "mon" => %{"tags" => ["class"], "insertions" => [%{"insertion" => "errands", "items" => ["Kaldi"]}]},
           "tue" => ["gym-day"]
         },
@@ -137,7 +137,7 @@ defmodule Sheetwork.Doc.BuilderTest do
     end
 
     test "appointment item is bold with no time keys when times absent", %{data: data} do
-      data = put_in(data, ["day_tags", "mon", "insertions"], [
+      data = put_in(data, ["days", "mon", "insertions"], [
         %{"insertion" => "errands", "items" => [%{"text" => "Doctor visit", "appointment" => true}, "Buy milk"]}
       ])
       doc = Builder.from_data(data)
@@ -149,7 +149,7 @@ defmodule Sheetwork.Doc.BuilderTest do
     end
 
     test "core_task item is bold, regular task is not", %{data: data} do
-      data = put_in(data, ["day_tags", "mon", "insertions"], [
+      data = put_in(data, ["days", "mon", "insertions"], [
         %{"insertion" => "errands", "items" => [%{"text" => "Core thing", "core_task" => true}, "Other thing"]}
       ])
       doc = Builder.from_data(data)
@@ -161,7 +161,7 @@ defmodule Sheetwork.Doc.BuilderTest do
     end
 
     test "appointment+core_task item is bold", %{data: data} do
-      data = put_in(data, ["day_tags", "mon", "insertions"], [
+      data = put_in(data, ["days", "mon", "insertions"], [
         %{"insertion" => "errands", "items" => [%{"text" => "Class", "appointment" => true, "core_task" => true}]}
       ])
       doc = Builder.from_data(data)
@@ -170,7 +170,7 @@ defmodule Sheetwork.Doc.BuilderTest do
     end
 
     test "appointment with times is still just bold text (times excluded)", %{data: data} do
-      data = put_in(data, ["day_tags", "mon", "insertions"], [
+      data = put_in(data, ["days", "mon", "insertions"], [
         %{"insertion" => "errands", "items" => [%{"text" => "Class", "appointment" => true, "start_time" => "9:00", "end_time" => "11:00"}]}
       ])
       doc = Builder.from_data(data)
@@ -180,7 +180,7 @@ defmodule Sheetwork.Doc.BuilderTest do
     end
 
     test "order matches insertion order", %{data: data} do
-      data = put_in(data, ["day_tags", "mon", "insertions"], [
+      data = put_in(data, ["days", "mon", "insertions"], [
         %{"insertion" => "errands", "items" => ["First", %{"text" => "Second", "core_task" => true}, "Third"]}
       ])
       doc = Builder.from_data(data)
@@ -236,14 +236,15 @@ defmodule Sheetwork.Doc.BuilderTest do
       refute Map.has_key?(doc.data, "reflection_items"),
              "reflection_items should not be at top level — they live inside each day"
 
-      refute Map.has_key?(doc.data, "day_tags"),
-             "day_tags should not be at top level — resolved into days"
+      # "days" in output is the resolved array, not the raw per-day config map
+      assert is_list(doc.data["days"]),
+             "days should be a resolved list of day objects, not the raw YAML day config map"
     end
 
     test "only_insert suppresses item when named insertion is empty", %{data: data} do
       data =
         data
-        |> put_in(["day_tags", "mon", "insertions"], [
+        |> put_in(["days", "mon", "insertions"], [
           %{"insertion" => "at_combini", "items" => []}
         ])
         |> put_in(["daily_checklist_section", "routines"], [
@@ -272,7 +273,7 @@ defmodule Sheetwork.Doc.BuilderTest do
     test "only_insert shows item when named insertion is non-empty", %{data: data} do
       data =
         data
-        |> put_in(["day_tags", "mon", "insertions"], [
+        |> put_in(["days", "mon", "insertions"], [
           %{"insertion" => "at_combini", "items" => ["Pocari Sweat"]}
         ])
         |> put_in(["daily_checklist_section", "routines"], [
@@ -301,8 +302,8 @@ defmodule Sheetwork.Doc.BuilderTest do
     test "highlight item with unsatisfied only_insert is excluded from agenda", %{data: data} do
       data =
         data
-        |> put_in(["day_tags", "mon", "insertions"], [
-          %{"insertion" => "cook_dinner", "items" => []}
+        |> put_in(["days", "mon", "insertions"], [
+          %{"insertion" => "cook-dinner", "items" => []}
         ])
         |> put_in(["daily_checklist_section", "routines"], [
           %{
@@ -310,9 +311,9 @@ defmodule Sheetwork.Doc.BuilderTest do
             "items" => [
               %{
                 "text" => "Cook",
-                "only_insert" => "cook_dinner",
+                "only_insert" => "cook-dinner",
                 "highlight" => true,
-                "items" => [%{"insert" => "cook_dinner", "important" => true}]
+                "items" => [%{"insert" => "cook-dinner", "important" => true}]
               }
             ]
           }
@@ -326,8 +327,8 @@ defmodule Sheetwork.Doc.BuilderTest do
     test "highlight item with satisfied only_insert appears in agenda", %{data: data} do
       data =
         data
-        |> put_in(["day_tags", "mon", "insertions"], [
-          %{"insertion" => "cook_dinner", "items" => ["Pasta"]}
+        |> put_in(["days", "mon", "insertions"], [
+          %{"insertion" => "cook-dinner", "items" => ["Pasta"]}
         ])
         |> put_in(["daily_checklist_section", "routines"], [
           %{
@@ -335,9 +336,9 @@ defmodule Sheetwork.Doc.BuilderTest do
             "items" => [
               %{
                 "text" => "Cook",
-                "only_insert" => "cook_dinner",
+                "only_insert" => "cook-dinner",
                 "highlight" => true,
-                "items" => [%{"insert" => "cook_dinner", "important" => true}]
+                "items" => [%{"insert" => "cook-dinner", "important" => true}]
               }
             ]
           }
@@ -359,7 +360,7 @@ defmodule Sheetwork.Doc.BuilderTest do
         "blanklist_width" => "85%",
         "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
-        "day_tags" => %{},
+        "days" => %{},
         "core_habits" => [],
         "daily_checklist_section" => %{"layout" => "flow", "num_cols" => 3, "routines" => []},
         "reflection_items" => []
@@ -486,7 +487,7 @@ defmodule Sheetwork.Doc.BuilderTest do
         "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => ~D[2026-02-09], "end" => ~D[2026-02-15]},
         "quote" => %{"text" => ".", "author" => "."},
-        "day_tags" => %{},
+        "days" => %{},
         "core_habits" => [],
         "daily_checklist_section" => %{"layout" => "flow", "num_cols" => 3, "items" => []},
         "reflection_items" => []
