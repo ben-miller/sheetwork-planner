@@ -116,20 +116,27 @@ carry its own `only:`/`except:` tag constraints:
 
 ```yaml
 routines:
-  - name: "7:00 PM"       # display label for the routine group
+  - routine: "7:00 PM"    # display label for the routine group
     except: [night-out]   # entire routine hidden on night-out days
     items:
       - text: Dinner
         except: [eat-out]
       - Clean room
+
+  - hint_block: Break     # hint-only block (no checkboxes)
+    hints:
+      - Dance
+      - Do Nothing
 ```
 
 Key rules:
-- **Routines** use `name:` as the label key. `only:`/`except:` on a routine filters
-  the entire group (all its items) for a given day.
+- **Routines** use `routine:` as the label key (`name:` also accepted for compat).
+  `only:`/`except:` on a routine filters the entire group for a given day.
+- **Hint blocks** use `hint_block:` as the label key with a `hints:` list.
+  Optional `separator:` emits a breakthrough divider at the column bottom.
 - **Checklist items** use `text:` as the text key. Items inside a routine's `items:`
-  list use `text:`, not `name:`.
-- **Insertion items** (in `day_tags.*.insertions`) accept both `text:` and `name:`.
+  list use `text:`, not `routine:`.
+- **Insertion items** (in `days.*.insertions`) accept both `text:` and `name:`.
   They also support a nested `items:` list for sub-checklists.
 
 ## Dependency on sheetwork-lib
