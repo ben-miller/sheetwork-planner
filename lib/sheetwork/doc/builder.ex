@@ -315,7 +315,8 @@ defmodule Sheetwork.Doc.Builder do
        when type in [:item, :sub_checklist] do
     if (item.appointment or item.core_task or item.highlight) and
          matches_only_insert?(item, day.insertions) do
-      [%{"text" => item.text, "bold" => true}]
+      child_items = Enum.flat_map(item.children, &collect_day_item(&1, day))
+      [%{"text" => item.text, "bold" => true}] ++ child_items
     else
       []
     end
