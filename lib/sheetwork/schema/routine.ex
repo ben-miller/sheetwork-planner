@@ -2,7 +2,7 @@ defmodule Sheetwork.Schema.Routine do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.{DailySchedule, Section}
+  alias Sheetwork.Schema.{DailySchedule, Container}
 
   schema "routines" do
     field :position, :integer
@@ -13,15 +13,19 @@ defmodule Sheetwork.Schema.Routine do
     field :except_tags, {:array, :string}, default: []
 
     belongs_to :daily_schedule, DailySchedule
-    has_many :sections, Section
+    belongs_to :container, Container
+
+    # Virtual — populated by Importer (in-memory) or by preloading container.tasks (DB).
+    field :tasks, {:array, :any}, virtual: true, default: []
 
     timestamps(type: :utc_datetime)
   end
 
   def changeset(routine, attrs) do
     routine
-    |> cast(attrs, [:position, :name, :kind, :separator, :daily_schedule_id])
+    |> cast(attrs, [:position, :name, :kind, :separator, :daily_schedule_id, :container_id])
     |> validate_required([:position, :name, :daily_schedule_id])
     |> foreign_key_constraint(:daily_schedule_id)
+    |> foreign_key_constraint(:container_id)
   end
 end

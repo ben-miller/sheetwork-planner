@@ -16,7 +16,7 @@ defmodule Sheetwork.Doc.Builder do
 
   alias Sheetwork.Doc
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{Week, ChecklistItem, Quote}
+  alias Sheetwork.Schema.{Week, Task, Quote}
 
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
   @day_names_short ~w[Mon Tue Wed Thu Fri Sat Sun]
@@ -26,11 +26,6 @@ defmodule Sheetwork.Doc.Builder do
 
   @doc """
   Load a YAML file, merge with its `base:` file if present, and build a Doc.
-
-  `root_dir` — directory from which `base:` paths are resolved.
-  Defaults to the directory containing the YAML file.
-  Set this to the project root when `base:` paths are project-relative
-  (e.g. `base: templates/weekly.yml` in the worksheets repo).
   """
   def from_yaml_file(path, opts \\ []) do
     root_dir = Keyword.get(opts, :root_dir, Path.dirname(path))
@@ -44,10 +39,6 @@ defmodule Sheetwork.Doc.Builder do
 
   @doc """
   Build a Doc from a pre-loaded (and optionally pre-merged) map.
-
-  For basic templates, wraps the data directly. For weekly templates,
-  routes through `Importer.parse_weekly_map/1` and `from_week/1` so all
-  resolution logic lives in one place.
   """
   def from_data(%{"template" => "basic"} = data) do
     %Doc{template: "basic", data: data}
@@ -79,9 +70,6 @@ defmodule Sheetwork.Doc.Builder do
 
   Accepts either a `%Week{}` with preloaded associations, or an integer
   week id (will load from DB with full preloads).
-
-  This is the single canonical resolution function: tag filtering, insert
-  expansion, and date formatting all live here.
   """
   def from_week(%Week{} = week) do
     week = ensure_preloaded(week)
@@ -93,18 +81,13 @@ defmodule Sheetwork.Doc.Builder do
       Repo.get!(Week, week_id)
       |> Repo.preload([
         :quote,
-        week_slots: :items,
+        week_slots: [container: :tasks],
         reflection_prompts: [],
         days: [
           :tags,
-          insertions: [insertion_items: :children],
+          insertions: [container: :tasks],
           schedule: [
-            routines: [
-              sections: [
-                checklist_items: [:children],
-                hints: []
-              ]
-            ]
+            routines: [container: [tasks: :children]]
           ]
         ]
       ])
@@ -123,9 +106,6 @@ defmodule Sheetwork.Doc.Builder do
     reflection_prompts = week.reflection_prompts || []
     days = Enum.map(week.days, &resolve_day(&1, reflection_prompts))
 
-    # core_habits is a top-level raw array — Typst's cmp_checklist_grid does its
-    # own per-column filtering using matches_tags, so items must keep their
-    # only/except as string arrays, not be pre-filtered.
     core_habits = extract_core_habits(week.days)
 
     base = week.config || %{}
@@ -146,21 +126,30 @@ defmodule Sheetwork.Doc.Builder do
     if week_slots != [], do: Map.put(result, "week_slots", week_slots), else: result
   end
 
-  # Core habits are the same for every day (same template items, same tags),
-  # so we extract them from the first day and convert back to raw map format
-  # (string only/except arrays) so the Typst grid renderer can filter per-column.
   defp extract_core_habits([]), do: []
 
   defp extract_core_habits([first_day | _]) do
     routine = Enum.find(first_day.schedule.routines, &(&1.name == "Core Habits"))
 
-    case routine && Enum.find(routine.sections, &(&1.name == "Core Habits")) do
+    case routine do
       nil -> []
-      section -> Enum.map(section.checklist_items, &item_to_raw_map/1)
+      r -> r |> routine_tasks() |> Enum.map(&task_to_raw_map/1)
     end
   end
 
-  defp item_to_raw_map(%ChecklistItem{type: :item, text: text, important: important, only_tags: only, except_tags: except}) do
+  # Safe children accessor — `has_many :children` defaults to NotLoaded on new structs.
+  defp task_children(%{children: list}) when is_list(list), do: list
+  defp task_children(_), do: []
+
+  # Returns the task list for a routine — works for both in-memory (tasks virtual field)
+  # and DB-loaded (container.tasks preloaded).
+  defp routine_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: tasks
+  defp routine_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: sorted_tasks(tasks)
+  defp routine_tasks(_), do: []
+
+  defp sorted_tasks(tasks), do: Enum.sort_by(tasks, & &1.order_key)
+
+  defp task_to_raw_map(%Task{kind: :item, text: text, important: important, only_tags: only, except_tags: except}) do
     if only == [] and except == [] and not important do
       text
     else
@@ -172,22 +161,24 @@ defmodule Sheetwork.Doc.Builder do
     end
   end
 
-  defp item_to_raw_map(%ChecklistItem{type: :separator, text: nil}), do: "---"
-  defp item_to_raw_map(%ChecklistItem{type: :separator, text: text}), do: "--- #{text} ---"
-  defp item_to_raw_map(%ChecklistItem{text: text}), do: text
+  defp task_to_raw_map(%Task{kind: :hint, text: text}), do: text
+  defp task_to_raw_map(%Task{kind: :separator, text: nil}), do: "---"
+  defp task_to_raw_map(%Task{kind: :separator, text: text}), do: "--- #{text} ---"
+  defp task_to_raw_map(%Task{text: text}), do: text
 
   defp resolve_week_slots(%Week{week_slots: week_slots})
        when is_list(week_slots) and week_slots != [] do
     week_slots
     |> Enum.sort_by(& &1.position)
     |> Enum.map(fn slot ->
+      tasks = slot_tasks(slot)
+
       items =
-        slot.items
-        |> Enum.sort_by(& &1.position)
-        |> Enum.map(fn item ->
-          base = %{"text" => item.text}
-          base = if item.short_name, do: Map.put(base, "short", item.short_name), else: base
-          base = if item.tags != [], do: Map.put(base, "tags", item.tags), else: base
+        tasks
+        |> Enum.map(fn task ->
+          base = %{"text" => task.text}
+          base = if task.short_name, do: Map.put(base, "short", task.short_name), else: base
+          base = if task.tags != [], do: Map.put(base, "tags", Enum.map(task.tags, &%{"name" => &1})), else: base
           base
         end)
 
@@ -196,6 +187,10 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   defp resolve_week_slots(_), do: []
+
+  defp slot_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: tasks
+  defp slot_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: sorted_tasks(tasks)
+  defp slot_tasks(_), do: []
 
   defp maybe_put_quote(data, %Week{quote: nil}), do: data
   defp maybe_put_quote(data, %Week{quote: %Ecto.Association.NotLoaded{}}), do: data
@@ -214,11 +209,13 @@ defmodule Sheetwork.Doc.Builder do
 
     filtered_items =
       Enum.flat_map(daily_routines, fn routine ->
+        tasks = routine_tasks(routine)
+
         case routine.kind do
           :hint_block ->
             hints =
-              routine.sections
-              |> Enum.flat_map(& &1.hints)
+              tasks
+              |> Enum.filter(fn t -> t.kind == :hint end)
               |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
               |> Enum.map(& &1.text)
 
@@ -232,14 +229,7 @@ defmodule Sheetwork.Doc.Builder do
             end
 
           _ ->
-            items =
-              Enum.flat_map(routine.sections, fn section ->
-                case section.type do
-                  :checklist -> filter_and_expand_items(section.checklist_items, day, day_tag_names)
-                  :hint -> []
-                end
-              end)
-
+            items = filter_and_expand_items(tasks, day, day_tag_names)
             if routine.name && items != [], do: ["--- #{routine.name} ---" | items], else: items
         end
       end)
@@ -256,16 +246,11 @@ defmodule Sheetwork.Doc.Builder do
       |> Enum.map(& &1.text)
 
     day_items =
-      daily_routines
-      |> Enum.flat_map(fn routine ->
-        Enum.flat_map(routine.sections, fn
-          %{type: :checklist} = section ->
-            section.checklist_items
-            |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
-            |> Enum.flat_map(&collect_day_item(&1, day))
-
-          _ -> []
-        end)
+      Enum.flat_map(daily_routines, fn routine ->
+        tasks = routine_tasks(routine)
+        tasks
+        |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+        |> Enum.flat_map(&collect_day_item(&1, day))
       end)
 
     tag_list = Enum.map(day.tags, & &1.name)
@@ -283,30 +268,28 @@ defmodule Sheetwork.Doc.Builder do
 
   # ── Day items (agenda line) ───────────────────────────────────────────────────
 
-  # Walks template items in routine order, collecting:
-  #   :insert markers → all insertion slot items (bold if appointment/core_task/highlight)
-  #   :item           → only if appointment, core_task, or highlight (always bold)
-  defp collect_day_item(%ChecklistItem{type: :insert} = item, day) do
+  defp collect_day_item(%Task{kind: :slot} = item, day) do
     insertion = Enum.find(day.insertions, &(&1.name == item.slot_name))
 
     case insertion do
       nil -> []
       ins ->
-        Enum.map(ins.insertion_items, fn nli ->
-          if nli.appointment or nli.core_task or nli.highlight do
-            %{"text" => nli.text, "bold" => true}
+        ins_tasks = insertion_tasks(ins)
+        Enum.map(ins_tasks, fn t ->
+          if t.appointment or t.core_task or t.highlight do
+            %{"text" => t.text, "bold" => true}
           else
-            %{"text" => nli.text}
+            %{"text" => t.text}
           end
         end)
     end
   end
 
-  defp collect_day_item(%ChecklistItem{type: type} = item, day)
-       when type in [:item, :sub_checklist] do
+  defp collect_day_item(%Task{kind: kind} = item, day)
+       when kind in [:item] do
     if (item.appointment or item.core_task or item.highlight) and
          matches_only_insert?(item, day.insertions) do
-      child_items = Enum.flat_map(item.children, &collect_day_item(&1, day))
+      child_items = Enum.flat_map(task_children(item), &collect_day_item(&1, day))
       [%{"text" => item.text, "bold" => true}] ++ child_items
     else
       []
@@ -317,14 +300,14 @@ defmodule Sheetwork.Doc.Builder do
 
   # ── Item filtering and insert expansion ──────────────────────────────────────
 
-  defp filter_and_expand_items(items, day, day_tag_names) do
-    items
+  defp filter_and_expand_items(tasks, day, day_tag_names) do
+    tasks
     |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
     |> Enum.filter(&matches_only_insert?(&1, day.insertions))
     |> Enum.flat_map(&expand_item(&1, day, day_tag_names))
   end
 
-  defp expand_item(%ChecklistItem{type: :insert} = item, day, _day_tag_names) do
+  defp expand_item(%Task{kind: :slot} = item, day, _day_tag_names) do
     insertion = Enum.find(day.insertions, &(&1.name == item.slot_name))
     force_important = item.important
 
@@ -333,28 +316,29 @@ defmodule Sheetwork.Doc.Builder do
         []
 
       ins ->
-        list_items =
-          Enum.map(ins.insertion_items, fn nli ->
-            case nli.type do
-              :sub_checklist ->
-                children =
-                  Enum.map(nli.children, fn c ->
-                    if c.important or c.core_task do
-                      %{"text" => c.text, "important" => true}
-                    else
-                      c.text
-                    end
-                  end)
-                m = %{"text" => nli.text, "items" => children}
-                if force_important or nli.important or nli.core_task,
-                  do: Map.put(m, "important", true), else: m
+        ins_tasks = insertion_tasks(ins)
 
-              :item ->
-                if force_important or nli.important or nli.core_task do
-                  %{"text" => nli.text, "important" => true}
-                else
-                  nli.text
-                end
+        list_items =
+          Enum.map(ins_tasks, fn t ->
+            children = task_children(t)
+            if children != [] do
+              child_items =
+                Enum.map(children, fn c ->
+                  if c.important or c.core_task do
+                    %{"text" => c.text, "important" => true}
+                  else
+                    c.text
+                  end
+                end)
+              m = %{"text" => t.text, "items" => child_items}
+              if force_important or t.important or t.core_task,
+                do: Map.put(m, "important", true), else: m
+            else
+              if force_important or t.important or t.core_task do
+                %{"text" => t.text, "important" => true}
+              else
+                t.text
+              end
             end
           end)
 
@@ -368,39 +352,43 @@ defmodule Sheetwork.Doc.Builder do
     end
   end
 
-  defp expand_item(%ChecklistItem{type: :sub_checklist} = item, day, day_tag_names) do
-    children =
-      item.children
-      |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
-      |> Enum.filter(&matches_only_insert?(&1, day.insertions))
-      |> Enum.flat_map(&expand_item(&1, day, day_tag_names))
+  defp expand_item(%Task{kind: :item} = item, day, day_tag_names) do
+    children = task_children(item)
 
-    result = %{"text" => item.text, "items" => children}
-    result = if item.important or item.core_task, do: Map.put(result, "important", true), else: result
-    result = if item.appointment, do: Map.put(result, "appointment", true), else: result
-    result = if item.highlight, do: Map.put(result, "highlight", true), else: result
-    [result]
-  end
+    if children != [] do
+      expanded =
+        children
+        |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+        |> Enum.filter(&matches_only_insert?(&1, day.insertions))
+        |> Enum.flat_map(&expand_item(&1, day, day_tag_names))
 
-  defp expand_item(%ChecklistItem{type: :separator, text: nil}, _day, _day_tag_names), do: ["---"]
-  defp expand_item(%ChecklistItem{type: :separator, text: text}, _day, _day_tag_names), do: ["--- #{text} ---"]
-
-  defp expand_item(%ChecklistItem{type: :item} = item, _day, _day_tag_names) do
-    text = item.text
-    important = item.important or item.core_task
-
-    if important or item.appointment or item.highlight do
-      m = %{"text" => text}
-      m = if important, do: Map.put(m, "important", true), else: m
-      m = if item.appointment, do: Map.put(m, "appointment", true), else: m
-      m = if item.highlight, do: Map.put(m, "highlight", true), else: m
-      [m]
+      result = %{"text" => item.text, "items" => expanded}
+      result = if item.important or item.core_task, do: Map.put(result, "important", true), else: result
+      result = if item.appointment, do: Map.put(result, "appointment", true), else: result
+      result = if item.highlight, do: Map.put(result, "highlight", true), else: result
+      [result]
     else
-      [text]
+      text = item.text
+      important = item.important or item.core_task
+
+      if important or item.appointment or item.highlight do
+        m = %{"text" => text}
+        m = if important, do: Map.put(m, "important", true), else: m
+        m = if item.appointment, do: Map.put(m, "appointment", true), else: m
+        m = if item.highlight, do: Map.put(m, "highlight", true), else: m
+        [m]
+      else
+        [text]
+      end
     end
   end
 
-  # ── Tag matching (struct-based) ──────────────────────────────────────────────
+  defp expand_item(%Task{kind: :separator, text: nil}, _day, _day_tag_names), do: ["---"]
+  defp expand_item(%Task{kind: :separator, text: text}, _day, _day_tag_names), do: ["--- #{text} ---"]
+
+  defp expand_item(_, _day, _day_tag_names), do: []
+
+  # ── Tag matching ─────────────────────────────────────────────────────────────
 
   defp matches_tag_structs?(item, day_tag_names) do
     pass_only =
@@ -418,37 +406,35 @@ defmodule Sheetwork.Doc.Builder do
 
   # ── Insertion slot matching ───────────────────────────────────────────────────
 
-  defp matches_only_insert?(%ChecklistItem{only_insert: []}, _insertions), do: true
+  defp matches_only_insert?(%Task{only_insert: []}, _insertions), do: true
 
-  defp matches_only_insert?(%ChecklistItem{only_insert: names}, insertions) do
+  defp matches_only_insert?(%Task{only_insert: names}, insertions) do
     Enum.any?(names, fn name ->
-      Enum.any?(insertions, &(&1.name == name and &1.insertion_items != []))
+      Enum.any?(insertions, &(&1.name == name and insertion_tasks(&1) != []))
     end)
   end
 
   defp matches_only_insert?(_, _), do: true
 
+  # Returns the task list for an insertion — works for both in-memory and DB-loaded.
+  defp insertion_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: tasks
+  defp insertion_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: sorted_tasks(tasks)
+  defp insertion_tasks(_), do: []
+
   # ── Preload guard ────────────────────────────────────────────────────────────
 
-  # If the week's days are not loaded yet (e.g. freshly returned from import_weekly),
-  # we attempt a full preload. For in-memory structs (no id), skip.
   defp ensure_preloaded(%Week{id: nil} = week), do: week
 
   defp ensure_preloaded(%Week{days: %Ecto.Association.NotLoaded{}} = week) do
     Repo.preload(week, [
       :quote,
-      week_slots: :items,
+      week_slots: [container: :tasks],
       reflection_prompts: [],
       days: [
         :tags,
-        insertions: :insertion_items,
+        insertions: [container: :tasks],
         schedule: [
-          routines: [
-            sections: [
-              checklist_items: [:children],
-              hints: []
-            ]
-          ]
+          routines: [container: [tasks: :children]]
         ]
       ]
     ])

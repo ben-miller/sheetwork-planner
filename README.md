@@ -25,6 +25,36 @@ doc as a Typst literal and compiles it using sheetwork-lib.
 
 See `docs/architecture.md` for the full roadmap.
 
+## Data model
+
+Weekly data is stored across several tables. The key design is a unified `tasks`
+table and a `containers` join table:
+
+```
+routines    ──owns──► container ◄──── tasks
+insertions  ──owns──►     "    ◄──── tasks
+week_slots  ──owns──►     "    ◄──── tasks
+```
+
+**`containers`** — a single FK target so tasks don't need separate nullable
+foreign keys for each container type. Each container row is owned by exactly
+one source entity (routine, insertion, or week slot).
+
+**`tasks`** — unified replacement for the old `checklist_items`, `hints`, and
+`week_slot_items` tables. A task has a `kind` (`:item`, `:hint`, `:separator`,
+`:slot`), a `container_id`, an optional `parent_id` for nested items, and an
+`order_key` (zero-padded decimal string) for lexicographic ordering.
+
+Moving a task between containers is a single column update:
+```sql
+UPDATE tasks SET container_id = <target_container_id> WHERE id = <task_id>;
+```
+
+Source entities carry additional metadata that doesn't belong on containers:
+- `routines` — `kind`, `position`, `only_tags`, `except_tags`, `separator`
+- `insertions` — `name`, `display_name`, `day_id`
+- `week_slots` — `slot_type`, `position`, `week_id`
+
 ## Modules
 
 | Module | Description |

@@ -12,13 +12,18 @@ defmodule Sheetwork.Importer do
 
   Returned `%Week{}` structs contain full preloaded associations in both cases.
   DB-persisted structs additionally carry integer IDs.
+
+  ## In-memory struct conventions
+
+  Routines carry a virtual `tasks:` list of `%Task{}` structs (no sections).
+  Insertions carry a virtual `tasks:` list.
+  WeekSlots carry a virtual `tasks:` list.
   """
 
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
-    Week, Day, DailySchedule, Routine, Section,
-    ChecklistItem, Hint, Insertion, Tag, Quote, ReflectionPrompt,
-    WeekSlot, WeekSlotItem
+    Week, Day, DailySchedule, Routine, Container, Task,
+    Insertion, Tag, Quote, ReflectionPrompt, WeekSlot
   }
 
   import Ecto.Query
@@ -63,6 +68,18 @@ defmodule Sheetwork.Importer do
     end
   end
 
+  @doc """
+  Import a pre-merged data map into the database.
+
+  Like `import_weekly/2` but accepts a map instead of a file path.
+  Useful for tests.
+  """
+  def import_weekly_map(data) when is_map(data) do
+    with {:ok, week} <- parse_weekly_map(data) do
+      persist_week(week)
+    end
+  end
+
   # ── YAML loading ─────────────────────────────────────────────────────────────
 
   defp load_and_merge(path, root_dir) do
@@ -79,9 +96,6 @@ defmodule Sheetwork.Importer do
     end
   end
 
-  # Recursive deep merge: if both values for a key are maps, recurse.
-  # This lets instance files patch nested config (e.g. slot_types.dance_practice.target)
-  # without clobbering sibling keys like tags or scope.
   defp deep_merge(base, override) do
     Map.merge(base, override, fn _key, base_val, override_val ->
       if is_map(base_val) and is_map(override_val) do
@@ -128,8 +142,6 @@ defmodule Sheetwork.Importer do
     }
   end
 
-  # Fields that are purely template-level display config (not per-day computed).
-  # Stored in Week.config so from_week can reconstruct a complete Doc.data.
   @config_keys ~w[blanklist_width reflection_item_height week_date_range]
 
   defp extract_template_config(data) do
@@ -140,9 +152,6 @@ defmodule Sheetwork.Importer do
 
   # ── Week slots ───────────────────────────────────────────────────────────────
 
-  # Build WeekSlot structs for all week-scoped slot_types that appear in `data`.
-  # week-suggestions slots are sourced from data["suggestions"][slot_type];
-  # plain week slots are sourced from data[slot_type].
   defp build_week_slots(data) do
     slot_types = data["slot_types"] || %{}
 
@@ -160,8 +169,6 @@ defmodule Sheetwork.Importer do
         nil -> []
         items when is_list(items) -> [build_week_slot(slot_type, items, pos)]
         items when is_map(items) ->
-          # Dict-of-lists format (e.g. inbox containing sub-keys): flatten while
-          # preserving the sub-key name in short_name for grouped display.
           section_items =
             Enum.flat_map(items, fn {section, vals} ->
               List.wrap(vals) |> Enum.map(&{section, &1})
@@ -175,46 +182,42 @@ defmodule Sheetwork.Importer do
   end
 
   defp build_week_slot(slot_type, items, position) do
-    slot_items =
+    tasks =
       items
       |> Enum.with_index(1)
       |> Enum.map(fn {item, pos} ->
         case item do
           text when is_binary(text) ->
-            %WeekSlotItem{position: pos, text: text, tags: [], short_name: nil}
+            %Task{kind: :item, order_key: order_key(pos), text: text, tags: [], short_name: nil}
 
           %{} = m ->
             text = m["text"] || m["name"]
             short = m["short"]
-            raw_tags = List.wrap(m["tags"])
-            tags = Enum.map(raw_tags, fn t -> %{"name" => t} end)
-            %WeekSlotItem{position: pos, text: text, short_name: short, tags: tags}
+            tags = parse_tag_names(Map.get(m, "tags"))
+            %Task{kind: :item, order_key: order_key(pos), text: text, short_name: short, tags: tags}
         end
       end)
 
-    %WeekSlot{slot_type: slot_type, position: position, items: slot_items}
+    %WeekSlot{slot_type: slot_type, position: position, tasks: tasks}
   end
 
-  # Like build_week_slot but items come pre-paired with their section name,
-  # which is stored in short_name for grouped display.
   defp build_sectioned_week_slot(slot_type, section_items, position) do
-    slot_items =
+    tasks =
       section_items
       |> Enum.with_index(1)
       |> Enum.map(fn {{section, item}, pos} ->
         case item do
           text when is_binary(text) ->
-            %WeekSlotItem{position: pos, text: text, short_name: section, tags: []}
+            %Task{kind: :item, order_key: order_key(pos), text: text, short_name: section, tags: []}
 
           %{} = m ->
             text = m["text"] || m["name"]
-            raw_tags = List.wrap(m["tags"])
-            tags = Enum.map(raw_tags, fn t -> %{"name" => t} end)
-            %WeekSlotItem{position: pos, text: text, short_name: section, tags: tags}
+            tags = parse_tag_names(Map.get(m, "tags"))
+            %Task{kind: :item, order_key: order_key(pos), text: text, short_name: section, tags: tags}
         end
       end)
 
-    %WeekSlot{slot_type: slot_type, position: position, items: slot_items}
+    %WeekSlot{slot_type: slot_type, position: position, tasks: tasks}
   end
 
   defp build_day_struct(date, data, day_config, tag_map) do
@@ -238,8 +241,6 @@ defmodule Sheetwork.Importer do
 
   # ── Tag collection ───────────────────────────────────────────────────────────
 
-  # Builds a map of %{name => %Tag{}} for every tag name encountered anywhere
-  # in the document: auto-tags, per-day custom tags, item only/except values.
   defp collect_all_tags(_data, dates, day_config) do
     names =
       []
@@ -278,7 +279,6 @@ defmodule Sheetwork.Importer do
 
   # ── Day tag computation ──────────────────────────────────────────────────────
 
-  # Returns ordered list of tag names for a given day (same logic as Doc.Tags.compute_day_tags).
   defp compute_day_tag_names(%Date{} = date, day_config) do
     dow = Date.day_of_week(date)
     abbrev = Enum.at(@day_abbrevs, dow - 1)
@@ -310,9 +310,9 @@ defmodule Sheetwork.Importer do
       %{"insertions" => insertions} when is_list(insertions) ->
         insertions
         |> Enum.with_index(1)
-        |> Enum.map(fn {ins, pos} ->
+        |> Enum.map(fn {ins, _pos} ->
           name = ins["insertion"]
-          build_insertion(name, Map.delete(ins, "insertion"), pos)
+          build_insertion(name, Map.delete(ins, "insertion"))
         end)
 
       _ ->
@@ -320,7 +320,7 @@ defmodule Sheetwork.Importer do
     end
   end
 
-  defp build_insertion(name, val, _pos) do
+  defp build_insertion(name, val) do
     {display_name, items} =
       case val do
         %{"name" => dn, "items" => items} -> {dn, List.wrap(items)}
@@ -332,80 +332,85 @@ defmodule Sheetwork.Importer do
         _ -> {nil, []}
       end
 
-    insertion_items =
+    tasks =
       items
       |> Enum.with_index(1)
       |> Enum.map(fn {item, pos} ->
-        # Normalize "name" → "text" so both keys work as the item text field.
+        # Normalize "name" → "text"
         item = if is_map(item) and not Map.has_key?(item, "text") and Map.has_key?(item, "name"),
           do: Map.put(item, "text", item["name"]),
           else: item
 
-        case item do
-          text when is_binary(text) ->
-            %ChecklistItem{type: :item, position: pos, text: text,
-                           tags: [], only_tags: [], except_tags: [], children: []}
-
-          %{"text" => text, "items" => sub_items} = m ->
-            children =
-              sub_items
-              |> Enum.with_index(1)
-              |> Enum.map(fn
-                {s, p} when is_binary(s) ->
-                  %ChecklistItem{type: :item, position: p, text: s,
-                                 tags: [], only_tags: [], except_tags: [], children: []}
-                {sm, p} when is_map(sm) ->
-                  t = sm["text"] || sm["name"]
-                  %ChecklistItem{
-                    type:        :item,
-                    position:    p,
-                    text:        t,
-                    important:   Map.get(sm, "important", false),
-                    appointment: Map.get(sm, "appointment", false),
-                    core_task:   Map.get(sm, "core_task", false),
-                    highlight:   Map.get(sm, "highlight", false),
-                    tags:        parse_semantic_tags(Map.get(sm, "tags")),
-                    short_name:  sm["short"],
-                    only_tags: [], except_tags: [], children: []
-                  }
-              end)
-            %ChecklistItem{
-              type:        :sub_checklist,
-              position:    pos,
-              text:        text,
-              important:   Map.get(m, "important", false),
-              appointment: Map.get(m, "appointment", false),
-              core_task:   Map.get(m, "core_task", false),
-              highlight:   Map.get(m, "highlight", false),
-              tags:        parse_semantic_tags(Map.get(m, "tags")),
-              short_name:  m["short"],
-              only_tags: [], except_tags: [], children: children
-            }
-
-          %{"text" => text} = m ->
-            %ChecklistItem{
-              type:        :item,
-              position:    pos,
-              text:        text,
-              important:   Map.get(m, "important", false),
-              appointment: Map.get(m, "appointment", false),
-              core_task:   Map.get(m, "core_task", false),
-              highlight:   Map.get(m, "highlight", false),
-              tags:        parse_semantic_tags(Map.get(m, "tags")),
-              short_name:  m["short"],
-              only_tags: [], except_tags: [], children: []
-            }
-        end
+        build_insertion_task(item, pos)
       end)
 
     %Insertion{
       name: name,
       display_name: display_name,
-      insertion_items: insertion_items
+      tasks: tasks
     }
   end
 
-  # ── Schedule / sections / items ──────────────────────────────────────────────
+  defp build_insertion_task(text, pos) when is_binary(text) do
+    %Task{
+      kind: :item, order_key: order_key(pos), text: text,
+      tags: [], only_tags: [], except_tags: [], children: []
+    }
+  end
+
+  defp build_insertion_task(%{"text" => text, "items" => sub_items} = m, pos) do
+    children =
+      sub_items
+      |> Enum.with_index(1)
+      |> Enum.map(fn
+        {s, p} when is_binary(s) ->
+          %Task{kind: :item, order_key: order_key(p), text: s, tags: [], only_tags: [], except_tags: [], children: []}
+        {sm, p} when is_map(sm) ->
+          t = sm["text"] || sm["name"]
+          %Task{
+            kind:        :item,
+            order_key:   order_key(p),
+            text:        t,
+            important:   Map.get(sm, "important", false),
+            appointment: Map.get(sm, "appointment", false),
+            core_task:   Map.get(sm, "core_task", false),
+            highlight:   Map.get(sm, "highlight", false),
+            tags:        parse_tag_names(Map.get(sm, "tags")),
+            short_name:  sm["short"],
+            only_tags: [], except_tags: [], children: []
+          }
+      end)
+
+    %Task{
+      kind:        :item,
+      order_key:   order_key(pos),
+      text:        text,
+      important:   Map.get(m, "important", false),
+      appointment: Map.get(m, "appointment", false),
+      core_task:   Map.get(m, "core_task", false),
+      highlight:   Map.get(m, "highlight", false),
+      tags:        parse_tag_names(Map.get(m, "tags")),
+      short_name:  m["short"],
+      only_tags: [], except_tags: [], children: children
+    }
+  end
+
+  defp build_insertion_task(%{"text" => text} = m, pos) do
+    %Task{
+      kind:        :item,
+      order_key:   order_key(pos),
+      text:        text,
+      important:   Map.get(m, "important", false),
+      appointment: Map.get(m, "appointment", false),
+      core_task:   Map.get(m, "core_task", false),
+      highlight:   Map.get(m, "highlight", false),
+      tags:        parse_tag_names(Map.get(m, "tags")),
+      short_name:  m["short"],
+      only_tags: [], except_tags: [], children: []
+    }
+  end
+
+  # ── Schedule / routines / tasks ───────────────────────────────────────────────
 
   defp build_schedule(data, tag_map) do
     routines =
@@ -422,15 +427,8 @@ defmodule Sheetwork.Importer do
   defp maybe_add_core_habits_routine(acc, [], _tag_map), do: acc
 
   defp maybe_add_core_habits_routine(acc, items, tag_map) do
-    section = %Section{
-      position: 1,
-      type: :checklist,
-      name: "Core Habits",
-      checklist_items: build_checklist_items(items, tag_map),
-      hints: []
-    }
-
-    acc ++ [%Routine{position: 0, name: "Core Habits", only_tags: [], except_tags: [], sections: [section]}]
+    tasks = build_tasks(items, tag_map)
+    acc ++ [%Routine{position: 0, name: "Core Habits", kind: :routine, only_tags: [], except_tags: [], tasks: tasks}]
   end
 
   defp add_daily_routines(acc, routines_raw, tag_map) do
@@ -447,9 +445,25 @@ defmodule Sheetwork.Importer do
     acc ++ daily
   end
 
-  defp build_daily_routine(%{"hint_block" => name} = r, tag_map) do
-    hints = build_hints(List.wrap(r["hints"] || []), tag_map)
-    section = %Section{position: 1, type: :hint, name: nil, checklist_items: [], hints: hints}
+  defp build_daily_routine(%{"hint_block" => name} = r, _tag_map) do
+    hints =
+      List.wrap(r["hints"] || [])
+      |> Enum.with_index(1)
+      |> Enum.map(fn {item, pos} ->
+        case item do
+          text when is_binary(text) ->
+            %Task{kind: :hint, order_key: order_key(pos), text: text, only_tags: [], except_tags: []}
+
+          %{"text" => text} = m ->
+            %Task{
+              kind:        :hint,
+              order_key:   order_key(pos),
+              text:        text,
+              only_tags:   List.wrap(m["only"]),
+              except_tags: List.wrap(m["except"])
+            }
+        end
+      end)
 
     %Routine{
       position: 0,
@@ -458,20 +472,12 @@ defmodule Sheetwork.Importer do
       separator: r["separator"],
       only_tags: List.wrap(r["only"]),
       except_tags: List.wrap(r["except"]),
-      sections: [section]
+      tasks: hints
     }
   end
 
   defp build_daily_routine(r, tag_map) do
-    all_items = r["items"] || []
-
-    section = %Section{
-      position: 1,
-      type: :checklist,
-      name: nil,
-      checklist_items: build_checklist_items(all_items, tag_map),
-      hints: []
-    }
+    tasks = build_tasks(r["items"] || [], tag_map)
 
     %Routine{
       position: 0,
@@ -480,10 +486,9 @@ defmodule Sheetwork.Importer do
       separator: nil,
       only_tags: List.wrap(r["only"]),
       except_tags: List.wrap(r["except"]),
-      sections: [section]
+      tasks: tasks
     }
   end
-
 
   defp build_reflection_prompts(items, _tag_map) do
     items
@@ -504,89 +509,89 @@ defmodule Sheetwork.Importer do
     end)
   end
 
-  # ── ChecklistItem building ────────────────────────────────────────────────────
+  # ── Task building ─────────────────────────────────────────────────────────────
 
-  defp build_checklist_items(items, tag_map) do
+  defp build_tasks(items, tag_map) do
     items
     |> Enum.with_index(1)
-    |> Enum.map(fn {item, pos} -> build_checklist_item(item, pos, tag_map) end)
+    |> Enum.map(fn {item, pos} -> build_task(item, pos, tag_map) end)
   end
 
   # "---" string → anonymous :separator
-  defp build_checklist_item("---", pos, _tag_map) do
-    %ChecklistItem{position: pos, type: :separator, only_tags: [], except_tags: [], children: []}
+  defp build_task("---", pos, _tag_map) do
+    %Task{order_key: order_key(pos), kind: :separator, only_tags: [], except_tags: [], children: []}
   end
 
   # Plain string → :item
-  defp build_checklist_item(text, pos, _tag_map) when is_binary(text) do
-    %ChecklistItem{
-      position: pos,
-      type: :item,
-      text: text,
-      important: false,
-      only_tags: [],
+  defp build_task(text, pos, _tag_map) when is_binary(text) do
+    %Task{
+      order_key:   order_key(pos),
+      kind:        :item,
+      text:        text,
+      important:   false,
+      only_tags:   [],
       except_tags: [],
-      children: []
+      children:    []
     }
   end
 
-  # Dict with type: separator → named :separator (label from `name` or `text`)
-  defp build_checklist_item(%{"type" => "separator"} = item, pos, _tag_map) do
+  # Dict with type: separator → named :separator
+  defp build_task(%{"type" => "separator"} = item, pos, _tag_map) do
     label = item["name"] || item["text"]
-    %ChecklistItem{
-      position: pos,
-      type: :separator,
-      text: label,
-      only_tags: List.wrap(item["only"]),
+    %Task{
+      order_key:   order_key(pos),
+      kind:        :separator,
+      text:        label,
+      only_tags:   List.wrap(item["only"]),
       except_tags: List.wrap(item["except"]),
-      children: []
+      children:    []
     }
   end
 
-  # Dict with separator key → named :separator (e.g. `separator: Bedtime`)
-  defp build_checklist_item(%{"separator" => label} = item, pos, _tag_map) do
-    %ChecklistItem{
-      position: pos,
-      type: :separator,
-      text: if(label == true, do: nil, else: label),
-      only_tags: List.wrap(item["only"]),
+  # Dict with separator key → named :separator
+  defp build_task(%{"separator" => label} = item, pos, _tag_map) do
+    %Task{
+      order_key:   order_key(pos),
+      kind:        :separator,
+      text:        if(label == true, do: nil, else: label),
+      only_tags:   List.wrap(item["only"]),
       except_tags: List.wrap(item["except"]),
-      children: []
+      children:    []
     }
   end
 
-  # Dict with text "---" → anonymous :separator (can carry only/except for tag filtering)
-  defp build_checklist_item(%{"text" => "---"} = item, pos, _tag_map) do
-    %ChecklistItem{
-      position: pos,
-      type: :separator,
-      only_tags: List.wrap(item["only"]),
+  # Dict with text "---" → anonymous :separator
+  defp build_task(%{"text" => "---"} = item, pos, _tag_map) do
+    %Task{
+      order_key:   order_key(pos),
+      kind:        :separator,
+      only_tags:   List.wrap(item["only"]),
       except_tags: List.wrap(item["except"]),
-      children: []
+      children:    []
     }
   end
 
-  # Dict with insert but no text → :insert
-  defp build_checklist_item(%{"insert" => slot_name} = item, pos, _tag_map)
+  # Dict with insert but no text → :slot
+  defp build_task(%{"insert" => slot_name} = item, pos, _tag_map)
        when not is_map_key(item, "text") do
-    %ChecklistItem{
-      position: pos,
-      type: :insert,
-      slot_name: slot_name,
-      important: Map.get(item, "important", false),
-      only_tags: List.wrap(item["only"]),
+    %Task{
+      order_key:   order_key(pos),
+      kind:        :slot,
+      slot_name:   slot_name,
+      important:   Map.get(item, "important", false),
+      only_tags:   List.wrap(item["only"]),
       except_tags: List.wrap(item["except"]),
-      children: []
+      children:    []
     }
   end
 
-  # Dict with text + sub-items → :sub_checklist
-  defp build_checklist_item(%{"text" => text, "items" => sub_items} = item, pos, tag_map) do
-    children = build_checklist_items(sub_items, tag_map)
+  # Dict with text + sub-items → :item with children
+  defp build_task(%{"text" => text, "items" => sub_items} = item, pos, tag_map) do
+    children = build_tasks(sub_items, tag_map)
 
-    %ChecklistItem{
-      position:    pos,
-      type:        :sub_checklist,
+    %Task{
+      order_key:   order_key(pos),
+      kind:        :item,
       text:        text,
       important:   Map.get(item, "important", false),
       appointment: Map.get(item, "appointment", false),
@@ -599,11 +604,11 @@ defmodule Sheetwork.Importer do
     }
   end
 
-  # Dict with text (and possibly only/except) → :item
-  defp build_checklist_item(%{"text" => text} = item, pos, _tag_map) do
-    %ChecklistItem{
-      position:    pos,
-      type:        :item,
+  # Dict with text → :item
+  defp build_task(%{"text" => text} = item, pos, _tag_map) do
+    %Task{
+      order_key:   order_key(pos),
+      kind:        :item,
       text:        text,
       important:   Map.get(item, "important", false),
       appointment: Map.get(item, "appointment", false),
@@ -616,41 +621,24 @@ defmodule Sheetwork.Importer do
     }
   end
 
-  # ── Hint building ─────────────────────────────────────────────────────────────
-
-  defp build_hints(items, tag_map) do
-    items
-    |> Enum.with_index(1)
-    |> Enum.map(fn {item, pos} -> build_hint(item, pos, tag_map) end)
-  end
-
-  defp build_hint(text, pos, _tag_map) when is_binary(text) do
-    %Hint{position: pos, text: text, only_tags: [], except_tags: []}
-  end
-
-  defp build_hint(%{"text" => text} = item, pos, _tag_map) do
-    %Hint{
-      position: pos,
-      text: text,
-      only_tags: List.wrap(item["only"]),
-      except_tags: List.wrap(item["except"])
-    }
-  end
-
   # ── Helpers ──────────────────────────────────────────────────────────────────
 
-  # Converts a YAML tags list ["movie", "dance-practice"] into
-  # the structured format [%{"name" => "movie"}, %{"name" => "dance-practice"}]
-  # stored in the tags JSONB column.
-  defp parse_semantic_tags(nil), do: []
-  defp parse_semantic_tags([]), do: []
-  defp parse_semantic_tags(tags) when is_list(tags) do
+  # Tags are stored as plain string arrays (not %{"name" => tag} maps).
+  defp parse_tag_names(nil), do: []
+  defp parse_tag_names([]), do: []
+  defp parse_tag_names(tags) when is_list(tags) do
     Enum.map(tags, fn
-      t when is_binary(t) -> %{"name" => t}
-      %{"name" => _} = m -> m
+      t when is_binary(t) -> t
+      %{"name" => name} -> name
     end)
   end
 
+  # Lexicographic order key from 1-based position integer.
+  # Zero-padded 6-digit decimal string: pos 1 → "000001", pos 99 → "000099".
+  # Always lexicographically sortable. Sufficient for any realistic list size.
+  def order_key(pos) when is_integer(pos) and pos >= 1 do
+    String.pad_leading(Integer.to_string(pos), 6, "0")
+  end
 
   defp title_case(slug) do
     slug
@@ -755,43 +743,29 @@ defmodule Sheetwork.Importer do
   end
 
   defp persist_week_slot(%WeekSlot{} = slot, week_id) do
+    {:ok, container} = Repo.insert(%Container{kind: "week_slot", name: slot.slot_type})
+
     {:ok, saved_slot} =
       Repo.insert(%WeekSlot{
-        week_id: week_id,
-        slot_type: slot.slot_type,
-        position: slot.position
+        week_id:      week_id,
+        slot_type:    slot.slot_type,
+        position:     slot.position,
+        container_id: container.id
       })
 
-    items =
-      Enum.map(slot.items, fn item ->
-        persist_week_slot_item(item, saved_slot.id)
-      end)
+    tasks = persist_tasks(slot.tasks || [], container.id, nil)
 
-    %{saved_slot | items: items}
-  end
-
-  defp persist_week_slot_item(%WeekSlotItem{} = item, week_slot_id) do
-    {:ok, saved} =
-      Repo.insert(%WeekSlotItem{
-        week_slot_id: week_slot_id,
-        position: item.position,
-        text: item.text,
-        short_name: item.short_name,
-        tags: item.tags || []
-      })
-
-    saved
+    %{saved_slot | tasks: tasks}
   end
 
   defp persist_day(%Day{} = day, week_id, tag_map) do
     {:ok, saved_day} =
       Repo.insert(%Day{
-        date: day.date,
+        date:        day.date,
         day_of_week: day.day_of_week,
-        week_id: week_id
+        week_id:     week_id
       })
 
-    # Insert day_tags join rows
     day_tag_rows =
       Enum.map(day.tags, fn tag ->
         %{day_id: saved_day.id, tag_id: tag_map[tag.name].id}
@@ -799,18 +773,16 @@ defmodule Sheetwork.Importer do
 
     Repo.insert_all("day_tags", day_tag_rows)
 
-    # Insertions
     insertions =
       Enum.map(day.insertions, fn ins ->
         persist_insertion(ins, saved_day.id)
       end)
 
-    # Schedule
     {:ok, saved_schedule} = Repo.insert(%DailySchedule{day_id: saved_day.id})
 
     routines =
       Enum.map(day.schedule.routines, fn routine ->
-        persist_routine(routine, saved_schedule.id, tag_map)
+        persist_routine(routine, saved_schedule.id)
       end)
 
     %{
@@ -823,87 +795,35 @@ defmodule Sheetwork.Importer do
   defp persist_reflection_prompt(%ReflectionPrompt{} = prompt, week_id, _tag_map) do
     {:ok, saved} =
       Repo.insert(%ReflectionPrompt{
-        position:   prompt.position,
-        text:       prompt.text,
-        only_tags:  prompt.only_tags,
+        position:    prompt.position,
+        text:        prompt.text,
+        only_tags:   prompt.only_tags,
         except_tags: prompt.except_tags,
-        week_id:    week_id
+        week_id:     week_id
       })
 
     saved
   end
 
   defp persist_insertion(%Insertion{} = ins, day_id) do
+    {:ok, container} = Repo.insert(%Container{kind: "insertion", name: ins.name})
+
     {:ok, saved_ins} =
       Repo.insert(%Insertion{
-        name: ins.name,
+        name:         ins.name,
         display_name: ins.display_name,
-        day_id: day_id
+        day_id:       day_id,
+        container_id: container.id
       })
 
-    items =
-      Enum.map(ins.insertion_items, fn item ->
-        persist_insertion_item(item, saved_ins.id)
-      end)
+    tasks = persist_tasks(ins.tasks || [], container.id, nil)
 
-    %{saved_ins | insertion_items: items}
+    %{saved_ins | tasks: tasks}
   end
 
-  defp persist_insertion_item(%ChecklistItem{type: :sub_checklist} = item, insertion_id) do
-    {:ok, saved} =
-      Repo.insert(%ChecklistItem{
-        position:     item.position,
-        type:         item.type,
-        text:         item.text,
-        important:    item.important,
-        appointment:  item.appointment,
-        core_task:    item.core_task,
-        highlight:    item.highlight,
-        tags:         item.tags || [],
-        short_name:   item.short_name,
-        insertion_id: insertion_id
-      })
+  defp persist_routine(%Routine{} = routine, schedule_id) do
+    {:ok, container} = Repo.insert(%Container{kind: "routine", name: routine.name})
 
-    children =
-      Enum.map(item.children, fn child ->
-        {:ok, saved_child} =
-          Repo.insert(%ChecklistItem{
-            position:    child.position,
-            type:        child.type,
-            text:        child.text,
-            important:   child.important,
-            appointment: child.appointment,
-            core_task:   child.core_task,
-            highlight:   child.highlight,
-            tags:        child.tags || [],
-            short_name:  child.short_name,
-            parent_id:   saved.id
-          })
-        saved_child
-      end)
-
-    %{saved | children: children}
-  end
-
-  defp persist_insertion_item(%ChecklistItem{} = item, insertion_id) do
-    {:ok, saved} =
-      Repo.insert(%ChecklistItem{
-        position:     item.position,
-        type:         item.type,
-        text:         item.text,
-        important:    item.important,
-        appointment:  item.appointment,
-        core_task:    item.core_task,
-        highlight:    item.highlight,
-        tags:         item.tags || [],
-        short_name:   item.short_name,
-        insertion_id: insertion_id
-      })
-
-    %{saved | children: []}
-  end
-
-  defp persist_routine(%Routine{} = routine, schedule_id, tag_map) do
     {:ok, saved_routine} =
       Repo.insert(%Routine{
         position:          routine.position,
@@ -912,77 +832,43 @@ defmodule Sheetwork.Importer do
         separator:         routine.separator,
         only_tags:         routine.only_tags,
         except_tags:       routine.except_tags,
-        daily_schedule_id: schedule_id
+        daily_schedule_id: schedule_id,
+        container_id:      container.id
       })
 
-    sections =
-      Enum.map(routine.sections, fn section ->
-        persist_section(section, saved_routine.id, tag_map)
-      end)
+    tasks = persist_tasks(routine.tasks || [], container.id, nil)
 
-    %{saved_routine | sections: sections}
+    %{saved_routine | tasks: tasks}
   end
 
-  defp persist_section(%Section{} = section, routine_id, tag_map) do
-    {:ok, saved_section} =
-      Repo.insert(%Section{
-        position: section.position,
-        type: section.type,
-        name: section.name,
-        routine_id: routine_id
-      })
+  # Insert tasks recursively. Children share the same container_id, get parent_id set.
+  defp persist_tasks(tasks, container_id, parent_id) do
+    Enum.map(tasks, fn task ->
+      {:ok, saved} =
+        Repo.insert(%Task{
+          kind:         task.kind,
+          text:         task.text,
+          order_key:    task.order_key,
+          important:    task.important || false,
+          appointment:  task.appointment || false,
+          core_task:    task.core_task || false,
+          highlight:    task.highlight || false,
+          slot_name:    task.slot_name,
+          tags:         task.tags || [],
+          short_name:   task.short_name,
+          only_insert:  task.only_insert || [],
+          only_tags:    task.only_tags || [],
+          except_tags:  task.except_tags || [],
+          container_id: container_id,
+          parent_id:    parent_id
+        })
 
-    items =
-      Enum.map(section.checklist_items, fn item ->
-        persist_checklist_item(item, saved_section.id, nil, tag_map)
-      end)
-
-    hints =
-      Enum.map(section.hints, fn hint ->
-        persist_hint(hint, saved_section.id, tag_map)
-      end)
-
-    %{saved_section | checklist_items: items, hints: hints}
-  end
-
-  defp persist_checklist_item(%ChecklistItem{} = item, section_id, parent_id, tag_map) do
-    {:ok, saved} =
-      Repo.insert(%ChecklistItem{
-        position:    item.position,
-        type:        item.type,
-        text:        item.text,
-        important:   item.important,
-        appointment: item.appointment,
-        core_task:   item.core_task,
-        highlight:   item.highlight,
-        slot_name:   item.slot_name,
-        tags:        item.tags || [],
-        short_name:  item.short_name,
-        only_insert: item.only_insert || [],
-        only_tags:   item.only_tags,
-        except_tags: item.except_tags,
-        section_id:  section_id,
-        parent_id:   parent_id
-      })
-
-    children =
-      Enum.map(item.children, fn child ->
-        persist_checklist_item(child, section_id, saved.id, tag_map)
-      end)
-
-    %{saved | children: children}
-  end
-
-  defp persist_hint(%Hint{} = hint, section_id, _tag_map) do
-    {:ok, saved} =
-      Repo.insert(%Hint{
-        position:    hint.position,
-        text:        hint.text,
-        only_tags:   hint.only_tags,
-        except_tags: hint.except_tags,
-        section_id:  section_id
-      })
-
-    saved
+      raw_children = case task.children do
+        list when is_list(list) -> list
+        _ -> []
+      end
+      children = persist_tasks(raw_children, container_id, saved.id)
+      %{saved | children: children}
+    end)
   end
 end

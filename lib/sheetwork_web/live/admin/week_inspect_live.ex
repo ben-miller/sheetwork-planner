@@ -2,7 +2,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   use SheetworkWeb, :live_view
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{Week, ChecklistItem}
+  alias Sheetwork.Schema.{Week, Task}
   alias Sheetwork.Doc.Builder
 
   @topic "weeks:imported"
@@ -59,18 +59,13 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     Repo.get_by!(Week, start_date: start_date)
     |> Repo.preload([
       :quote,
-      week_slots: :items,
+      week_slots: [container: :tasks],
       reflection_prompts: [],
       days: [
         :tags,
-        insertions: [insertion_items: :children],
+        insertions: [container: [tasks: :children]],
         schedule: [
-          routines: [
-            sections: [
-              checklist_items: [:children],
-              hints: []
-            ]
-          ]
+          routines: [container: [tasks: :children]]
         ]
       ]
     ])
@@ -78,12 +73,6 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   # ── Tag-based schedule resolution ─────────────────────────────────────────────
 
-  # Returns a DailySchedule with:
-  #   - Core Habits and Reflection routines excluded
-  #   - Remaining routines filtered by their own only/except tags
-  #   - Checklist items within each routine filtered by item-level tags
-  #   - Insert items expanded inline using day.insertions
-  #   - Hints filtered by item-level tags
   defp resolve_schedule(day) do
     day_tag_names = MapSet.new(day.tags, & &1.name)
 
@@ -92,18 +81,14 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       |> Enum.reject(&(&1.name in ["Core Habits", "Reflection"]))
       |> Enum.filter(&matches_tags?(&1, day_tag_names))
       |> Enum.map(fn routine ->
-        sections = Enum.map(routine.sections, fn section ->
-          items =
-            section.checklist_items
-            |> Enum.filter(&matches_tags?(&1, day_tag_names))
-            |> Enum.flat_map(&expand_item(&1, day.insertions))
+        all_tasks = routine_tasks(routine)
 
-          hints = Enum.filter(section.hints, &matches_tags?(&1, day_tag_names))
+        tasks =
+          all_tasks
+          |> Enum.filter(&matches_tags?(&1, day_tag_names))
+          |> Enum.flat_map(&expand_item(&1, day.insertions))
 
-          %{section | checklist_items: items, hints: hints}
-        end)
-
-        %{routine | sections: sections}
+        %{routine | tasks: tasks}
       end)
 
     %{day.schedule | routines: routines}
@@ -123,35 +108,36 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     pass_only and pass_except
   end
 
-  defp expand_item(%ChecklistItem{type: :insert} = item, insertions) do
+  defp expand_item(%Task{kind: :slot} = item, insertions) do
     case Enum.find(insertions, &(&1.name == item.slot_name)) do
       nil ->
         []
 
       ins ->
+        tasks = insertion_tasks(ins)
         items =
-          Enum.map(ins.insertion_items, fn ii ->
-            %ChecklistItem{
-              type: :item,
-              position: ii.position,
-              text: ii.text,
-              important: item.important or ii.important,
-              appointment: ii.appointment,
-              only_tags: [],
+          Enum.map(tasks, fn t ->
+            %Task{
+              kind:        :item,
+              order_key:   t.order_key,
+              text:        t.text,
+              important:   item.important or t.important,
+              appointment: t.appointment,
+              only_tags:   [],
               except_tags: [],
-              children: []
+              children:    []
             }
           end)
 
         if ins.display_name && items != [] do
-          [%ChecklistItem{
-            type: :sub_checklist,
-            position: item.position,
-            text: ins.display_name,
-            important: item.important,
-            only_tags: [],
+          [%Task{
+            kind:        :item,
+            order_key:   item.order_key,
+            text:        ins.display_name,
+            important:   item.important,
+            only_tags:   [],
             except_tags: [],
-            children: items
+            children:    items
           }]
         else
           items
@@ -159,13 +145,18 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     end
   end
 
-  defp expand_item(%ChecklistItem{type: :sub_checklist} = item, insertions) do
-    expanded = Enum.flat_map(item.children, &expand_item(&1, insertions))
-    [%{item | children: expanded}]
+  defp expand_item(%Task{kind: :item} = item, insertions) do
+    children = case item.children do list when is_list(list) -> list; _ -> [] end
+    if children != [] do
+      expanded = Enum.flat_map(children, &expand_item(&1, insertions))
+      [%{item | children: expanded}]
+    else
+      [item]
+    end
   end
 
-  defp expand_item(%ChecklistItem{type: type} = item, _insertions)
-       when type in [:item, :separator], do: [item]
+  defp expand_item(%Task{kind: kind} = item, _insertions)
+       when kind in [:separator, :hint], do: [item]
 
   defp expand_item(item, _insertions), do: [item]
 
@@ -174,13 +165,20 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       schedule = resolve_schedule(day)
       items =
         Enum.flat_map(schedule.routines, fn routine ->
-          Enum.flat_map(routine.sections, fn section ->
-            Enum.filter(section.checklist_items, predicate)
-          end)
+          (routine.tasks || []) |> Enum.filter(predicate)
         end)
       Enum.map(items, &{day.date, &1})
     end)
   end
+
+  # Returns the task list for a routine.
+  defp routine_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: Enum.sort_by(tasks, & &1.order_key)
+  defp routine_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: Enum.sort_by(tasks, & &1.order_key)
+  defp routine_tasks(_), do: []
+
+  defp insertion_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: Enum.sort_by(tasks, & &1.order_key)
+  defp insertion_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: Enum.sort_by(tasks, & &1.order_key)
+  defp insertion_tasks(_), do: []
 
   # ── Render ────────────────────────────────────────────────────────────────────
 
@@ -268,7 +266,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       |> Enum.filter(fn {name, cfg} -> cfg["scope"] in ["week", "week-suggestions"] and name != "inbox" end)
       |> Enum.with_index()
       |> Enum.map(fn {{name, _cfg}, i} ->
-        slot = Map.get(by_type, name, %{slot_type: name, items: [], position: i})
+        slot = Map.get(by_type, name, %{slot_type: name, tasks: [], position: i})
         cfg = slot_types[name] || %{}
         {slot, cfg}
       end)
@@ -276,7 +274,8 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     visible_week_slot? = fn {slot, cfg} ->
       count = Map.get(scheduled_counts, slot.slot_type, 0)
       {min, _} = parse_target(cfg["target"])
-      slot.items != [] or count > 0 or (min != nil and min > 0)
+      slot_tasks_list = slot_tasks(slot)
+      slot_tasks_list != [] or count > 0 or (min != nil and min > 0)
     end
 
     important_slots =
@@ -294,7 +293,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     could_do =
       all_week
       |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week-suggestions" end)
-      |> Enum.reject(fn {slot, _} -> slot.items == [] end)
+      |> Enum.reject(fn {slot, _} -> slot_tasks(slot) == [] end)
       |> Enum.map(fn {slot, _} -> slot end)
 
     slot_tag_names =
@@ -334,12 +333,12 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
                   <span class="text-base-content/30 shrink-0">·</span>
                   <%= item.text %>
                   <span
-                    :for={tag <- Enum.filter(item.tags || [], fn t -> not MapSet.member?(@slot_tag_names, t["name"]) end)}
+                    :for={tag <- Enum.filter(item.tags || [], fn t -> not MapSet.member?(@slot_tag_names, t) end)}
                     class="badge badge-xs badge-warning font-mono"
-                  ><%= tag["name"] %></span>
+                  ><%= tag %></span>
                 </div>
-                <ul :if={item.children != []} class="ml-3 mt-0.5 space-y-0.5">
-                  <li :for={child <- Enum.sort_by(item.children, & &1.position)} class="flex items-baseline gap-1">
+                <ul :if={is_list(item.children) and item.children != []} class="ml-3 mt-0.5 space-y-0.5">
+                  <li :for={child <- Enum.sort_by(item.children, & &1.order_key)} class="flex items-baseline gap-1">
                     <span class="text-base-content/30 shrink-0">·</span>
                     <%= child.text %>
                   </li>
@@ -402,7 +401,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   defp slot_card(assigns) do
     ~H"""
-    <% display_items = if @slot.items != [], do: @slot.items, else: Map.get(@scheduled_items, @slot.slot_type, []) %>
+    <% display_tasks = if slot_tasks(@slot) != [], do: slot_tasks(@slot), else: Map.get(@scheduled_items, @slot.slot_type, []) %>
     <div class="border border-base-300 rounded p-3">
       <div class="flex items-start justify-between gap-2 mb-1.5">
         <span class="font-semibold text-sm">
@@ -414,19 +413,13 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         </span>
         <.slot_badge slot={@slot} slot_types={@slot_types} scheduled_counts={@scheduled_counts} />
       </div>
-      <div :if={display_items == []} class="text-xs text-base-content/30 italic">empty</div>
+      <div :if={display_tasks == []} class="text-xs text-base-content/30 italic">empty</div>
       <ul class="space-y-0.5">
-        <li :for={item <- Enum.sort_by(display_items, & &1.position)} class="text-sm">
+        <li :for={task <- Enum.sort_by(display_tasks, & &1.order_key)} class="text-sm">
           <div class="flex items-baseline gap-1">
             <span class="text-base-content/30 shrink-0">·</span>
-            <%= item.text %>
+            <%= task.text %>
           </div>
-          <ul :if={Map.get(item, :children, []) != []} class="ml-3 mt-0.5 space-y-0.5">
-            <li :for={child <- Enum.sort_by(item.children, & &1.position)} class="flex items-baseline gap-1">
-              <span class="text-base-content/30 shrink-0">·</span>
-              <%= child.text %>
-            </li>
-          </ul>
         </li>
       </ul>
     </div>
@@ -434,13 +427,13 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   end
 
   defp inbox_panel(assigns) do
-    # Group by short_name (the YAML sub-key), sort with "inbox" first then alpha.
+    inbox_tasks = slot_tasks(assigns.inbox)
     sections =
-      assigns.inbox.items
+      inbox_tasks
       |> Enum.group_by(& &1.short_name)
       |> Enum.sort_by(fn {name, _} -> if name in [nil, "inbox"], do: "", else: name end)
 
-    assigns = assign(assigns, sections: sections)
+    assigns = assign(assigns, sections: sections, inbox_tasks: inbox_tasks)
 
     ~H"""
     <div class="flex flex-col flex-1">
@@ -448,13 +441,13 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40">
           Inbox
         </h2>
-        <span :if={@inbox.items != []} class="badge badge-sm badge-warning shrink-0">
-          +<%= length(@inbox.items) %>
+        <span :if={@inbox_tasks != []} class="badge badge-sm badge-warning shrink-0">
+          +<%= length(@inbox_tasks) %>
         </span>
       </div>
       <div class="border border-base-300 rounded p-3 space-y-3 flex-1">
-        <div :if={@inbox.items == []} class="text-sm text-base-content/30 italic">empty</div>
-        <div :for={{section, items} <- @sections}>
+        <div :if={@inbox_tasks == []} class="text-sm text-base-content/30 italic">empty</div>
+        <div :for={{section, tasks} <- @sections}>
           <div
             :if={section not in [nil, "inbox"]}
             class="text-xs font-semibold uppercase tracking-wider text-base-content/40 mb-1"
@@ -462,15 +455,15 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             <%= slot_label(section, @slot_types) || section %>
           </div>
           <ul class="space-y-0.5">
-            <li :for={item <- Enum.sort_by(items, & &1.position)} class="text-sm flex items-baseline gap-2">
+            <li :for={task <- Enum.sort_by(tasks, & &1.order_key)} class="text-sm flex items-baseline gap-2">
               <span class="text-base-content/30 shrink-0">·</span>
               <span>
-                <%= item.text %>
-                <span :if={item.tags && item.tags != []} class="inline-flex gap-1 ml-1">
+                <%= task.text %>
+                <span :if={task.tags && task.tags != []} class="inline-flex gap-1 ml-1">
                   <span
-                    :for={tag <- item.tags}
+                    :for={tag <- task.tags}
                     class="badge badge-xs badge-ghost font-mono"
-                  ><%= tag["name"] %></span>
+                  ><%= tag %></span>
                 </span>
               </span>
             </li>
@@ -507,31 +500,28 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     """
   end
 
-  # Collect insertion items (across all days) matching each slot type's tag list.
-  # Returns {counts_map, items_map, untagged_items}.
-  # untagged_items: no tags and not an appointment.
+  # Collect insertion tasks across all days, matching each slot type's tag list.
   defp compute_scheduled_data(days, slot_types) do
-    all_items =
+    all_tasks =
       Enum.flat_map(days, fn day ->
-        Enum.flat_map(day.insertions, & &1.insertion_items)
+        Enum.flat_map(day.insertions, &insertion_tasks/1)
       end)
 
-    slot_items =
+    slot_tasks_map =
       Map.new(slot_types, fn {name, cfg} ->
         tags = cfg["tags"] || []
         matched =
           if tags == [] do
             []
           else
-            Enum.filter(all_items, fn item ->
-              item_tag_names = Enum.map(item.tags || [], & &1["name"])
-              Enum.any?(tags, &(&1 in item_tag_names))
+            Enum.filter(all_tasks, fn task ->
+              Enum.any?(tags, &(&1 in (task.tags || [])))
             end)
           end
         {name, matched}
       end)
 
-    counts = Map.new(slot_items, fn {name, items} -> {name, length(items)} end)
+    counts = Map.new(slot_tasks_map, fn {name, tasks} -> {name, length(tasks)} end)
 
     slot_tag_names =
       slot_types
@@ -541,16 +531,19 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     untagged_items =
       Enum.flat_map(days, fn day ->
         Enum.flat_map(day.insertions, fn ins ->
-          Enum.filter(ins.insertion_items, fn item ->
-            item_tag_names = Enum.map(item.tags || [], & &1["name"])
-            not item.appointment and
-              not Enum.any?(item_tag_names, &MapSet.member?(slot_tag_names, &1))
+          Enum.filter(insertion_tasks(ins), fn task ->
+            not task.appointment and
+              not Enum.any?(task.tags || [], &MapSet.member?(slot_tag_names, &1))
           end)
         end)
       end)
 
-    {counts, slot_items, untagged_items}
+    {counts, slot_tasks_map, untagged_items}
   end
+
+  defp slot_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: Enum.sort_by(tasks, & &1.order_key)
+  defp slot_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: Enum.sort_by(tasks, & &1.order_key)
+  defp slot_tasks(_), do: []
 
   defp parse_target(nil), do: {nil, nil}
   defp parse_target(n) when is_integer(n), do: {n, nil}
@@ -585,15 +578,16 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
     appointments =
       Enum.flat_map(schedule.routines, fn routine ->
-        Enum.flat_map(routine.sections, fn section ->
-          Enum.filter(section.checklist_items, & &1.appointment)
-        end)
+        (routine.tasks || []) |> Enum.filter(& &1.appointment)
       end)
 
     insertions =
       day.insertions
-      |> Enum.map(fn ins -> %{ins | insertion_items: Enum.reject(ins.insertion_items, & &1.appointment)} end)
-      |> Enum.reject(fn ins -> ins.insertion_items == [] end)
+      |> Enum.map(fn ins ->
+        tasks = insertion_tasks(ins) |> Enum.reject(& &1.appointment)
+        %{ins | tasks: tasks}
+      end)
+      |> Enum.reject(fn ins -> ins.tasks == [] end)
 
     assigns = assign(assigns, insertions: insertions, appointments: appointments)
 
@@ -619,13 +613,13 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
           </div>
           <ul class="space-y-0.5">
             <li
-              :for={item <- Enum.sort_by(ins.insertion_items, & &1.position)}
-              class={["text-xs leading-tight", if(item.important or item.appointment, do: "font-semibold")]}
+              :for={task <- Enum.sort_by(ins.tasks, & &1.order_key)}
+              class={["text-xs leading-tight", if(task.important or task.appointment, do: "font-semibold")]}
             >
-              <div class="flex gap-1"><span class="text-base-content/30 shrink-0">·</span><%= item.text %></div>
-              <ul :if={item.children != []} class="ml-2 space-y-0.5">
+              <div class="flex gap-1"><span class="text-base-content/30 shrink-0">·</span><%= task.text %></div>
+              <ul :if={is_list(task.children) and task.children != []} class="ml-2 space-y-0.5">
                 <li
-                  :for={child <- Enum.sort_by(item.children, & &1.position)}
+                  :for={child <- Enum.sort_by(task.children, & &1.order_key)}
                   class={["text-xs leading-tight flex gap-1", if(child.important, do: "font-semibold")]}
                 >
                   <span class="text-base-content/30 shrink-0">·</span><%= child.text %>
@@ -665,11 +659,11 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
           </span>
           <ul class="ml-4 mt-0.5 space-y-0.5">
             <li
-              :for={item <- Enum.sort_by(ins.insertion_items, & &1.position)}
+              :for={task <- Enum.sort_by(insertion_tasks(ins), & &1.order_key)}
               class="flex items-center gap-1"
             >
               <span class="text-base-content/30">·</span>
-              <span class={if item.important, do: "font-semibold"}><%= item.text %></span>
+              <span class={if task.important, do: "font-semibold"}><%= task.text %></span>
             </li>
           </ul>
         </div>
@@ -698,67 +692,45 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
               except:<%= t %>
             </span>
           </div>
-          <div class="ml-4 space-y-2">
-            <.render_section
-              :for={section <- Enum.sort_by(routine.sections, & &1.position)}
-              section={section}
+          <ul class="ml-4 space-y-0.5">
+            <.render_task
+              :for={task <- routine_tasks(routine)}
+              task={task}
             />
-          </div>
+          </ul>
         </div>
       </div>
     </div>
     """
   end
 
-  defp render_section(assigns) do
-    ~H"""
-    <div>
-      <div :if={@section.name} class="text-xs text-base-content/40 italic mb-0.5">
-        <%= @section.name %>
-      </div>
-      <ul :if={@section.type == :checklist} class="space-y-0.5">
-        <.render_item
-          :for={item <- Enum.sort_by(@section.checklist_items, & &1.position)}
-          item={item}
-        />
-      </ul>
-      <ul :if={@section.type == :hint} class="space-y-0.5">
-        <li :for={hint <- Enum.sort_by(@section.hints, & &1.position)} class="flex items-start gap-1">
-          <span class="text-base-content/30 shrink-0">?</span>
-          <span><%= hint.text %></span>
-          <.tag_badges only={hint.only_tags} except={hint.except_tags} />
-        </li>
-      </ul>
-    </div>
-    """
-  end
-
-  defp render_item(%{item: %ChecklistItem{type: :separator}} = assigns) do
+  defp render_task(%{task: %Task{kind: :separator}} = assigns) do
     ~H"""
     <li class="flex items-center gap-2 py-0.5">
       <div class="flex-1 border-t border-base-300" />
-      <span :if={@item.text} class="text-xs text-base-content/40 italic shrink-0"><%= @item.text %></span>
-      <div :if={@item.text} class="flex-1 border-t border-base-300" />
+      <span :if={@task.text} class="text-xs text-base-content/40 italic shrink-0"><%= @task.text %></span>
+      <div :if={@task.text} class="flex-1 border-t border-base-300" />
     </li>
     """
   end
 
-  defp render_item(assigns) do
+  defp render_task(assigns) do
     ~H"""
     <li class="flex items-start gap-1">
-      <span class="text-base-content/30 shrink-0 mt-px"><%= item_prefix(@item.type) %></span>
+      <span class="text-base-content/30 shrink-0 mt-px"><%= task_prefix(@task.kind) %></span>
       <div>
-        <span class={if @item.important, do: "font-semibold"}>
-          <span :if={@item.type == :insert} class="font-mono text-primary">
-            insert:<%= @item.slot_name %>
+        <span class={if @task.important, do: "font-semibold"}>
+          <span :if={@task.kind == :slot} class="font-mono text-primary">
+            insert:<%= @task.slot_name %>
           </span>
-          <span :if={@item.type != :insert}><%= @item.text %></span>
+          <span :if={@task.kind == :hint} class="italic text-base-content/60"><%= @task.text %></span>
+          <span :if={@task.kind not in [:slot, :hint]}><%= @task.text %></span>
         </span>
-        <.tag_badges only={@item.only_tags} except={@item.except_tags} />
-        <ul :if={is_list(@item.children) and @item.children != []} class="ml-4 mt-0.5 space-y-0.5">
-          <.render_item
-            :for={child <- Enum.sort_by(@item.children, & &1.position)}
-            item={child}
+        <.tag_badges only={@task.only_tags} except={@task.except_tags} />
+        <ul :if={is_list(@task.children) and @task.children != []} class="ml-4 mt-0.5 space-y-0.5">
+          <.render_task
+            :for={child <- Enum.sort_by(@task.children, & &1.order_key)}
+            task={child}
           />
         </ul>
       </div>
@@ -815,6 +787,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     "#{Enum.at(days, Date.day_of_week(date) - 1)} #{date}"
   end
 
-  defp item_prefix(:insert), do: "→"
-  defp item_prefix(_), do: "·"
+  defp task_prefix(:slot), do: "→"
+  defp task_prefix(:hint), do: "?"
+  defp task_prefix(_), do: "·"
 end
