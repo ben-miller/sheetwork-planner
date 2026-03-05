@@ -346,7 +346,7 @@ defmodule Sheetwork.Doc.BuilderTest do
 
       doc = Builder.from_data(data)
       monday = hd(doc.data["days"])
-      assert [%{"text" => "Cook", "bold" => true}] = monday["day_items"]
+      assert [%{"text" => "Cook", "bold" => true}, %{"text" => "Pasta"}] = monday["day_items"]
     end
   end
 
