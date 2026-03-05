@@ -240,14 +240,11 @@ defmodule Sheetwork.Importer do
 
   # Builds a map of %{name => %Tag{}} for every tag name encountered anywhere
   # in the document: auto-tags, per-day custom tags, item only/except values.
-  defp collect_all_tags(data, dates, day_config) do
+  defp collect_all_tags(_data, dates, day_config) do
     names =
       []
       |> add_auto_tags(dates)
       |> add_day_custom_tags(day_config)
-      |> add_routine_tags(data["daily_checklist_section"]["routines"] || [])
-      |> add_item_tags(data["core_habits"] || [])
-      |> add_hint_tags(data["reflection_items"] || [])
       |> Enum.uniq()
 
     Map.new(names, fn name -> {name, %Tag{name: name, label: title_case(name)}} end)
@@ -277,46 +274,6 @@ defmodule Sheetwork.Importer do
       end)
 
     acc ++ custom
-  end
-
-  defp add_routine_tags(acc, routines) do
-    tags =
-      Enum.flat_map(routines, fn routine ->
-        routine_tags = List.wrap(routine["only"]) ++ List.wrap(routine["except"])
-        item_tags = add_item_tags([], routine["items"] || [])
-        hint_tags = add_hint_tags([], routine["hints"] || [])
-        routine_tags ++ item_tags ++ hint_tags
-      end)
-
-    acc ++ tags
-  end
-
-  defp add_item_tags(acc, items) do
-    tags =
-      Enum.flat_map(items, fn
-        item when is_binary(item) ->
-          []
-
-        %{"items" => sub} = item ->
-          List.wrap(item["only"]) ++
-            List.wrap(item["except"]) ++
-            add_item_tags([], sub)
-
-        item when is_map(item) ->
-          List.wrap(item["only"]) ++ List.wrap(item["except"])
-      end)
-
-    acc ++ tags
-  end
-
-  defp add_hint_tags(acc, items) do
-    tags =
-      Enum.flat_map(items, fn
-        item when is_binary(item) -> []
-        item when is_map(item) -> List.wrap(item["only"]) ++ List.wrap(item["except"])
-      end)
-
-    acc ++ tags
   end
 
   # ── Day tag computation ──────────────────────────────────────────────────────
@@ -499,8 +456,8 @@ defmodule Sheetwork.Importer do
       name: name,
       kind: :hint_block,
       separator: r["separator"],
-      only_tags: resolve_tags(r["only"] || [], tag_map),
-      except_tags: resolve_tags(r["except"] || [], tag_map),
+      only_tags: List.wrap(r["only"]),
+      except_tags: List.wrap(r["except"]),
       sections: [section]
     }
   end
@@ -521,14 +478,14 @@ defmodule Sheetwork.Importer do
       name: r["routine"] || r["name"],
       kind: :routine,
       separator: nil,
-      only_tags: resolve_tags(r["only"] || [], tag_map),
-      except_tags: resolve_tags(r["except"] || [], tag_map),
+      only_tags: List.wrap(r["only"]),
+      except_tags: List.wrap(r["except"]),
       sections: [section]
     }
   end
 
 
-  defp build_reflection_prompts(items, tag_map) do
+  defp build_reflection_prompts(items, _tag_map) do
     items
     |> Enum.with_index(1)
     |> Enum.map(fn {item, pos} ->
@@ -540,8 +497,8 @@ defmodule Sheetwork.Importer do
           %ReflectionPrompt{
             position: pos,
             text: text,
-            only_tags: resolve_tags(Map.get(m, "only", []), tag_map),
-            except_tags: resolve_tags(Map.get(m, "except", []), tag_map)
+            only_tags: List.wrap(m["only"]),
+            except_tags: List.wrap(m["except"])
           }
       end
     end)
@@ -574,51 +531,51 @@ defmodule Sheetwork.Importer do
   end
 
   # Dict with type: separator → named :separator (label from `name` or `text`)
-  defp build_checklist_item(%{"type" => "separator"} = item, pos, tag_map) do
+  defp build_checklist_item(%{"type" => "separator"} = item, pos, _tag_map) do
     label = item["name"] || item["text"]
     %ChecklistItem{
       position: pos,
       type: :separator,
       text: label,
-      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
-      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      only_tags: List.wrap(item["only"]),
+      except_tags: List.wrap(item["except"]),
       children: []
     }
   end
 
   # Dict with separator key → named :separator (e.g. `separator: Bedtime`)
-  defp build_checklist_item(%{"separator" => label} = item, pos, tag_map) do
+  defp build_checklist_item(%{"separator" => label} = item, pos, _tag_map) do
     %ChecklistItem{
       position: pos,
       type: :separator,
       text: if(label == true, do: nil, else: label),
-      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
-      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      only_tags: List.wrap(item["only"]),
+      except_tags: List.wrap(item["except"]),
       children: []
     }
   end
 
   # Dict with text "---" → anonymous :separator (can carry only/except for tag filtering)
-  defp build_checklist_item(%{"text" => "---"} = item, pos, tag_map) do
+  defp build_checklist_item(%{"text" => "---"} = item, pos, _tag_map) do
     %ChecklistItem{
       position: pos,
       type: :separator,
-      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
-      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      only_tags: List.wrap(item["only"]),
+      except_tags: List.wrap(item["except"]),
       children: []
     }
   end
 
   # Dict with insert but no text → :insert
-  defp build_checklist_item(%{"insert" => slot_name} = item, pos, tag_map)
+  defp build_checklist_item(%{"insert" => slot_name} = item, pos, _tag_map)
        when not is_map_key(item, "text") do
     %ChecklistItem{
       position: pos,
       type: :insert,
       slot_name: slot_name,
       important: Map.get(item, "important", false),
-      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
-      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      only_tags: List.wrap(item["only"]),
+      except_tags: List.wrap(item["except"]),
       children: []
     }
   end
@@ -636,14 +593,14 @@ defmodule Sheetwork.Importer do
       core_task:   Map.get(item, "core_task", false),
       highlight:   Map.get(item, "highlight", false),
       only_insert: Map.get(item, "only_insert", []) |> List.wrap(),
-      only_tags:   resolve_tags(Map.get(item, "only", []), tag_map),
-      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      only_tags:   List.wrap(item["only"]),
+      except_tags: List.wrap(item["except"]),
       children:    children
     }
   end
 
   # Dict with text (and possibly only/except) → :item
-  defp build_checklist_item(%{"text" => text} = item, pos, tag_map) do
+  defp build_checklist_item(%{"text" => text} = item, pos, _tag_map) do
     %ChecklistItem{
       position:    pos,
       type:        :item,
@@ -653,8 +610,8 @@ defmodule Sheetwork.Importer do
       core_task:   Map.get(item, "core_task", false),
       highlight:   Map.get(item, "highlight", false),
       only_insert: Map.get(item, "only_insert", []) |> List.wrap(),
-      only_tags:   resolve_tags(Map.get(item, "only", []), tag_map),
-      except_tags: resolve_tags(Map.get(item, "except", []), tag_map),
+      only_tags:   List.wrap(item["only"]),
+      except_tags: List.wrap(item["except"]),
       children:    []
     }
   end
@@ -671,12 +628,12 @@ defmodule Sheetwork.Importer do
     %Hint{position: pos, text: text, only_tags: [], except_tags: []}
   end
 
-  defp build_hint(%{"text" => text} = item, pos, tag_map) do
+  defp build_hint(%{"text" => text} = item, pos, _tag_map) do
     %Hint{
       position: pos,
       text: text,
-      only_tags: resolve_tags(Map.get(item, "only", []), tag_map),
-      except_tags: resolve_tags(Map.get(item, "except", []), tag_map)
+      only_tags: List.wrap(item["only"]),
+      except_tags: List.wrap(item["except"])
     }
   end
 
@@ -694,16 +651,6 @@ defmodule Sheetwork.Importer do
     end)
   end
 
-  defp resolve_tags(tag_names, tag_map) do
-    tag_names
-    |> List.wrap()
-    |> Enum.flat_map(fn name ->
-      case Map.fetch(tag_map, name) do
-        {:ok, tag} -> [tag]
-        :error -> []
-      end
-    end)
-  end
 
   defp title_case(slug) do
     slug
@@ -783,37 +730,9 @@ defmodule Sheetwork.Importer do
     end
   end
 
-  defp collect_tag_structs(%Week{days: days, reflection_prompts: prompts}) do
-    prompt_tags = Enum.flat_map(prompts, fn p -> p.only_tags ++ p.except_tags end)
-
-    day_tags =
-      Enum.flat_map(days, fn day ->
-        item_tags =
-          case day.schedule do
-            %DailySchedule{routines: routines} ->
-              Enum.flat_map(routines, fn routine ->
-                Enum.flat_map(routine.sections, fn section ->
-                  item_t = Enum.flat_map(section.checklist_items, &item_tags/1)
-                  hint_t = Enum.flat_map(section.hints, &hint_tags/1)
-                  item_t ++ hint_t
-                end)
-              end)
-
-            _ ->
-              []
-          end
-
-        day.tags ++ item_tags
-      end)
-
-    prompt_tags ++ day_tags
+  defp collect_tag_structs(%Week{days: days}) do
+    Enum.flat_map(days, & &1.tags)
   end
-
-  defp item_tags(%ChecklistItem{only_tags: o, except_tags: e, children: c}) do
-    o ++ e ++ Enum.flat_map(c, &item_tags/1)
-  end
-
-  defp hint_tags(%Hint{only_tags: o, except_tags: e}), do: o ++ e
 
   defp upsert_tags(tag_structs) do
     names = tag_structs |> Enum.map(& &1.name) |> Enum.uniq()
@@ -901,19 +820,17 @@ defmodule Sheetwork.Importer do
     }
   end
 
-  defp persist_reflection_prompt(%ReflectionPrompt{} = prompt, week_id, tag_map) do
+  defp persist_reflection_prompt(%ReflectionPrompt{} = prompt, week_id, _tag_map) do
     {:ok, saved} =
       Repo.insert(%ReflectionPrompt{
-        position: prompt.position,
-        text: prompt.text,
-        week_id: week_id
+        position:   prompt.position,
+        text:       prompt.text,
+        only_tags:  prompt.only_tags,
+        except_tags: prompt.except_tags,
+        week_id:    week_id
       })
 
-    insert_join_tags("reflection_prompt_only_tags", :reflection_prompt_id, saved.id, prompt.only_tags, tag_map)
-    insert_join_tags("reflection_prompt_except_tags", :reflection_prompt_id, saved.id, prompt.except_tags, tag_map)
-
-    %{saved | only_tags: resolve_saved_tags(prompt.only_tags, tag_map),
-              except_tags: resolve_saved_tags(prompt.except_tags, tag_map)}
+    saved
   end
 
   defp persist_insertion(%Insertion{} = ins, day_id) do
@@ -989,15 +906,14 @@ defmodule Sheetwork.Importer do
   defp persist_routine(%Routine{} = routine, schedule_id, tag_map) do
     {:ok, saved_routine} =
       Repo.insert(%Routine{
-        position: routine.position,
-        name: routine.name,
-        kind: routine.kind,
-        separator: routine.separator,
+        position:          routine.position,
+        name:              routine.name,
+        kind:              routine.kind,
+        separator:         routine.separator,
+        only_tags:         routine.only_tags,
+        except_tags:       routine.except_tags,
         daily_schedule_id: schedule_id
       })
-
-    insert_join_tags("routine_only_tags", :routine_id, saved_routine.id, routine.only_tags, tag_map)
-    insert_join_tags("routine_except_tags", :routine_id, saved_routine.id, routine.except_tags, tag_map)
 
     sections =
       Enum.map(routine.sections, fn section ->
@@ -1043,52 +959,30 @@ defmodule Sheetwork.Importer do
         tags:        item.tags || [],
         short_name:  item.short_name,
         only_insert: item.only_insert || [],
+        only_tags:   item.only_tags,
+        except_tags: item.except_tags,
         section_id:  section_id,
         parent_id:   parent_id
       })
-
-    insert_join_tags("checklist_item_only_tags", :checklist_item_id, saved.id, item.only_tags, tag_map)
-    insert_join_tags("checklist_item_except_tags", :checklist_item_id, saved.id, item.except_tags, tag_map)
 
     children =
       Enum.map(item.children, fn child ->
         persist_checklist_item(child, section_id, saved.id, tag_map)
       end)
 
-    %{saved | only_tags: resolve_saved_tags(item.only_tags, tag_map),
-              except_tags: resolve_saved_tags(item.except_tags, tag_map),
-              children: children}
+    %{saved | children: children}
   end
 
-  defp persist_hint(%Hint{} = hint, section_id, tag_map) do
+  defp persist_hint(%Hint{} = hint, section_id, _tag_map) do
     {:ok, saved} =
       Repo.insert(%Hint{
-        position: hint.position,
-        text: hint.text,
-        section_id: section_id
+        position:    hint.position,
+        text:        hint.text,
+        only_tags:   hint.only_tags,
+        except_tags: hint.except_tags,
+        section_id:  section_id
       })
 
-    insert_join_tags("hint_only_tags", :hint_id, saved.id, hint.only_tags, tag_map)
-    insert_join_tags("hint_except_tags", :hint_id, saved.id, hint.except_tags, tag_map)
-
-    %{saved | only_tags: resolve_saved_tags(hint.only_tags, tag_map),
-              except_tags: resolve_saved_tags(hint.except_tags, tag_map)}
-  end
-
-  defp insert_join_tags(_table, _fk, _id, [], _tag_map), do: :ok
-
-  defp insert_join_tags(table, fk_col, id, tags, tag_map) do
-    rows =
-      Enum.map(tags, fn tag ->
-        saved_tag = tag_map[tag.name]
-        %{fk_col => id, tag_id: saved_tag.id}
-      end)
-
-    Repo.insert_all(table, rows)
-    :ok
-  end
-
-  defp resolve_saved_tags(tags, tag_map) do
-    Enum.map(tags, fn tag -> tag_map[tag.name] end)
+    saved
   end
 end

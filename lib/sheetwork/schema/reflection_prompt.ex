@@ -2,15 +2,15 @@ defmodule Sheetwork.Schema.ReflectionPrompt do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.{Week, Tag}
+  alias Sheetwork.Schema.Week
 
   schema "reflection_prompts" do
     field :position, :integer
     field :text, :string
+    field :only_tags,   {:array, :string}, default: []
+    field :except_tags, {:array, :string}, default: []
 
     belongs_to :week, Week
-    many_to_many :only_tags, Tag, join_through: "reflection_prompt_only_tags"
-    many_to_many :except_tags, Tag, join_through: "reflection_prompt_except_tags"
 
     timestamps(type: :utc_datetime)
   end

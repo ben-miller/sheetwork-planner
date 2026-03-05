@@ -60,17 +60,15 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     |> Repo.preload([
       :quote,
       week_slots: :items,
-      reflection_prompts: [:only_tags, :except_tags],
+      reflection_prompts: [],
       days: [
         :tags,
         insertions: [insertion_items: :children],
         schedule: [
           routines: [
-            :only_tags,
-            :except_tags,
             sections: [
-              checklist_items: [:only_tags, :except_tags, children: [:only_tags, :except_tags]],
-              hints: [:only_tags, :except_tags]
+              checklist_items: [:children],
+              hints: []
             ]
           ]
         ]
@@ -112,18 +110,15 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   end
 
   defp matches_tags?(item, day_tag_names) do
-    only_names = Enum.map(item.only_tags, & &1.name)
-    except_names = Enum.map(item.except_tags, & &1.name)
-
     pass_only =
-      if only_names == [],
+      if item.only_tags == [],
         do: true,
-        else: Enum.any?(only_names, &MapSet.member?(day_tag_names, &1))
+        else: Enum.any?(item.only_tags, &MapSet.member?(day_tag_names, &1))
 
     pass_except =
-      if except_names == [],
+      if item.except_tags == [],
         do: true,
-        else: not Enum.any?(except_names, &MapSet.member?(day_tag_names, &1))
+        else: not Enum.any?(item.except_tags, &MapSet.member?(day_tag_names, &1))
 
     pass_only and pass_except
   end
@@ -697,10 +692,10 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
           <div class="flex items-center gap-1.5 mb-1">
             <span class="font-semibold"><%= routine.name %></span>
             <span :for={t <- routine.only_tags} class="badge badge-xs badge-info">
-              only:<%= t.name %>
+              only:<%= t %>
             </span>
             <span :for={t <- routine.except_tags} class="badge badge-xs badge-warning">
-              except:<%= t.name %>
+              except:<%= t %>
             </span>
           </div>
           <div class="ml-4 space-y-2">
@@ -774,8 +769,8 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   defp tag_badges(assigns) do
     ~H"""
     <span class="inline-flex gap-1 ml-1">
-      <span :for={t <- @only} class="badge badge-xs badge-info">only:<%= t.name %></span>
-      <span :for={t <- @except} class="badge badge-xs badge-warning">except:<%= t.name %></span>
+      <span :for={t <- @only} class="badge badge-xs badge-info">only:<%= t %></span>
+      <span :for={t <- @except} class="badge badge-xs badge-warning">except:<%= t %></span>
     </span>
     """
   end

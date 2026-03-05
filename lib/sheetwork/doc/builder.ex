@@ -94,21 +94,15 @@ defmodule Sheetwork.Doc.Builder do
       |> Repo.preload([
         :quote,
         week_slots: :items,
-        reflection_prompts: [:only_tags, :except_tags],
+        reflection_prompts: [],
         days: [
           :tags,
           insertions: [insertion_items: :children],
           schedule: [
             routines: [
-              :only_tags,
-              :except_tags,
               sections: [
-                checklist_items: [
-                  :only_tags,
-                  :except_tags,
-                  children: [:only_tags, :except_tags]
-                ],
-                hints: [:only_tags, :except_tags]
+                checklist_items: [:children],
+                hints: []
               ]
             ]
           ]
@@ -167,16 +161,13 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   defp item_to_raw_map(%ChecklistItem{type: :item, text: text, important: important, only_tags: only, except_tags: except}) do
-    only_names = Enum.map(only, & &1.name)
-    except_names = Enum.map(except, & &1.name)
-
-    if only_names == [] and except_names == [] and not important do
+    if only == [] and except == [] and not important do
       text
     else
       item = %{"text" => text}
       item = if important, do: Map.put(item, "important", true), else: item
-      item = if only_names != [], do: Map.put(item, "only", only_names), else: item
-      item = if except_names != [], do: Map.put(item, "except", except_names), else: item
+      item = if only != [], do: Map.put(item, "only", only), else: item
+      item = if except != [], do: Map.put(item, "except", except), else: item
       item
     end
   end
@@ -412,18 +403,15 @@ defmodule Sheetwork.Doc.Builder do
   # ── Tag matching (struct-based) ──────────────────────────────────────────────
 
   defp matches_tag_structs?(item, day_tag_names) do
-    only_names = Enum.map(item.only_tags, & &1.name)
-    except_names = Enum.map(item.except_tags, & &1.name)
-
     pass_only =
-      if only_names == [],
+      if item.only_tags == [],
         do: true,
-        else: Enum.any?(only_names, &MapSet.member?(day_tag_names, &1))
+        else: Enum.any?(item.only_tags, &MapSet.member?(day_tag_names, &1))
 
     pass_except =
-      if except_names == [],
+      if item.except_tags == [],
         do: true,
-        else: not Enum.any?(except_names, &MapSet.member?(day_tag_names, &1))
+        else: not Enum.any?(item.except_tags, &MapSet.member?(day_tag_names, &1))
 
     pass_only and pass_except
   end
@@ -450,21 +438,15 @@ defmodule Sheetwork.Doc.Builder do
     Repo.preload(week, [
       :quote,
       week_slots: :items,
-      reflection_prompts: [:only_tags, :except_tags],
+      reflection_prompts: [],
       days: [
         :tags,
         insertions: :insertion_items,
         schedule: [
           routines: [
-            :only_tags,
-            :except_tags,
             sections: [
-              checklist_items: [
-                :only_tags,
-                :except_tags,
-                children: [:only_tags, :except_tags]
-              ],
-              hints: [:only_tags, :except_tags]
+              checklist_items: [:children],
+              hints: []
             ]
           ]
         ]

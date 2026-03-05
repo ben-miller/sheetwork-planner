@@ -2,18 +2,18 @@ defmodule Sheetwork.Schema.Routine do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.{DailySchedule, Section, Tag}
+  alias Sheetwork.Schema.{DailySchedule, Section}
 
   schema "routines" do
     field :position, :integer
     field :name, :string
     field :kind, Ecto.Enum, values: [:routine, :hint_block], default: :routine
     field :separator, :string
+    field :only_tags,   {:array, :string}, default: []
+    field :except_tags, {:array, :string}, default: []
 
     belongs_to :daily_schedule, DailySchedule
     has_many :sections, Section
-    many_to_many :only_tags, Tag, join_through: "routine_only_tags"
-    many_to_many :except_tags, Tag, join_through: "routine_except_tags"
 
     timestamps(type: :utc_datetime)
   end
