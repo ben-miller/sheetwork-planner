@@ -185,10 +185,9 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class="flex h-screen overflow-hidden">
+    <div class="grid grid-cols-[auto_1fr_40vw] h-screen overflow-hidden">
       <.admin_sidebar current_url={@current_url} show_nav={@show_nav} />
-      <div class="flex-1 flex min-w-0 overflow-hidden">
-        <main class="flex-1 min-w-0 overflow-y-auto p-6 border-r border-base-300">
+        <main class="overflow-y-auto p-6 border-r border-base-300 min-w-0">
           <SheetworkWeb.Layouts.flash_group flash={@flash} />
           <div class="flex items-center gap-3 mb-5">
             <.link navigate={~p"/admin/inspect"} class="text-sm text-base-content/50 hover:text-base-content">
@@ -239,13 +238,12 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             </div>
           </div>
         </main>
-        <div class="w-[620px] shrink-0">
+        <div class="min-h-0 overflow-hidden">
           <iframe
             src={~p"/worksheets/weekly/week-#{Date.to_iso8601(@week.start_date)}?t=#{@t}"}
             class="w-full h-full border-none"
           />
         </div>
-      </div>
     </div>
     """
   end
