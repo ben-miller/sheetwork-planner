@@ -16,6 +16,13 @@ defmodule SheetworkWeb.Router do
 
   import Backpex.Router
 
+  scope "/api", SheetworkWeb.Api do
+    pipe_through :api
+    get "/weeks/current", WeekController, :current
+    get "/weeks/:start_date", WeekController, :show
+    get "/weeks", WeekController, :index
+  end
+
   scope "/admin", SheetworkWeb do
     pipe_through :browser
     backpex_routes()
@@ -36,25 +43,13 @@ defmodule SheetworkWeb.Router do
   scope "/", SheetworkWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
     get "/hello.pdf", PdfController, :hello
     live "/worksheets", WorksheetIndexLive
     get "/worksheets/:category/:name", PdfController, :show
     live "/worksheets/:category/:name/view", WorksheetLive
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", SheetworkWeb do
-  #   pipe_through :api
-  # end
-
-  # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:sheetwork, :dev_routes) do
-    # If you want to use the LiveDashboard in production, you should put
-    # it behind authentication and allow only admins to access it.
-    # If your application does not have an admins-only section yet,
-    # you can use Plug.BasicAuth to set up some basic authentication
-    # as long as you are also using SSL (which you should anyway).
     import Phoenix.LiveDashboard.Router
 
     scope "/dev" do
@@ -63,5 +58,12 @@ defmodule SheetworkWeb.Router do
       live_dashboard "/dashboard", metrics: SheetworkWeb.Telemetry
       forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
+  end
+
+  # SPA catch-all — must be declared last so it doesn't shadow any real routes.
+  scope "/", SheetworkWeb do
+    pipe_through :browser
+    get "/", PageController, :spa
+    get "/*path", PageController, :spa
   end
 end

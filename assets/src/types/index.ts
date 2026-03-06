@@ -1,0 +1,81 @@
+export type TaskKind = 'item' | 'hint' | 'separator' | 'slot'
+
+export interface Task {
+  id: number
+  kind: TaskKind
+  text: string | null
+  order_key: string
+  important: boolean
+  appointment: boolean
+  core_task: boolean
+  highlight: boolean
+  tags: string[]
+  short_name: string | null
+  slot_name: string | null
+  only_tags: string[]
+  except_tags: string[]
+  children: Task[]
+}
+
+export interface Insertion {
+  id: number
+  name: string
+  display_name: string | null
+  tasks: Task[]
+}
+
+export interface Routine {
+  id: number
+  name: string
+  kind: 'routine' | 'hint_block'
+  position: number
+  only_tags: string[]
+  except_tags: string[]
+  tasks: Task[]
+}
+
+export interface Day {
+  id: number
+  date: string
+  day_of_week: number
+  tags: string[]
+  insertions: Insertion[]
+  resolved_routines: Routine[]
+  slot_order: string[]
+  agenda_items: Array<{ text: string; bold: boolean }>
+}
+
+export interface WeekSlot {
+  id: number
+  slot_type: string
+  position: number
+  tasks: Task[]
+}
+
+export interface SlotTypeCfg {
+  scope: 'day' | 'week' | 'week-suggestions'
+  label?: string
+  target?: string | number
+  tags?: string[]
+  important?: boolean
+  only_tags?: string[]
+  except_tags?: string[]
+}
+
+export interface Week {
+  id: number
+  start_date: string
+  end_date: string
+  config: { slot_types: Record<string, SlotTypeCfg> }
+  days: Day[]
+  week_slots: WeekSlot[]
+  scheduled_counts: Record<string, number>
+  scheduled_items: Record<string, Task[]>
+  appointment_items: Array<{ date: string; task: Task }>
+  untagged_items: Task[]
+}
+
+export interface WeekSummary {
+  start_date: string
+  end_date: string
+}
