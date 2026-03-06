@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Sheet of paper -->
+  <rect x="5" y="2" width="22" height="28" rx="2" fill="#6366f1"/>
+  <!-- Folded corner -->
+  <path d="M21 2 L27 8 L21 8 Z" fill="#4338ca"/>
+  <rect x="21" y="2" width="6" height="6" rx="0" fill="#818cf8"/>
+  <path d="M21 2 L27 8 L21 8 Z" fill="#4338ca"/>
+  <!-- Checklist lines -->
+  <rect x="9" y="12" width="2" height="2" rx="0.5" fill="white" opacity="0.9"/>
+  <rect x="13" y="12" width="10" height="2" rx="1" fill="white" opacity="0.7"/>
+  <rect x="9" y="17" width="2" height="2" rx="0.5" fill="white" opacity="0.9"/>
+  <rect x="13" y="17" width="8" height="2" rx="1" fill="white" opacity="0.7"/>
+  <rect x="9" y="22" width="2" height="2" rx="0.5" fill="white" opacity="0.9"/>
+  <rect x="13" y="22" width="6" height="2" rx="1" fill="white" opacity="0.7"/>
+</svg>
