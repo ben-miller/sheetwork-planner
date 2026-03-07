@@ -62,11 +62,17 @@ export interface SlotTypeCfg {
   except_tags?: string[]
 }
 
+export interface SlotRegistryCfg {
+  label?: string
+  scope: 'day'
+  tags: string[]
+}
+
 export interface Week {
   id: number
   start_date: string
   end_date: string
-  config: { slot_types: Record<string, SlotTypeCfg> }
+  config: { slot_types: Record<string, SlotTypeCfg>; slot_registry: Record<string, SlotRegistryCfg> }
   days: Day[]
   week_slots: WeekSlot[]
   scheduled_counts: Record<string, number>

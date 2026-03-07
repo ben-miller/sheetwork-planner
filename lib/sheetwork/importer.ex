@@ -92,6 +92,13 @@ defmodule Sheetwork.Importer do
       base_rel ->
         base_path = Path.join(root_dir, base_rel)
         base_data = YamlElixir.read_from_file!(base_path)
+        slots_path = Path.join(Path.dirname(base_path), "slots.yml")
+        base_data =
+          if File.exists?(slots_path) do
+            deep_merge(base_data, YamlElixir.read_from_file!(slots_path))
+          else
+            base_data
+          end
         deep_merge(base_data, data)
     end
   end
@@ -147,7 +154,9 @@ defmodule Sheetwork.Importer do
   defp extract_template_config(data) do
     base = Map.take(data, @config_keys)
     slot_types = data["slot_types"] || %{}
-    if slot_types == %{}, do: base, else: Map.put(base, "slot_types", slot_types)
+    base = if slot_types == %{}, do: base, else: Map.put(base, "slot_types", slot_types)
+    slot_registry = data["slot_registry"] || %{}
+    if slot_registry == %{}, do: base, else: Map.put(base, "slot_registry", slot_registry)
   end
 
   # ── Week slots ───────────────────────────────────────────────────────────────

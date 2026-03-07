@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
 import WeekLayout from '../components/WeekLayout'
-import type { Week, Day, SlotTypeCfg, Task } from '../types'
+import type { Week, Day, SlotTypeCfg, SlotRegistryCfg, Task } from '../types'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -94,9 +94,9 @@ function InboxPanel({ week, label }: { week: Week | undefined; label: string }) 
 
 // ── Day column ────────────────────────────────────────────────────────────────
 
-function DayColumn({ day, slotTypes }: { day: Day; slotTypes: Record<string, SlotTypeCfg> }) {
+function DayColumn({ day, slotRegistry }: { day: Day; slotRegistry: Record<string, SlotRegistryCfg> }) {
   const availableSlots = day.slot_order
-    .map(name => [name, slotTypes[name]] as [string, SlotTypeCfg])
+    .map(name => [name, slotRegistry[name]] as [string, SlotRegistryCfg])
     .filter(([, cfg]) => cfg != null)
   const insertionsByName = Object.fromEntries(day.insertions.map(ins => [ins.name, ins]))
   const appointments = day.resolved_routines.flatMap(r => r.tasks).filter(t => t.appointment)
@@ -199,7 +199,7 @@ export default function WeekPlannerPage() {
           <>
             <InboxPanel week={week} label="Inbox" />
             {week.days.map(day => (
-              <DayColumn key={day.id} day={day} slotTypes={week.config.slot_types} />
+              <DayColumn key={day.id} day={day} slotRegistry={week.config.slot_registry ?? {}} />
             ))}
             <InboxPanel week={nextWeek} label="Next week" />
           </>

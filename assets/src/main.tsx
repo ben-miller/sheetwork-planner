@@ -1,6 +1,7 @@
-import { StrictMode } from 'react'
+import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { Socket } from 'phoenix'
 import App from './App'
 
 const queryClient = new QueryClient({
@@ -12,10 +13,26 @@ const queryClient = new QueryClient({
   },
 })
 
+function WeekImportListener() {
+  const qc = useQueryClient()
+  useEffect(() => {
+    const socket = new Socket('/socket')
+    socket.connect()
+    const channel = socket.channel('file_watcher:updates')
+    channel.join()
+    channel.on('imported', ({ start_date }) => {
+      qc.invalidateQueries({ queryKey: ['weeks', start_date] })
+    })
+    return () => { channel.leave(); socket.disconnect() }
+  }, [qc])
+  return null
+}
+
 const root = document.getElementById('root')!
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
+      <WeekImportListener />
       <App />
     </QueryClientProvider>
   </StrictMode>

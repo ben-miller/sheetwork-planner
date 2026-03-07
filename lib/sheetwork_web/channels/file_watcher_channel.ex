@@ -4,12 +4,18 @@ defmodule SheetworkWeb.FileWatcherChannel do
   @impl true
   def join("file_watcher:updates", _params, socket) do
     Phoenix.PubSub.subscribe(Sheetwork.PubSub, "worksheets:changed")
+    Phoenix.PubSub.subscribe(Sheetwork.PubSub, "weeks:imported")
     {:ok, socket}
   end
 
   @impl true
   def handle_info(%{path: _path}, socket) do
     push(socket, "changed", %{})
+    {:noreply, socket}
+  end
+
+  def handle_info({:imported, start_date}, socket) do
+    push(socket, "imported", %{start_date: start_date})
     {:noreply, socket}
   end
 
