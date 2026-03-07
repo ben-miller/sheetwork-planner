@@ -35,6 +35,17 @@ function Column({ label, badge, children }: {
   )
 }
 
+// ── Shared task item ──────────────────────────────────────────────────────────
+
+function TaskItem({ task }: { task: Task }) {
+  return (
+    <li className="text-base leading-snug flex items-baseline gap-1.5 px-1.5 py-0.5 -mx-1.5 rounded-md cursor-pointer border border-transparent hover:bg-base-200 hover:border-base-300 transition-colors">
+      <span className="text-base-content/25 shrink-0">·</span>
+      <span className={task.important ? 'font-semibold' : ''}>{task.text}</span>
+    </li>
+  )
+}
+
 // ── Inbox ─────────────────────────────────────────────────────────────────────
 
 function InboxPanel({ week, label }: { week: Week | undefined; label: string }) {
@@ -48,14 +59,9 @@ function InboxPanel({ week, label }: { week: Week | undefined; label: string }) 
   return (
     <Column label={label} badge={badge}>
       {tasks.length === 0
-        ? <div className="text-sm text-base-content/30 italic">empty</div>
-        : <ul className="space-y-0.5">
-            {tasks.map((t, i) => (
-              <li key={t.id ?? i} className="text-sm flex items-baseline gap-1.5">
-                <span className="text-base-content/25 shrink-0">·</span>
-                <span>{t.text}</span>
-              </li>
-            ))}
+        ? <div className="text-sm text-base-content/25 italic">—</div>
+        : <ul className="space-y-0">
+            {tasks.map((t, i) => <TaskItem key={t.id ?? i} task={t} />)}
           </ul>
       }
     </Column>
@@ -91,7 +97,7 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
   }, [showTags, setOpenTagDay])
 
   const tagToggle = hasPopup ? (
-    <div className="relative" ref={popupRef}>
+    <span className="relative inline-flex items-center" ref={popupRef}>
       <button
         onClick={() => setOpenTagDay(showTags ? null : day.id)}
         className={`cursor-pointer rounded transition-colors ${showTags ? 'text-base-content/70' : 'text-base-content/25 hover:text-base-content/50'}`}
@@ -104,7 +110,7 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
             {day.agenda_items.length > 0 && (
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-base-content/40 mb-1">agenda</div>
-                <ul className="space-y-0.5">
+                <ul className="space-y-0">
                   {day.agenda_items.map((item, i) => (
                     <li key={i} className={`text-xs leading-tight${item.bold ? ' font-semibold' : ''}`}>{item.text}</li>
                   ))}
@@ -124,12 +130,12 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
           </div>
         </div>
       )}
-    </div>
+    </span>
   ) : undefined
 
   return (
     <Column label={DAY_ABBREVS[day.day_of_week - 1]} badge={tagToggle}>
-      {empty && <div className="text-xs text-base-content/25 italic text-center py-1">—</div>}
+      {empty && <div className="text-sm text-base-content/25 italic text-center py-1">—</div>}
 
       <div className="space-y-2">
         {availableSlots.map(([name, cfg]) => {
@@ -141,14 +147,10 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
                 {cfg.label ?? name}
               </div>
               {tasks.length === 0
-                ? <div className="text-xs text-base-content/25 italic">empty</div>
+                ? <div className="text-sm text-base-content/25 italic">—</div>
                 : (
-                  <ul className="space-y-0.5">
-                    {sorted(tasks).map(t => (
-                      <li key={t.id} className={`text-xs leading-tight flex gap-1${t.important ? ' font-semibold' : ''}`}>
-                        <span className="text-base-content/25 shrink-0">·</span>{t.text}
-                      </li>
-                    ))}
+                  <ul className="space-y-0">
+                    {sorted(tasks).map(t => <TaskItem key={t.id} task={t} />)}
                   </ul>
                 )
               }
