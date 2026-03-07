@@ -666,8 +666,13 @@ defmodule Sheetwork.Importer do
 
   defp persist_week(%Week{} = week) do
     dates = Enum.map(week.days, & &1.date)
+    lock_key = :erlang.phash2(Date.to_iso8601(week.start_date))
 
     Ecto.Multi.new()
+    |> Ecto.Multi.run(:lock, fn repo, _changes ->
+      Ecto.Adapters.SQL.query!(repo, "SELECT pg_advisory_xact_lock($1)", [lock_key])
+      {:ok, :locked}
+    end)
     |> Ecto.Multi.run(:delete_existing, fn _repo, _changes ->
       {count, _} = Repo.delete_all(from w in Week, where: w.start_date == ^week.start_date)
       Repo.delete_all(from d in Day, where: d.date in ^dates)

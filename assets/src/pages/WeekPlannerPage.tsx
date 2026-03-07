@@ -1,6 +1,6 @@
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Tag } from 'lucide-react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
@@ -105,11 +105,23 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
     .map(name => [name, slotRegistry[name]] as [string, SlotRegistryCfg])
     .filter(([, cfg]) => cfg != null)
   const insertionsByName = Object.fromEntries(day.insertions.map(ins => [ins.name, ins]))
-  const appointments = day.resolved_routines.flatMap(r => r.tasks).filter(t => t.appointment)
-  const empty = availableSlots.length === 0 && appointments.length === 0
+  const empty = availableSlots.length === 0
 
-  const tagToggle = day.tags.length > 0 ? (
-    <div className="relative">
+  const hasPopup = day.tags.length > 0 || day.agenda_items.length > 0
+  const popupRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!showTags) return
+    const handler = (e: MouseEvent) => {
+      if (popupRef.current && !popupRef.current.contains(e.target as Node)) {
+        setOpenTagDay(null)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [showTags, setOpenTagDay])
+
+  const tagToggle = hasPopup ? (
+    <div className="relative" ref={popupRef}>
       <button
         onClick={() => setOpenTagDay(showTags ? null : day.id)}
         className={`cursor-pointer rounded transition-colors ${showTags ? 'text-base-content/70' : 'text-base-content/25 hover:text-base-content/50'}`}
@@ -118,10 +130,27 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
       </button>
       {showTags && (
         <div className="absolute -right-2 top-5 z-50 w-max max-w-48">
-          <div className="bg-base-100 border border-base-300 rounded-2xl shadow-lg px-2.5 py-2 flex flex-wrap gap-1">
-            {day.tags.map(tag => (
-              <span key={tag} className="badge badge-xs badge-ghost font-mono text-[10px]">{tag}</span>
-            ))}
+          <div className="bg-base-100 border border-base-300 rounded-2xl shadow-lg px-2.5 py-2 flex flex-col gap-2">
+            {day.agenda_items.length > 0 && (
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-base-content/40 mb-1">agenda</div>
+                <ul className="space-y-0.5">
+                  {day.agenda_items.map((item, i) => (
+                    <li key={i} className={`text-xs leading-tight${item.bold ? ' font-semibold' : ''}`}>{item.text}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {day.tags.length > 0 && (
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-base-content/40 mb-1">tags</div>
+                <div className="flex flex-wrap gap-1">
+                  {day.tags.map(tag => (
+                    <span key={tag} className="badge badge-xs badge-ghost font-mono text-[10px]">{tag}</span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -131,16 +160,6 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
   return (
     <Column label={DAY_ABBREVS[day.day_of_week - 1]} badge={tagToggle}>
       {empty && <div className="text-xs text-base-content/25 italic text-center py-1">—</div>}
-
-      {appointments.length > 0 && (
-        <ul className="space-y-0.5 mb-2">
-          {appointments.map(t => (
-            <li key={t.id} className="text-xs font-semibold leading-tight flex gap-1">
-              <span className="text-base-content/25 shrink-0">·</span>{t.text}
-            </li>
-          ))}
-        </ul>
-      )}
 
       <div className="space-y-2">
         {availableSlots.map(([name, cfg]) => {
