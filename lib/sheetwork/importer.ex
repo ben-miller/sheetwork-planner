@@ -173,14 +173,6 @@ defmodule Sheetwork.Importer do
       case items_source do
         nil -> []
         items when is_list(items) -> [build_week_slot(slot_type, items, pos)]
-        items when is_map(items) ->
-          section_items =
-            Enum.flat_map(items, fn {section, vals} ->
-              List.wrap(vals) |> Enum.map(&{section, &1})
-            end)
-          if section_items == [],
-            do: [],
-            else: [build_sectioned_week_slot(slot_type, section_items, pos)]
         _ -> []
       end
     end)
@@ -197,28 +189,9 @@ defmodule Sheetwork.Importer do
 
           %{} = m ->
             text = m["text"] || m["name"]
-            short = m["short"]
             tags = parse_tag_names(Map.get(m, "tags"))
+            short = m["short"] || List.first(tags)
             %Task{kind: :item, order_key: order_key(pos), text: text, short_name: short, tags: tags}
-        end
-      end)
-
-    %WeekSlot{slot_type: slot_type, position: position, tasks: tasks}
-  end
-
-  defp build_sectioned_week_slot(slot_type, section_items, position) do
-    tasks =
-      section_items
-      |> Enum.with_index(1)
-      |> Enum.map(fn {{section, item}, pos} ->
-        case item do
-          text when is_binary(text) ->
-            %Task{kind: :item, order_key: order_key(pos), text: text, short_name: section, tags: []}
-
-          %{} = m ->
-            text = m["text"] || m["name"]
-            tags = parse_tag_names(Map.get(m, "tags"))
-            %Task{kind: :item, order_key: order_key(pos), text: text, short_name: section, tags: tags}
         end
       end)
 

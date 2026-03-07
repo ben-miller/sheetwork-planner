@@ -40,16 +40,6 @@ function Column({ label, badge, children }: {
 function InboxPanel({ week, label }: { week: Week | undefined; label: string }) {
   const inbox = week?.week_slots.find(s => s.slot_type === 'inbox')
   const tasks = inbox?.tasks ?? []
-  const slotTypes = week?.config.slot_targets ?? {}
-
-  const grouped = tasks.reduce<Record<string, Task[]>>((acc, t) => {
-    const key = t.short_name ?? 'inbox'
-    ;(acc[key] ??= []).push(t)
-    return acc
-  }, {})
-  const sections = Object.entries(grouped).sort(([a], [b]) =>
-    (a === 'inbox' ? '' : a).localeCompare(b === 'inbox' ? '' : b)
-  )
 
   const badge = tasks.length > 0
     ? <span className="badge badge-sm badge-warning">+{tasks.length}</span>
@@ -59,34 +49,14 @@ function InboxPanel({ week, label }: { week: Week | undefined; label: string }) 
     <Column label={label} badge={badge}>
       {tasks.length === 0
         ? <div className="text-sm text-base-content/30 italic">empty</div>
-        : <div className="space-y-3">
-            {sections.map(([section, sectionTasks]) => (
-              <div key={section}>
-                {section !== 'inbox' && (
-                  <div className="text-xs font-semibold uppercase tracking-wider text-base-content/40 mb-1.5">
-                    {slotTypes[section]?.label ?? section}
-                  </div>
-                )}
-                <ul className="space-y-0.5">
-                  {sorted(sectionTasks).map(t => (
-                    <li key={t.id} className="text-sm flex items-baseline gap-1.5">
-                      <span className="text-base-content/25 shrink-0">·</span>
-                      <span>
-                        {t.text}
-                        {t.tags?.length > 0 && (
-                          <span className="inline-flex flex-wrap gap-1 ml-1.5">
-                            {t.tags.map(tag => (
-                              <span key={tag} className="badge badge-xs badge-ghost font-mono">{tag}</span>
-                            ))}
-                          </span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+        : <ul className="space-y-0.5">
+            {tasks.map((t, i) => (
+              <li key={t.id ?? i} className="text-sm flex items-baseline gap-1.5">
+                <span className="text-base-content/25 shrink-0">·</span>
+                <span>{t.text}</span>
+              </li>
             ))}
-          </div>
+          </ul>
       }
     </Column>
   )
