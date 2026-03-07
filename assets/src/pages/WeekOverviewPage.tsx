@@ -150,7 +150,7 @@ function WeekSlotsPanel({ week }: { week: Week }) {
   const inbox = byType['inbox']
 
   const allWeek = Object.entries(slotTypes)
-    .filter(([name, cfg]) => (cfg.scope === 'week' || cfg.scope === 'week-suggestions') && name !== 'inbox')
+    .filter(([name, cfg]) => cfg.scope === 'week' && name !== 'inbox')
     .map(([name, cfg], i) => ({
       slot: byType[name] ?? { id: -i, slot_type: name, position: i, tasks: [] } as WeekSlot,
       cfg,
@@ -163,10 +163,8 @@ function WeekSlotsPanel({ week }: { week: Week }) {
     return tasks.length > 0 || count > 0 || (min != null && min > 0)
   }
 
-  const importantSlots = allWeek.filter(e => e.cfg.scope === 'week' && e.cfg.important && isVisible(e))
-  const regularSlots   = allWeek.filter(e => e.cfg.scope === 'week' && !e.cfg.important && isVisible(e))
-  const suggestions    = allWeek.filter(e => e.cfg.scope === 'week-suggestions' &&
-    (e.slot.tasks.length > 0 || (week.scheduled_items[e.slot.slot_type] ?? []).length > 0))
+  const importantSlots = allWeek.filter(e => e.cfg.important && isVisible(e))
+  const regularSlots   = allWeek.filter(e => !e.cfg.important && isVisible(e))
 
   const appointments = week.appointment_items
   const untagged     = week.untagged_items
@@ -234,18 +232,6 @@ function WeekSlotsPanel({ week }: { week: Week }) {
         </div>
       )}
 
-      {/* Suggestions */}
-      {suggestions.length > 0 && (
-        <div>
-          <SectionHeader title="Could Do" />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {suggestions.map(({ slot }) => (
-              <SlotCard key={slot.slot_type} slot={slot} slotTypes={slotTypes}
-                scheduledCounts={week.scheduled_counts} scheduledItems={week.scheduled_items} />
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   )
 }

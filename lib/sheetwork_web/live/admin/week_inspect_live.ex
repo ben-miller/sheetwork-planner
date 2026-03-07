@@ -261,7 +261,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
     all_week =
       slot_types
-      |> Enum.filter(fn {name, cfg} -> cfg["scope"] in ["week", "week-suggestions"] and name != "inbox" end)
+      |> Enum.filter(fn {name, cfg} -> cfg["scope"] == "week" and name != "inbox" end)
       |> Enum.with_index()
       |> Enum.map(fn {{name, _cfg}, i} ->
         slot = Map.get(by_type, name, %{slot_type: name, tasks: [], position: i})
@@ -288,12 +288,6 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       |> Enum.filter(visible_week_slot?)
       |> Enum.map(fn {slot, _} -> slot end)
 
-    could_do =
-      all_week
-      |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week-suggestions" end)
-      |> Enum.reject(fn {slot, _} -> slot_tasks(slot) == [] end)
-      |> Enum.map(fn {slot, _} -> slot end)
-
     slot_tag_names =
       slot_types
       |> Enum.flat_map(fn {_name, cfg} -> cfg["tags"] || [] end)
@@ -305,7 +299,6 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         appointment_items: appointment_items,
         important_slots: important_slots,
         regular_slots: regular_slots,
-        could_do: could_do,
         untagged_items: untagged_items,
         slot_types: slot_types,
         slot_tag_names: slot_tag_names,
@@ -379,15 +372,6 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         </h2>
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <.slot_card :for={slot <- @regular_slots} slot={slot} slot_types={@slot_types} scheduled_counts={@scheduled_counts} scheduled_items={@scheduled_items} />
-        </div>
-      </div>
-
-      <div :if={@could_do != []}>
-        <h2 class="text-xs font-bold uppercase tracking-wider text-base-content/40 mb-2">
-          Week Suggestions
-        </h2>
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <.slot_card :for={slot <- @could_do} slot={slot} slot_types={@slot_types} scheduled_counts={@scheduled_counts} scheduled_items={@scheduled_items} />
         </div>
       </div>
 
@@ -556,7 +540,8 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   defp daily_insertions_panel(%{week: week} = assigns) do
     slot_types = get_in(week.config, ["slot_targets"]) || %{}
-    assigns = assign(assigns, slot_types: slot_types)
+    slot_registry = get_in(week.config, ["slot_registry"]) || %{}
+    assigns = assign(assigns, slot_types: slot_types, slot_registry: slot_registry)
 
     ~H"""
     <div class="mb-5">
@@ -564,7 +549,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         Daily Schedule
       </h2>
       <div class="grid grid-cols-7 gap-2">
-        <.day_insertion_card :for={day <- @days} day={day} slot_types={@slot_types} />
+        <.day_insertion_card :for={day <- @days} day={day} slot_types={@slot_types} slot_registry={@slot_registry} />
       </div>
     </div>
     """
@@ -603,7 +588,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         </ul>
         <div :for={ins <- @insertions}>
           <div class="text-xs font-medium leading-none mb-0.5">
-            <%= if label = slot_label(ins.name, @slot_types) do %>
+            <%= if label = slot_label(ins.name, @slot_types) || slot_label(ins.name, @slot_registry) do %>
               <span class="text-base-content/40"><%= label %></span>
             <% else %>
               <span class="text-error font-mono">unknown: <%= ins.name %></span>

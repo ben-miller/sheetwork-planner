@@ -165,14 +165,10 @@ defmodule Sheetwork.Importer do
     slot_types = data["slot_targets"] || %{}
 
     slot_types
-    |> Enum.filter(fn {_name, cfg} -> Map.get(cfg, "scope") in ["week", "week-suggestions"] end)
+    |> Enum.filter(fn {_name, cfg} -> Map.get(cfg, "scope") == "week" end)
     |> Enum.with_index(1)
-    |> Enum.flat_map(fn {{slot_type, cfg}, pos} ->
-      items_source =
-        case cfg["scope"] do
-          "week-suggestions" -> get_in(data, ["suggestions", slot_type])
-          _                  -> data[slot_type]
-        end
+    |> Enum.flat_map(fn {{slot_type, _cfg}, pos} ->
+      items_source = data[slot_type]
 
       case items_source do
         nil -> []

@@ -53,7 +53,7 @@ export interface WeekSlot {
 }
 
 export interface SlotTypeCfg {
-  scope: 'day' | 'week' | 'week-suggestions'
+  scope: 'day' | 'week'
   label?: string
   target?: string | number
   tags?: string[]
