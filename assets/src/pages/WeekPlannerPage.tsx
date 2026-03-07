@@ -1,6 +1,8 @@
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { Tag } from 'lucide-react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
 import WeekLayout from '../components/WeekLayout'
 import type { Week, Day, SlotTypeCfg, SlotRegistryCfg, Task } from '../types'
@@ -15,19 +17,17 @@ const DAY_ABBREVS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 // ── Shared column shell ───────────────────────────────────────────────────────
 
-function Column({ label, badge, subheader, children }: {
+function Column({ label, badge, children }: {
   label: string
   badge?: ReactNode
-  subheader?: ReactNode
   children: ReactNode
 }) {
   return (
-    <div className="flex flex-col overflow-hidden border border-base-300 rounded-lg flex-1">
+    <div className="relative flex flex-col border border-base-300 rounded-lg flex-1">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-base-300 shrink-0">
         <span className="font-medium text-sm flex-1">{label}</span>
         {badge}
       </div>
-      {subheader}
       <div className="flex-1 overflow-y-auto no-scrollbar p-2">
         {children}
       </div>
@@ -94,7 +94,13 @@ function InboxPanel({ week, label }: { week: Week | undefined; label: string }) 
 
 // ── Day column ────────────────────────────────────────────────────────────────
 
-function DayColumn({ day, slotRegistry }: { day: Day; slotRegistry: Record<string, SlotRegistryCfg> }) {
+function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
+  day: Day
+  slotRegistry: Record<string, SlotRegistryCfg>
+  openTagDay: number | null
+  setOpenTagDay: (id: number | null) => void
+}) {
+  const showTags = openTagDay === day.id
   const availableSlots = day.slot_order
     .map(name => [name, slotRegistry[name]] as [string, SlotRegistryCfg])
     .filter(([, cfg]) => cfg != null)
@@ -102,30 +108,28 @@ function DayColumn({ day, slotRegistry }: { day: Day; slotRegistry: Record<strin
   const appointments = day.resolved_routines.flatMap(r => r.tasks).filter(t => t.appointment)
   const empty = availableSlots.length === 0 && appointments.length === 0
 
-  const hasSubheader = day.agenda_items.length > 0 || day.tags.length > 0
-  const subheader = hasSubheader ? (
-    <div className="shrink-0 border-b border-base-300">
-      {day.agenda_items.length > 0 && (
-        <div className="px-2 pt-1.5 pb-1 text-[10px] leading-snug text-base-content/60 flex flex-wrap gap-x-1.5 border-b border-base-300">
-          {day.agenda_items.map((item, i) => (
-            <span key={i} className={item.bold ? 'font-semibold text-base-content' : ''}>
-              {item.text}
-            </span>
-          ))}
-        </div>
-      )}
-      {day.tags.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-0.5 px-2 py-1.5">
-          {day.tags.map(tag => (
-            <span key={tag} className="badge badge-xs badge-ghost font-mono text-[10px]">{tag}</span>
-          ))}
+  const tagToggle = day.tags.length > 0 ? (
+    <div className="relative">
+      <button
+        onClick={() => setOpenTagDay(showTags ? null : day.id)}
+        className={`cursor-pointer rounded transition-colors ${showTags ? 'text-base-content/70' : 'text-base-content/25 hover:text-base-content/50'}`}
+      >
+        <Tag size={12} />
+      </button>
+      {showTags && (
+        <div className="absolute -right-2 top-5 z-50 w-max max-w-48">
+          <div className="bg-base-100 border border-base-300 rounded-2xl shadow-lg px-2.5 py-2 flex flex-wrap gap-1">
+            {day.tags.map(tag => (
+              <span key={tag} className="badge badge-xs badge-ghost font-mono text-[10px]">{tag}</span>
+            ))}
+          </div>
         </div>
       )}
     </div>
   ) : undefined
 
   return (
-    <Column label={DAY_ABBREVS[day.day_of_week - 1]} subheader={subheader}>
+    <Column label={DAY_ABBREVS[day.day_of_week - 1]} badge={tagToggle}>
       {empty && <div className="text-xs text-base-content/25 italic text-center py-1">—</div>}
 
       {appointments.length > 0 && (
@@ -172,6 +176,7 @@ function DayColumn({ day, slotRegistry }: { day: Day; slotRegistry: Record<strin
 
 export default function WeekPlannerPage() {
   const { startDate } = useParams<{ startDate: string }>()
+  const [openTagDay, setOpenTagDay] = useState<number | null>(null)
 
   const { data: week, isLoading, isError } = useQuery({
     queryKey: ['weeks', startDate],
@@ -199,7 +204,7 @@ export default function WeekPlannerPage() {
           <>
             <InboxPanel week={week} label="Inbox" />
             {week.days.map(day => (
-              <DayColumn key={day.id} day={day} slotRegistry={week.config.slot_registry ?? {}} />
+              <DayColumn key={day.id} day={day} slotRegistry={week.config.slot_registry ?? {}} openTagDay={openTagDay} setOpenTagDay={setOpenTagDay} />
             ))}
             <InboxPanel week={nextWeek} label="Next week" />
           </>
