@@ -186,10 +186,7 @@ defmodule SheetworkWeb.Api.WeekController do
           _ -> []
         end)
 
-        slots = Enum.flat_map(raw_tasks, fn
-          %Task{kind: :slot} = item -> [item.slot_name]
-          _ -> []
-        end)
+        slots = Enum.flat_map(raw_tasks, &collect_slot_names/1)
 
         {rs ++ [%{routine | tasks: expanded}], agenda_acc ++ agenda, slots_acc ++ slots}
       end)
@@ -210,6 +207,13 @@ defmodule SheetworkWeb.Api.WeekController do
 
     pass_only and pass_except
   end
+
+  defp collect_slot_names(%Task{kind: :slot} = item), do: [item.slot_name]
+  defp collect_slot_names(%Task{kind: :item} = item) do
+    children = case item.children do list when is_list(list) -> list; _ -> [] end
+    Enum.flat_map(children, &collect_slot_names/1)
+  end
+  defp collect_slot_names(_), do: []
 
   defp expand_item(%Task{kind: :slot} = item, insertions) do
     case Enum.find(insertions, &(&1.name == item.slot_name)) do
