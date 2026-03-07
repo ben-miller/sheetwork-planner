@@ -665,9 +665,12 @@ defmodule Sheetwork.Importer do
   # ── DB persistence ───────────────────────────────────────────────────────────
 
   defp persist_week(%Week{} = week) do
+    dates = Enum.map(week.days, & &1.date)
+
     Ecto.Multi.new()
     |> Ecto.Multi.run(:delete_existing, fn _repo, _changes ->
       {count, _} = Repo.delete_all(from w in Week, where: w.start_date == ^week.start_date)
+      Repo.delete_all(from d in Day, where: d.date in ^dates)
       {:ok, count}
     end)
     |> Ecto.Multi.run(:tags, fn _repo, _changes ->
