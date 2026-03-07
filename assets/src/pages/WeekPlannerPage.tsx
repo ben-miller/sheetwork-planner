@@ -39,10 +39,17 @@ function Column({ label, badge, children }: {
 
 function TaskItem({ task }: { task: Task }) {
   return (
-    <li className="text-base leading-snug flex items-baseline gap-1.5 px-1.5 py-0.5 -mx-1.5 rounded-md cursor-pointer border border-transparent hover:bg-base-200 hover:border-base-300 transition-colors">
-      <span className="text-base-content/25 shrink-0">·</span>
+    <div className="font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border border-transparent hover:border-base-300 bg-base-100 cursor-pointer hover:bg-base-200 transition-colors">
       <span className={task.important ? 'font-semibold' : ''}>{task.text}</span>
-    </li>
+    </div>
+  )
+}
+
+function TaskList({ tasks }: { tasks: Task[] }) {
+  return (
+    <div className="flex flex-col gap-1">
+      {tasks.map((t, i) => <TaskItem key={t.id ?? i} task={t} />)}
+    </div>
   )
 }
 
@@ -58,12 +65,7 @@ function InboxPanel({ week, label }: { week: Week | undefined; label: string }) 
 
   return (
     <Column label={label} badge={badge}>
-      {tasks.length === 0
-        ? <div className="text-sm text-base-content/25 italic">—</div>
-        : <ul className="space-y-0">
-            {tasks.map((t, i) => <TaskItem key={t.id ?? i} task={t} />)}
-          </ul>
-      }
+      {tasks.length > 0 && <TaskList tasks={tasks} />}
     </Column>
   )
 }
@@ -109,7 +111,7 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
           <div className="bg-base-100 border border-base-300 rounded-2xl shadow-lg px-2.5 py-2 flex flex-col gap-2">
             {day.agenda_items.length > 0 && (
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-base-content/40 mb-1">agenda</div>
+                <div className="text-[10px] font-normalr text-base-content/40 mb-1">agenda</div>
                 <ul className="space-y-0">
                   {day.agenda_items.map((item, i) => (
                     <li key={i} className={`text-xs leading-tight${item.bold ? ' font-semibold' : ''}`}>{item.text}</li>
@@ -119,7 +121,7 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
             )}
             {day.tags.length > 0 && (
               <div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-base-content/40 mb-1">tags</div>
+                <div className="text-[10px] font-normalr text-base-content/40 mb-1">tags</div>
                 <div className="flex flex-wrap gap-1">
                   {day.tags.map(tag => (
                     <span key={tag} className="badge badge-xs badge-ghost font-mono text-[10px]">{tag}</span>
@@ -137,23 +139,25 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
     <Column label={DAY_ABBREVS[day.day_of_week - 1]} badge={tagToggle}>
       {empty && <div className="text-sm text-base-content/25 italic text-center py-1">—</div>}
 
-      <div className="space-y-2">
-        {availableSlots.map(([name, cfg]) => {
+      <div>
+        {availableSlots.map(([name, cfg], i) => {
           const ins = insertionsByName[name]
           const tasks: Task[] = ins?.tasks ?? []
+          const prevTasks = i > 0 ? (insertionsByName[availableSlots[i - 1][0]]?.tasks ?? []) : null
+          const mt = i === 0 ? '' : (tasks.length > 0 || (prevTasks && prevTasks.length > 0)) ? 'mt-5' : 'mt-1'
           return (
-            <div key={name}>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-base-content/40 mb-0.5">
+            <div key={name} className={`rounded-lg overflow-hidden ${mt} ${tasks.length > 0 ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}>
+              <div className={tasks.length > 0
+                ? 'font-libertinus-sans text-base font-semibold text-base-content pl-0 pr-2 pt-1 pb-2'
+                : 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center px-2 py-0.5'
+              }>
                 {cfg.label ?? name}
               </div>
-              {tasks.length === 0
-                ? <div className="text-sm text-base-content/25 italic">—</div>
-                : (
-                  <ul className="space-y-0">
-                    {sorted(tasks).map(t => <TaskItem key={t.id} task={t} />)}
-                  </ul>
-                )
-              }
+              {tasks.length > 0 && (
+                <div className="pb-1">
+                  <TaskList tasks={sorted(tasks)} />
+                </div>
+              )}
             </div>
           )
         })}

@@ -109,3 +109,7 @@
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+.font-libertinus { font-family: 'Libertinus Serif'; }
+.font-libertinus-sans { font-family: 'Libertinus Sans'; }
+.small-caps { font-variant-caps: small-caps; }

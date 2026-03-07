@@ -1,3 +1,5 @@
+import '@fontsource/libertinus-serif'
+import '@fontsource/libertinus-sans'
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
