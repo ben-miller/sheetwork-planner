@@ -117,7 +117,7 @@ defmodule Sheetwork.Importer do
 
   defp build_week_struct(data) do
     dates = generate_dates(data["week_date_range"])
-    day_config = data["days"] || data["day_tags"] || %{}
+    day_config = data["days"] || %{}
 
     tag_map = collect_all_tags(data, dates, day_config)
 
