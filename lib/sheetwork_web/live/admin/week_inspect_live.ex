@@ -252,7 +252,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   defp week_slots_panel(%{week: %{week_slots: slots, config: config, days: days}} = assigns)
        when is_list(slots) and is_map(config) do
-    slot_types = get_in(config, ["slot_types"]) || %{}
+    slot_types = get_in(config, ["slot_targets"]) || %{}
     by_type = Map.new(slots, &{&1.slot_type, &1})
     inbox = Map.get(by_type, "inbox")
 
@@ -555,7 +555,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   # ── Daily insertions panel ────────────────────────────────────────────────────
 
   defp daily_insertions_panel(%{week: week} = assigns) do
-    slot_types = get_in(week.config, ["slot_types"]) || %{}
+    slot_types = get_in(week.config, ["slot_targets"]) || %{}
     assigns = assign(assigns, slot_types: slot_types)
 
     ~H"""

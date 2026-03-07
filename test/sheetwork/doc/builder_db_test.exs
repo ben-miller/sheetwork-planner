@@ -106,7 +106,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     test "week_slots resolved correctly from DB" do
       data =
         Map.merge(@base_data, %{
-          "slot_types" => %{
+          "slot_targets" => %{
             "movies" => %{"scope" => "week", "label" => "Movies"}
           },
           "movies" => ["Stalker", "Rashomon"]

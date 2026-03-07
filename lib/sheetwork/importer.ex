@@ -153,8 +153,8 @@ defmodule Sheetwork.Importer do
 
   defp extract_template_config(data) do
     base = Map.take(data, @config_keys)
-    slot_types = data["slot_types"] || %{}
-    base = if slot_types == %{}, do: base, else: Map.put(base, "slot_types", slot_types)
+    slot_types = data["slot_targets"] || %{}
+    base = if slot_types == %{}, do: base, else: Map.put(base, "slot_targets", slot_types)
     slot_registry = data["slot_registry"] || %{}
     if slot_registry == %{}, do: base, else: Map.put(base, "slot_registry", slot_registry)
   end
@@ -162,7 +162,7 @@ defmodule Sheetwork.Importer do
   # ── Week slots ───────────────────────────────────────────────────────────────
 
   defp build_week_slots(data) do
-    slot_types = data["slot_types"] || %{}
+    slot_types = data["slot_targets"] || %{}
 
     slot_types
     |> Enum.filter(fn {_name, cfg} -> Map.get(cfg, "scope") in ["week", "week-suggestions"] end)

@@ -40,7 +40,7 @@ function Column({ label, badge, subheader, children }: {
 function InboxPanel({ week, label }: { week: Week | undefined; label: string }) {
   const inbox = week?.week_slots.find(s => s.slot_type === 'inbox')
   const tasks = inbox?.tasks ?? []
-  const slotTypes = week?.config.slot_types ?? {}
+  const slotTypes = week?.config.slot_targets ?? {}
 
   const grouped = tasks.reduce<Record<string, Task[]>>((acc, t) => {
     const key = t.short_name ?? 'inbox'

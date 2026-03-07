@@ -62,7 +62,7 @@ defmodule SheetworkWeb.Api.WeekController do
 
   defp week_json(week) do
     days = Enum.sort_by(week.days, &Date.to_erl(&1.date))
-    slot_types = get_in(week.config, ["slot_types"]) || %{}
+    slot_types = get_in(week.config, ["slot_targets"]) || %{}
 
     {scheduled_counts, scheduled_items, untagged_items} =
       compute_scheduled_data(days, slot_types)
