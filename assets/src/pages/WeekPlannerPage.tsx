@@ -2,7 +2,7 @@ import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useState, useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { Tag } from 'lucide-react'
+import { Tag, Eye, EyeOff } from 'lucide-react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
 import WeekLayout from '../components/WeekLayout'
 import type { Week, Day, SlotTypeCfg, SlotRegistryCfg, Task } from '../types'
@@ -13,7 +13,7 @@ function sorted<T extends { order_key: string }>(items: T[]): T[] {
   return [...items].sort((a, b) => a.order_key.localeCompare(b.order_key))
 }
 
-const DAY_ABBREVS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 // ── Shared column shell ───────────────────────────────────────────────────────
 
@@ -25,7 +25,7 @@ function Column({ label, badge, children }: {
   return (
     <div className="relative flex flex-col border border-base-300 rounded-lg flex-1">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-base-300 shrink-0">
-        <span className="font-medium text-sm flex-1">{label}</span>
+        <span className="font-libertinus-sans font-bold text-base flex-1">{label}</span>
         {badge}
       </div>
       <div className="flex-1 overflow-y-auto no-scrollbar p-2">
@@ -72,17 +72,18 @@ function InboxPanel({ week, label }: { week: Week | undefined; label: string }) 
 
 // ── Day column ────────────────────────────────────────────────────────────────
 
-function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
+function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay, showEmpty }: {
   day: Day
   slotRegistry: Record<string, SlotRegistryCfg>
   openTagDay: number | null
   setOpenTagDay: (id: number | null) => void
+  showEmpty: boolean
 }) {
   const showTags = openTagDay === day.id
+  const insertionsByName = Object.fromEntries(day.insertions.map(ins => [ins.name, ins]))
   const availableSlots = day.slot_order
     .map(name => [name, slotRegistry[name]] as [string, SlotRegistryCfg])
-    .filter(([, cfg]) => cfg != null)
-  const insertionsByName = Object.fromEntries(day.insertions.map(ins => [ins.name, ins]))
+    .filter(([name, cfg]) => cfg != null && (showEmpty || (insertionsByName[name]?.tasks?.length ?? 0) > 0))
   const empty = availableSlots.length === 0
 
   const hasPopup = day.tags.length > 0 || day.agenda_items.length > 0
@@ -136,7 +137,7 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
   ) : undefined
 
   return (
-    <Column label={DAY_ABBREVS[day.day_of_week - 1]} badge={tagToggle}>
+    <Column label={DAY_NAMES[day.day_of_week - 1]} badge={tagToggle}>
       {empty && <div className="text-sm text-base-content/25 italic text-center py-1">—</div>}
 
       <div>
@@ -172,6 +173,7 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay }: {
 export default function WeekPlannerPage() {
   const { startDate } = useParams<{ startDate: string }>()
   const [openTagDay, setOpenTagDay] = useState<number | null>(null)
+  const [showEmpty, setShowEmpty] = useState(true)
 
   const { data: week, isLoading, isError } = useQuery({
     queryKey: ['weeks', startDate],
@@ -190,8 +192,18 @@ export default function WeekPlannerPage() {
     enabled: !!nextStartDate,
   })
 
+  const toggleEmpty = (
+    <button
+      onClick={() => setShowEmpty(v => !v)}
+      className={`cursor-pointer rounded p-1 transition-colors ${showEmpty ? 'text-base-content/25 hover:text-base-content/50' : 'text-base-content/70'}`}
+      title={showEmpty ? 'Hide empty slots' : 'Show empty slots'}
+    >
+      {showEmpty ? <Eye size={14} /> : <EyeOff size={14} />}
+    </button>
+  )
+
   return (
-    <WeekLayout>
+    <WeekLayout actions={toggleEmpty}>
       <div className="flex h-full overflow-hidden gap-2 p-4">
         {isLoading && <div className="text-base-content/40 text-sm">Loading…</div>}
         {isError && <div className="text-error text-sm">Failed to load week.</div>}
@@ -199,7 +211,7 @@ export default function WeekPlannerPage() {
           <>
             <InboxPanel week={week} label="Inbox" />
             {week.days.map(day => (
-              <DayColumn key={day.id} day={day} slotRegistry={week.config.slot_registry ?? {}} openTagDay={openTagDay} setOpenTagDay={setOpenTagDay} />
+              <DayColumn key={day.id} day={day} slotRegistry={week.config.slot_registry ?? {}} openTagDay={openTagDay} setOpenTagDay={setOpenTagDay} showEmpty={showEmpty} />
             ))}
             <InboxPanel week={nextWeek} label="Next week" />
           </>
