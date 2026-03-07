@@ -172,8 +172,10 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   end
 
   # Returns the task list for a routine.
-  defp routine_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: Enum.sort_by(tasks, & &1.order_key)
-  defp routine_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: Enum.sort_by(tasks, & &1.order_key)
+  defp routine_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [],
+    do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
+  defp routine_tasks(%{container: %{tasks: tasks}}) when is_list(tasks),
+    do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
   defp routine_tasks(_), do: []
 
   defp insertion_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: Enum.sort_by(tasks, & &1.order_key)

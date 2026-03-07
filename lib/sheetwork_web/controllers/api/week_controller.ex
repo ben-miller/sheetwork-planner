@@ -322,7 +322,9 @@ defmodule SheetworkWeb.Api.WeekController do
   end
 
   # Returns the sorted task list for a container-owning entity (insertion, routine, week_slot).
-  defp source_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: Enum.sort_by(tasks, & &1.order_key)
-  defp source_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: Enum.sort_by(tasks, & &1.order_key)
+  defp source_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [],
+    do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
+  defp source_tasks(%{container: %{tasks: tasks}}) when is_list(tasks),
+    do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
   defp source_tasks(_), do: []
 end
