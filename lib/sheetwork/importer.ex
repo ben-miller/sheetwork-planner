@@ -673,20 +673,23 @@ defmodule Sheetwork.Importer do
       Ecto.Adapters.SQL.query!(repo, "SELECT pg_advisory_xact_lock($1)", [lock_key])
       {:ok, :locked}
     end)
-    |> Ecto.Multi.run(:delete_existing, fn _repo, _changes ->
-      {count, _} = Repo.delete_all(from w in Week, where: w.start_date == ^week.start_date)
-      Repo.delete_all(from d in Day, where: d.date in ^dates)
+    |> Ecto.Multi.run(:delete_existing, fn repo, _changes ->
+      {count, _} = repo.delete_all(from w in Week, where: w.start_date == ^week.start_date)
+      repo.delete_all(from d in Day, where: d.date in ^dates)
       {:ok, count}
     end)
     |> Ecto.Multi.run(:tags, fn _repo, _changes ->
       upsert_tags(collect_tag_structs(week))
     end)
     |> Ecto.Multi.run(:week, fn _repo, _changes ->
-      Repo.insert(%Week{
-        start_date: week.start_date,
-        end_date: week.end_date,
-        config: week.config
-      })
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+      attrs = %{start_date: week.start_date, end_date: week.end_date, config: week.config, inserted_at: now, updated_at: now}
+      {_, [saved]} = Repo.insert_all(Week, [attrs],
+        on_conflict: {:replace, [:end_date, :config, :updated_at]},
+        conflict_target: [:start_date],
+        returning: true
+      )
+      {:ok, saved}
     end)
     |> Ecto.Multi.run(:quote, fn _repo, %{week: saved_week} ->
       case week.quote do
@@ -772,12 +775,12 @@ defmodule Sheetwork.Importer do
   end
 
   defp persist_day(%Day{} = day, week_id, tag_map) do
-    {:ok, saved_day} =
-      Repo.insert(%Day{
-        date:        day.date,
-        day_of_week: day.day_of_week,
-        week_id:     week_id
-      })
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    {_, [saved_day]} = Repo.insert_all(Day, [%{date: day.date, day_of_week: day.day_of_week, week_id: week_id, inserted_at: now, updated_at: now}],
+      on_conflict: {:replace, [:week_id, :day_of_week, :updated_at]},
+      conflict_target: [:date],
+      returning: true
+    )
 
     day_tag_rows =
       Enum.map(day.tags, fn tag ->
