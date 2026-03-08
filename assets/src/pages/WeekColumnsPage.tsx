@@ -603,10 +603,9 @@ export default function WeekColumnsPage() {
 
     const log = (msg: string) => { if (dndDebug()) pushRef.current?.('log', { msg }) }
 
-    if (!over) { log('no over'); return }
     if (!currentItem) { log('no currentItem'); return }
     const activeId = String(active.id)
-    const overId = String(over.id)
+    const overId = over ? String(over.id) : null
 
     // Find where the item actually is now (colsRef is always current)
     let finalSlot: Slot | null = null
@@ -629,7 +628,8 @@ export default function WeekColumnsPage() {
       return
     }
 
-    // Within-slot reorder
+    // Within-slot reorder — only possible if over is non-null
+    if (!over) { log('within-slot drop with no over, skipping'); return }
     if (!satisfies(finalSlot.offers, currentItem.requires)) return
     const overIdx = finalSlot.items.findIndex(it => it.id === overId)
     const endIdx = finalSlot.items.length - 1
