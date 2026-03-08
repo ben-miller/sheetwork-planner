@@ -16,6 +16,7 @@ export interface Task {
   slot_name: string | null
   only_tags: string[]
   except_tags: string[]
+  container_id: number
   children: Task[]
 }
 
@@ -23,6 +24,7 @@ export interface Insertion {
   id: number
   name: string
   display_name: string | null
+  container_id: number
   tasks: Task[]
 }
 
@@ -51,6 +53,7 @@ export interface WeekSlot {
   id: number
   slot_type: string
   position: number
+  container_id: number
   tasks: Task[]
 }
 

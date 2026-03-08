@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Eye, EyeOff, Tag, Plus } from 'lucide-react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
+import { joinPlannerChannel, type PlannerPush } from '../api/planner_channel'
 import type { Week, SlotRegistryCfg } from '../types'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
@@ -15,8 +16,8 @@ import WeekLayout from '../components/WeekLayout'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type SlotItem = { id: string; text: string; important?: boolean; tags: string[]; requires: string[]; prefers: string[] }
-type Slot = { id: string; label: string; items: SlotItem[]; offers: string[] }
+type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; tags: string[]; requires: string[]; prefers: string[] }
+type Slot = { id: string; containerId: number; label: string; items: SlotItem[]; offers: string[] }
 type AgendaItem = { text: string; bold: boolean }
 type DayCol = { id: string; header: string; slots: Slot[]; tags: string[]; agendaItems: AgendaItem[] }
 
@@ -27,10 +28,10 @@ const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 const INLAID_BOX = 'rounded-lg border border-base-300/70 bg-base-200/50 shadow-inner'
 const INLAID_LABEL = 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center leading-none px-2'
 
-function sortedItems(tasks: { order_key: string; text: string; important?: boolean; requires?: string[]; prefers?: string[] }[], prefix: string): SlotItem[] {
+function sortedItems(tasks: { id: number; container_id: number; order_key: string; text: string | null; important?: boolean; tags?: string[]; requires?: string[]; prefers?: string[] }[], prefix: string): SlotItem[] {
   return [...tasks]
     .sort((a, b) => a.order_key.localeCompare(b.order_key))
-    .map(t => ({ id: `${prefix}:${t.order_key}`, text: t.text, important: t.important, tags: t.tags ?? [], requires: t.requires ?? [], prefers: t.prefers ?? [] }))
+    .map(t => ({ id: `${prefix}:${t.order_key}`, taskId: t.id, containerId: t.container_id, text: t.text ?? '', important: t.important, tags: t.tags ?? [], requires: t.requires ?? [], prefers: t.prefers ?? [] }))
 }
 
 // ── Slot matching ──────────────────────────────────────────────────────────────
@@ -42,18 +43,20 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
   const inbox = week.week_slots.find(s => s.slot_type === 'inbox')
   const nextInbox = nextWeek?.week_slots.find(s => s.slot_type === 'inbox')
 
+  const inboxContainerId = inbox?.container_id ?? 0
   const inboxCol: DayCol = {
     id: 'inbox', header: 'Inbox',
-    slots: [{ id: 'inbox-slot', label: 'Inbox', items: sortedItems(inbox?.tasks ?? [], 'inbox'), offers: ['*'] }],
+    slots: [{ id: 'inbox-slot', containerId: inboxContainerId, label: 'Inbox', items: sortedItems(inbox?.tasks ?? [], 'inbox'), offers: ['*'] }],
     tags: [], agendaItems: [],
   }
 
   const dayCols: DayCol[] = week.days.map(day => {
     const insertionsByName = Object.fromEntries(day.insertions.map(ins => [ins.name, ins]))
     const slots: Slot[] = day.slot_order
-      .filter(name => slotRegistry[name])
+      .filter(name => slotRegistry[name] && insertionsByName[name]?.container_id)
       .map(name => ({
         id: `${name}:${day.id}`,
+        containerId: insertionsByName[name].container_id,
         label: slotRegistry[name].label ?? name,
         items: sortedItems(insertionsByName[name]?.tasks ?? [], `${name}:${day.id}`),
         offers: slotRegistry[name].offers ?? [],
@@ -61,9 +64,10 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
     return { id: `day-${day.id}`, header: DAY_NAMES[day.day_of_week - 1], slots, tags: day.tags, agendaItems: day.agenda_items }
   })
 
+  const nextContainerId = nextInbox?.container_id ?? 0
   const nextCol: DayCol = {
     id: 'next-week', header: 'Next Week',
-    slots: [{ id: 'next-slot', label: 'Next Week', items: sortedItems(nextInbox?.tasks ?? [], 'next'), offers: ['*'] }],
+    slots: [{ id: 'next-slot', containerId: nextContainerId, label: 'Next Week', items: sortedItems(nextInbox?.tasks ?? [], 'next'), offers: ['*'] }],
     tags: [], agendaItems: [],
   }
 
@@ -416,6 +420,15 @@ export default function WeekColumnsPage() {
 
   const [editingItem, setEditingItem] = useState<SlotItem | null>(null)
   const hoveredItemId = useRef<string | null>(null)
+  const dragDstRef = useRef<{ containerId: number; position: number } | null>(null)
+  const pushRef = useRef<PlannerPush | null>(null)
+
+  useEffect(() => {
+    if (!startDate) return
+    const { push, leave } = joinPlannerChannel(startDate)
+    pushRef.current = push
+    return () => { leave(); pushRef.current = null }
+  }, [startDate])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -435,24 +448,31 @@ export default function WeekColumnsPage() {
         items: slot.items.map(it => it.id === updated.id ? updated : it),
       })),
     })))
+    pushRef.current?.('update_task', { task_id: updated.taskId, text: updated.text, tags: updated.tags, requires: updated.requires, prefers: updated.prefers })
   }
 
   function deleteTask(itemId: string) {
+    const item = cols.flatMap(c => c.slots.flatMap(s => s.items)).find(it => it.id === itemId)
     setCols(prev => prev.map(col => ({
       ...col,
       slots: col.slots.map(slot => ({ ...slot, items: slot.items.filter(it => it.id !== itemId) })),
     })))
+    if (item) pushRef.current?.('delete_task', { task_id: item.taskId })
   }
 
   function addTask(slotId: string, text: string) {
+    const slot = cols.flatMap(c => c.slots).find(s => s.id === slotId)
+    const containerId = slot?.containerId ?? 0
+    // Optimistic update with a temporary id
     setCols(prev => prev.map(col => ({
       ...col,
-      slots: col.slots.map(slot => {
-        if (slot.id !== slotId) return slot
-        const newItem: SlotItem = { id: `tmp-${Date.now()}-${Math.random()}`, text, tags: [], requires: [], prefers: [] }
-        return { ...slot, items: [...slot.items, newItem] }
+      slots: col.slots.map(s => {
+        if (s.id !== slotId) return s
+        const newItem: SlotItem = { id: `tmp-${Date.now()}-${Math.random()}`, taskId: 0, containerId, text, tags: [], requires: [], prefers: [] }
+        return { ...s, items: [...s.items, newItem] }
       }),
     })))
+    if (containerId) pushRef.current?.('add_task', { container_id: containerId, text })
   }
 
   const { data: week, isLoading, isError } = useQuery({
@@ -500,6 +520,7 @@ export default function WeekColumnsPage() {
     const found = findSlotForItem(String(active.id))
     setActiveItem(found?.slot.items.find(it => it.id === String(active.id)) ?? null)
     setDragSourceSlotId(found?.slot.id ?? null)
+    dragDstRef.current = null
   }
 
   function onDragOver({ active, over }: DragOverEvent) {
@@ -523,6 +544,10 @@ export default function WeekColumnsPage() {
     const dstItemIdx = dst.slot.items.findIndex(it => it.id === overId)
     const insertAt = dstItemIdx === -1 ? dst.slot.items.length : dstItemIdx
 
+    if (dst.slot.containerId) {
+      dragDstRef.current = { containerId: dst.slot.containerId, position: insertAt + 1 }
+    }
+
     setCols(prev => prev.map(col => ({
       ...col,
       slots: col.slots.map(slot => {
@@ -535,10 +560,13 @@ export default function WeekColumnsPage() {
         return slot
       }),
     })))
+
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
     const currentItem = activeItem
+    const dst = dragDstRef.current
+    dragDstRef.current = null
     setActiveItem(null)
     setDragSourceSlotId(null)
     if (!over) return
@@ -546,12 +574,17 @@ export default function WeekColumnsPage() {
     const overId = String(over.id)
     if (activeId === overId) return
 
+    if (dst) {
+      // Cross-slot: already moved visually by onDragOver, just persist
+      if (currentItem) pushRef.current?.('move_task', { task_id: currentItem.taskId, dst_container_id: dst.containerId, position: dst.position })
+      return
+    }
+
     // Within-slot reorder only (cross-slot handled by onDragOver)
     const src = findSlotForItem(activeId)
-    const dst = findSlotForItem(overId)
-    if (!src || !dst || src.slot.id !== dst.slot.id) return
-    if (currentItem && !satisfies(dst.slot.offers, currentItem.requires)) return
-
+    const dstSlot = findSlotForItem(overId)
+    if (!src || !dstSlot || src.slot.id !== dstSlot.slot.id) return
+    if (currentItem && !satisfies(dstSlot.slot.offers, currentItem.requires)) return
 
     setCols(prev => prev.map(col => ({
       ...col,
@@ -562,6 +595,10 @@ export default function WeekColumnsPage() {
         return { ...slot, items: arrayMove(slot.items, oldIdx, newIdx) }
       }),
     })))
+    if (currentItem) {
+      const newIdx = src.slot.items.findIndex(it => it.id === overId)
+      if (newIdx >= 0) pushRef.current?.('move_task', { task_id: currentItem.taskId, dst_container_id: src.slot.containerId, position: newIdx + 1 })
+    }
   }
 
   const toggleEmpty = (
