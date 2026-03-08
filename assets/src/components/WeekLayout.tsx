@@ -81,7 +81,6 @@ export default function WeekLayout({ children, actions }: Props) {
           <Link to={`/week/${startDate}/overview`} className={tabClass('overview')}>Overview</Link>
           <Link to={`/week/${startDate}/planner`} className={tabClass('planner')}>Planner</Link>
           <Link to={`/week/${startDate}/worksheet`} className={tabClass('worksheet')}>Worksheet</Link>
-          <Link to={`/week/${startDate}/columns`} className={tabClass('columns')}>Planner 2</Link>
         </nav>
         {actions && <div className="flex items-center gap-1 ml-2">{actions}</div>}
       </header>

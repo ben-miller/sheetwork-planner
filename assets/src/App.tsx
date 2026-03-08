@@ -2,7 +2,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { fetchCurrentWeek } from './api/weeks'
 import WeekOverviewPage from './pages/WeekOverviewPage'
-import WeekPlannerPage from './pages/WeekPlannerPage'
 import WeekWorksheetPage from './pages/WeekWorksheetPage'
 import WeekColumnsPage from './pages/WeekColumnsPage'
 
@@ -37,9 +36,9 @@ export default function App() {
       <Routes>
         <Route path="/" element={<CurrentWeekRedirect />} />
         <Route path="/week/:startDate/overview" element={<WeekOverviewPage />} />
-        <Route path="/week/:startDate/planner" element={<WeekPlannerPage />} />
+        <Route path="/week/:startDate/planner" element={<WeekColumnsPage />} />
         <Route path="/week/:startDate/worksheet" element={<WeekWorksheetPage />} />
-        <Route path="/week/:startDate/columns" element={<WeekColumnsPage />} />
+        <Route path="/week/:startDate/columns" element={<Navigate to="../planner" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
