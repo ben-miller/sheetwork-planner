@@ -168,14 +168,9 @@ defmodule Sheetwork.Importer do
     slot_types
     |> Enum.filter(fn {_name, cfg} -> Map.get(cfg, "scope") == "week" end)
     |> Enum.with_index(1)
-    |> Enum.flat_map(fn {{slot_type, _cfg}, pos} ->
-      items_source = data[slot_type]
-
-      case items_source do
-        nil -> []
-        items when is_list(items) -> [build_week_slot(slot_type, items, pos)]
-        _ -> []
-      end
+    |> Enum.map(fn {{slot_type, _cfg}, pos} ->
+      items = data[slot_type] |> List.wrap()
+      build_week_slot(slot_type, items, pos)
     end)
   end
 
@@ -616,6 +611,14 @@ defmodule Sheetwork.Importer do
   defp parse_date(val) when is_binary(val), do: Date.from_iso8601!(val)
   defp parse_date(val), do: Date.from_iso8601!(to_string(val))
 
+  defp collect_routine_slot_names(routine) do
+    (routine.tasks || [])
+    |> Enum.flat_map(fn
+      %{kind: :slot, slot_name: name} when is_binary(name) -> [name]
+      _ -> []
+    end)
+  end
+
   # ── DB persistence ───────────────────────────────────────────────────────────
 
   defp persist_week(%Week{} = week) do
@@ -785,6 +788,15 @@ defmodule Sheetwork.Importer do
       Enum.map(day.schedule.routines, fn routine ->
         persist_routine(routine, saved_schedule.id)
       end)
+
+    # Ensure insertion records exist for every slot referenced in the routines.
+    # A routine may have {:slot, slot_name} tasks that reference insertion names
+    # which aren't explicitly listed in the YAML day config — those need empty
+    # insertion containers so the UI can accept dropped tasks.
+    slot_names = routines |> Enum.flat_map(&collect_routine_slot_names/1) |> Enum.uniq()
+    Enum.each(slot_names, fn name ->
+      persist_insertion(%Insertion{name: name, display_name: nil, tasks: []}, saved_day.id)
+    end)
 
     %{
       saved_day
