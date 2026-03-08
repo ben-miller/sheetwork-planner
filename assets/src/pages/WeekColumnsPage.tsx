@@ -8,7 +8,8 @@ import { joinPlannerChannel, dndDebug, type PlannerPush } from '../api/planner_c
 import type { Week, SlotRegistryCfg } from '../types'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
-  pointerWithin, closestCenter, useDroppable, type DragStartEvent, type DragOverEvent, type DragEndEvent,
+  pointerWithin, closestCenter, getFirstCollision, useDroppable,
+  type DragStartEvent, type DragOverEvent, type DragEndEvent, type CollisionDetection,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
 import { TaskCard, SortableTaskItem, DropPlaceholder } from '../components/TaskDnd'
@@ -36,7 +37,7 @@ function sortedItems(tasks: { id: number; container_id: number; order_key: strin
 
 // ── Slot matching ──────────────────────────────────────────────────────────────
 
-function satisfies(offers: string[], needed: string[]) { return offers.includes('*') || needed.every(r => offers.includes(r)) }
+function satisfies(offers: string[], needed: string[]) { return needed.length === 0 || offers.includes('*') || needed.some(r => offers.includes(r)) }
 function preferred(offers: string[], wanted: string[]) { return wanted.length > 0 && (offers.includes('*') || wanted.some(p => offers.includes(p))) }
 
 function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<string, SlotRegistryCfg>): DayCol[] {
@@ -267,6 +268,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
   onEditItem: (item: SlotItem) => void
 }) {
   const { setNodeRef } = useDroppable({ id: slot.id, disabled: isExcluded })
+  registerSlotId(slot.id)
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState('')
   const hasTasks = slot.items.length > 0
@@ -408,6 +410,29 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
   )
 }
 
+// ── Collision detection ───────────────────────────────────────────────────────
+// Use pointerWithin to find the slot, then closestCenter within that slot for items.
+
+const slotIds = new Set<string>()
+function registerSlotId(id: string) { slotIds.add(id) }
+
+const collisionDetection: CollisionDetection = (args) => {
+  // First: find which slot droppable the pointer is within
+  const slotMatches = pointerWithin(args).filter(({ id }) => slotIds.has(String(id)))
+  if (slotMatches.length > 0) {
+    const slotId = String(getFirstCollision(slotMatches, 'id'))
+    // Within this slot, find the closest item
+    const itemCandidates = args.droppableContainers.filter(
+      c => !slotIds.has(String(c.id)) && pointerWithin({ ...args, droppableContainers: [c] }).length > 0
+    )
+    if (itemCandidates.length > 0) {
+      return closestCenter({ ...args, droppableContainers: itemCandidates })
+    }
+    return [{ id: slotId }]
+  }
+  return pointerWithin(args)
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function WeekColumnsPage() {
@@ -466,7 +491,7 @@ export default function WeekColumnsPage() {
   }
 
   function deleteTask(itemId: string) {
-    const item = cols.flatMap(c => c.slots.flatMap(s => s.items)).find(it => it.id === itemId)
+    const item = colsRef.current.flatMap(c => c.slots.flatMap(s => s.items)).find(it => it.id === itemId)
     setCols(prev => prev.map(col => ({
       ...col,
       slots: col.slots.map(slot => ({ ...slot, items: slot.items.filter(it => it.id !== itemId) })),
@@ -475,7 +500,7 @@ export default function WeekColumnsPage() {
   }
 
   function addTask(slotId: string, text: string) {
-    const slot = cols.flatMap(c => c.slots).find(s => s.id === slotId)
+    const slot = colsRef.current.flatMap(c => c.slots).find(s => s.id === slotId)
     const containerId = slot?.containerId ?? 0
     // Optimistic update with a temporary id
     setCols(prev => prev.map(col => ({
@@ -632,7 +657,7 @@ export default function WeekColumnsPage() {
   )
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => { setActiveItem(null); setDragSourceSlotId(null) }}>
+    <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => { setActiveItem(null); setDragSourceSlotId(null) }}>
       <WeekLayout actions={toggleEmpty}>
         <div className="flex h-full overflow-hidden gap-2 p-4">
           {isLoading && <div className="text-base-content/40 text-sm">Loading…</div>}
