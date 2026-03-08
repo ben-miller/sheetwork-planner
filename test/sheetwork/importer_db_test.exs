@@ -70,13 +70,12 @@ defmodule Sheetwork.ImporterDbTest do
       assert Enum.map(tasks, & &1.text) == ["Wake up", "Brush teeth"]
     end
 
-    test "insertion container owns the insertion's tasks" do
+    test "insertion container is created but starts empty (tasks are DB-owned)" do
       {:ok, saved} = Importer.import_weekly_map(@base_data)
       container = monday_errands_container(saved)
-      tasks = Repo.all(from t in Task, where: t.container_id == ^container.id, order_by: t.order_key)
+      tasks = Repo.all(from t in Task, where: t.container_id == ^container.id)
 
-      assert length(tasks) == 2
-      assert Enum.map(tasks, & &1.text) == ["Post office", "Return books"]
+      assert tasks == []
     end
   end
 

@@ -5,6 +5,26 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
   alias Sheetwork.Doc.Builder
   alias Sheetwork.Importer
+  alias Sheetwork.Repo
+  alias Sheetwork.Schema.Task
+
+  # Insert tasks directly into an insertion container (simulating channel mutations).
+  defp seed_insertion_tasks(saved, day_of_week, insertion_name, tasks) do
+    week = Repo.preload(saved, days: [insertions: :container])
+    day = Enum.find(week.days, &(&1.day_of_week == day_of_week))
+    ins = Enum.find(day.insertions, &(&1.name == insertion_name))
+    Enum.each(Enum.with_index(tasks, 1), fn {attrs, pos} ->
+      Repo.insert!(struct(Task, Map.merge(%{container_id: ins.container_id, kind: :item, order_key: Importer.order_key(pos)}, attrs)))
+    end)
+  end
+
+  defp seed_week_slot_tasks(saved, slot_type, tasks) do
+    week = Repo.preload(saved, week_slots: :container)
+    slot = Enum.find(week.week_slots, &(&1.slot_type == slot_type))
+    Enum.each(Enum.with_index(tasks, 1), fn {attrs, pos} ->
+      Repo.insert!(struct(Task, Map.merge(%{container_id: slot.container_id, kind: :item, order_key: Importer.order_key(pos)}, attrs)))
+    end)
+  end
 
   @base_data %{
     "template" => "weekly",
@@ -61,6 +81,10 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
     test "insertion items are expanded correctly from DB" do
       {:ok, saved} = Importer.import_weekly_map(@base_data)
+      seed_insertion_tasks(saved, 1, "errands", [
+        %{text: "Post office"},
+        %{text: "Dentist", appointment: false}
+      ])
 
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
@@ -80,6 +104,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
     test "appointment insertion items appear in day_items agenda" do
       {:ok, saved} = Importer.import_weekly_map(@base_data)
+      seed_insertion_tasks(saved, 1, "errands", [%{text: "Dentist", appointment: true}])
 
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
@@ -113,6 +138,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         })
 
       {:ok, saved} = Importer.import_weekly_map(data)
+      seed_week_slot_tasks(saved, "movies", [%{text: "Stalker"}, %{text: "Rashomon"}])
 
       doc = Builder.from_week(saved.id)
 
@@ -126,7 +152,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       assert "Rashomon" in item_texts
     end
 
-    test "in-memory and DB paths produce identical checklist items for monday" do
+    test "in-memory and DB paths produce identical routine items for monday" do
       {:ok, in_memory_week} = Importer.parse_weekly_map(@base_data)
       {:ok, saved} = Importer.import_weekly_map(@base_data)
 
@@ -136,7 +162,18 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       monday_memory = hd(doc_memory.data["days"])
       monday_db = hd(doc_db.data["days"])
 
-      assert monday_memory["checklist_section"]["items"] == monday_db["checklist_section"]["items"]
+      # Insertion items are DB-owned (empty on first import), so we compare only routine items.
+      # Both paths should have identical routine separators and tasks.
+      routine_items = fn items ->
+        Enum.filter(items, fn
+          str when is_binary(str) -> true
+          %{"hint_block" => _} -> true
+          _ -> false
+        end)
+      end
+
+      assert routine_items.(monday_memory["checklist_section"]["items"]) ==
+             routine_items.(monday_db["checklist_section"]["items"])
     end
   end
 end

@@ -26,6 +26,7 @@ defmodule Sheetwork.Importer do
     Insertion, Tag, Quote, ReflectionPrompt, WeekSlot
   }
 
+
   import Ecto.Query
 
   @day_abbrevs ~w[mon tue wed thu fri sat sun]
@@ -315,26 +316,18 @@ defmodule Sheetwork.Importer do
       items
       |> Enum.with_index(1)
       |> Enum.map(fn {item, pos} ->
-        # Normalize "name" → "text"
         item = if is_map(item) and not Map.has_key?(item, "text") and Map.has_key?(item, "name"),
           do: Map.put(item, "text", item["name"]),
           else: item
-
         build_insertion_task(item, pos)
       end)
 
-    %Insertion{
-      name: name,
-      display_name: display_name,
-      tasks: tasks
-    }
+    %Insertion{name: name, display_name: display_name, tasks: tasks}
   end
 
   defp build_insertion_task(text, pos) when is_binary(text) do
-    %Task{
-      kind: :item, order_key: order_key(pos), text: text,
-      tags: [], only_tags: [], except_tags: [], children: []
-    }
+    %Task{kind: :item, order_key: order_key(pos), text: text,
+          tags: [], only_tags: [], except_tags: [], children: []}
   end
 
   defp build_insertion_task(%{"text" => text, "items" => sub_items} = m, pos) do
@@ -347,48 +340,31 @@ defmodule Sheetwork.Importer do
         {sm, p} when is_map(sm) ->
           t = sm["text"] || sm["name"]
           %Task{
-            kind:        :item,
-            order_key:   order_key(p),
-            text:        t,
-            important:   Map.get(sm, "important", false),
-            appointment: Map.get(sm, "appointment", false),
-            core_task:   Map.get(sm, "core_task", false),
-            highlight:   Map.get(sm, "highlight", false),
-            tags:        parse_tag_names(Map.get(sm, "tags")),
-            short_name:  sm["short"],
+            kind: :item, order_key: order_key(p), text: t,
+            important: Map.get(sm, "important", false), appointment: Map.get(sm, "appointment", false),
+            core_task: Map.get(sm, "core_task", false), highlight: Map.get(sm, "highlight", false),
+            tags: parse_tag_names(Map.get(sm, "tags")), short_name: sm["short"],
             only_tags: [], except_tags: [], children: []
           }
       end)
 
     %Task{
-      kind:        :item,
-      order_key:   order_key(pos),
-      text:        text,
-      important:   Map.get(m, "important", false),
-      appointment: Map.get(m, "appointment", false),
-      core_task:   Map.get(m, "core_task", false),
-      highlight:   Map.get(m, "highlight", false),
-      tags:        parse_tag_names(Map.get(m, "tags")),
-      requires:    List.wrap(m["requires"]),
-      prefers:     List.wrap(m["prefers"]),
-      short_name:  m["short"],
+      kind: :item, order_key: order_key(pos), text: text,
+      important: Map.get(m, "important", false), appointment: Map.get(m, "appointment", false),
+      core_task: Map.get(m, "core_task", false), highlight: Map.get(m, "highlight", false),
+      tags: parse_tag_names(Map.get(m, "tags")), requires: List.wrap(m["requires"]),
+      prefers: List.wrap(m["prefers"]), short_name: m["short"],
       only_tags: [], except_tags: [], children: children
     }
   end
 
   defp build_insertion_task(%{"text" => text} = m, pos) do
     %Task{
-      kind:        :item,
-      order_key:   order_key(pos),
-      text:        text,
-      important:   Map.get(m, "important", false),
-      appointment: Map.get(m, "appointment", false),
-      core_task:   Map.get(m, "core_task", false),
-      highlight:   Map.get(m, "highlight", false),
-      tags:        parse_tag_names(Map.get(m, "tags")),
-      requires:    List.wrap(m["requires"]),
-      prefers:     List.wrap(m["prefers"]),
-      short_name:  m["short"],
+      kind: :item, order_key: order_key(pos), text: text,
+      important: Map.get(m, "important", false), appointment: Map.get(m, "appointment", false),
+      core_task: Map.get(m, "core_task", false), highlight: Map.get(m, "highlight", false),
+      tags: parse_tag_names(Map.get(m, "tags")), requires: List.wrap(m["requires"]),
+      prefers: List.wrap(m["prefers"]), short_name: m["short"],
       only_tags: [], except_tags: [], children: []
     }
   end
@@ -651,10 +627,37 @@ defmodule Sheetwork.Importer do
       Ecto.Adapters.SQL.query!(repo, "SELECT pg_advisory_xact_lock($1)", [lock_key])
       {:ok, :locked}
     end)
-    |> Ecto.Multi.run(:delete_existing, fn repo, _changes ->
-      {count, _} = repo.delete_all(from w in Week, where: w.start_date == ^week.start_date)
-      repo.delete_all(from d in Day, where: d.date in ^dates)
-      {:ok, count}
+    |> Ecto.Multi.run(:delete_yaml_owned, fn repo, _changes ->
+      # Find existing day IDs for these dates
+      day_ids = repo.all(from d in Day, where: d.date in ^dates, select: d.id)
+
+      if day_ids != [] do
+        # Delete routine containers → cascades to routines + their tasks
+        routine_container_ids =
+          repo.all(
+            from r in Routine,
+              join: ds in DailySchedule, on: r.daily_schedule_id == ds.id,
+              where: ds.day_id in ^day_ids,
+              select: r.container_id
+          )
+
+        if routine_container_ids != [] do
+          repo.delete_all(from c in Container, where: c.id in ^routine_container_ids)
+        end
+
+        repo.delete_all(from ds in DailySchedule, where: ds.day_id in ^day_ids)
+        repo.delete_all(from dt in "day_tags", where: dt.day_id in ^day_ids)
+      end
+
+      # Delete week-level YAML-owned data (quote, reflection_prompts)
+      existing_week = repo.one(from w in Week, where: w.start_date == ^week.start_date)
+
+      if existing_week do
+        repo.delete_all(from q in Quote, where: q.week_id == ^existing_week.id)
+        repo.delete_all(from rp in ReflectionPrompt, where: rp.week_id == ^existing_week.id)
+      end
+
+      {:ok, :ok}
     end)
     |> Ecto.Multi.run(:tags, fn _repo, _changes ->
       upsert_tags(collect_tag_structs(week))
@@ -737,19 +740,23 @@ defmodule Sheetwork.Importer do
   end
 
   defp persist_week_slot(%WeekSlot{} = slot, week_id) do
-    {:ok, container} = Repo.insert(%Container{kind: "week_slot", name: slot.slot_type})
+    case Repo.get_by(WeekSlot, week_id: week_id, slot_type: slot.slot_type) do
+      %WeekSlot{} = existing ->
+        existing
 
-    {:ok, saved_slot} =
-      Repo.insert(%WeekSlot{
-        week_id:      week_id,
-        slot_type:    slot.slot_type,
-        position:     slot.position,
-        container_id: container.id
-      })
+      nil ->
+        {:ok, container} = Repo.insert(%Container{kind: "week_slot", name: slot.slot_type})
 
-    tasks = persist_tasks(slot.tasks || [], container.id, nil)
+        {:ok, saved_slot} =
+          Repo.insert(%WeekSlot{
+            week_id:      week_id,
+            slot_type:    slot.slot_type,
+            position:     slot.position,
+            container_id: container.id
+          })
 
-    %{saved_slot | tasks: tasks}
+        saved_slot
+    end
   end
 
   defp persist_day(%Day{} = day, week_id, tag_map) do
@@ -800,19 +807,23 @@ defmodule Sheetwork.Importer do
   end
 
   defp persist_insertion(%Insertion{} = ins, day_id) do
-    {:ok, container} = Repo.insert(%Container{kind: "insertion", name: ins.name})
+    case Repo.get_by(Insertion, day_id: day_id, name: ins.name) do
+      %Insertion{} = existing ->
+        existing
 
-    {:ok, saved_ins} =
-      Repo.insert(%Insertion{
-        name:         ins.name,
-        display_name: ins.display_name,
-        day_id:       day_id,
-        container_id: container.id
-      })
+      nil ->
+        {:ok, container} = Repo.insert(%Container{kind: "insertion", name: ins.name})
 
-    tasks = persist_tasks(ins.tasks || [], container.id, nil)
+        {:ok, saved_ins} =
+          Repo.insert(%Insertion{
+            name:         ins.name,
+            display_name: ins.display_name,
+            day_id:       day_id,
+            container_id: container.id
+          })
 
-    %{saved_ins | tasks: tasks}
+        saved_ins
+    end
   end
 
   defp persist_routine(%Routine{} = routine, schedule_id) do
