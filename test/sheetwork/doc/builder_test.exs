@@ -30,7 +30,7 @@ defmodule Sheetwork.Doc.BuilderTest do
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "A quote.", "author" => "Someone"},
         "days" => %{
-          "mon" => %{"tags" => ["class"], "insertions" => [%{"insertion" => "errands", "items" => ["Kaldi"]}]},
+          "mon" => %{"tags" => ["class"]},
           "tue" => ["gym-day"]
         },
         "core_habits" => [
@@ -97,16 +97,6 @@ defmodule Sheetwork.Doc.BuilderTest do
       assert monday["date_short"] == "Mon, Feb 9"
     end
 
-    test "errands insert is expanded for monday", %{doc: doc} do
-      monday = hd(doc.data["days"])
-      items = monday["checklist_section"]["items"]
-      # Should have "Kaldi" inserted (as bold since important: true on marker)
-      assert Enum.any?(items, fn
-        %{"text" => "Kaldi", "important" => true} -> true
-        _ -> false
-      end)
-    end
-
     test "gym item filtered out for monday (no gym-day tag)", %{doc: doc} do
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
@@ -126,76 +116,11 @@ defmodule Sheetwork.Doc.BuilderTest do
       assert "Weekend only?" in saturday["reflection_items"]
     end
 
-    test "day_items extracted for monday (regular task)", %{doc: doc} do
-      monday = hd(doc.data["days"])
-      assert [%{"text" => "Kaldi"}] = monday["day_items"]
-    end
-
     test "tag_list extracted from day entry", %{doc: doc} do
       monday = hd(doc.data["days"])
       assert "class" in monday["tag_list"]
     end
 
-    test "appointment item is bold with no time keys when times absent", %{data: data} do
-      data = put_in(data, ["days", "mon", "insertions"], [
-        %{"insertion" => "errands", "items" => [%{"text" => "Doctor visit", "appointment" => true}, "Buy milk"]}
-      ])
-      doc = Builder.from_data(data)
-      monday = hd(doc.data["days"])
-      assert [
-        %{"text" => "Doctor visit", "bold" => true},
-        %{"text" => "Buy milk"}
-      ] = monday["day_items"]
-    end
-
-    test "core_task item is bold, regular task is not", %{data: data} do
-      data = put_in(data, ["days", "mon", "insertions"], [
-        %{"insertion" => "errands", "items" => [%{"text" => "Core thing", "core_task" => true}, "Other thing"]}
-      ])
-      doc = Builder.from_data(data)
-      monday = hd(doc.data["days"])
-      assert [
-        %{"text" => "Core thing", "bold" => true},
-        %{"text" => "Other thing"}
-      ] = monday["day_items"]
-    end
-
-    test "appointment+core_task item is bold", %{data: data} do
-      data = put_in(data, ["days", "mon", "insertions"], [
-        %{"insertion" => "errands", "items" => [%{"text" => "Class", "appointment" => true, "core_task" => true}]}
-      ])
-      doc = Builder.from_data(data)
-      monday = hd(doc.data["days"])
-      assert [%{"text" => "Class", "bold" => true}] = monday["day_items"]
-    end
-
-    test "appointment with times is still just bold text (times excluded)", %{data: data} do
-      data = put_in(data, ["days", "mon", "insertions"], [
-        %{"insertion" => "errands", "items" => [%{"text" => "Class", "appointment" => true, "start_time" => "9:00", "end_time" => "11:00"}]}
-      ])
-      doc = Builder.from_data(data)
-      monday = hd(doc.data["days"])
-      assert [%{"text" => "Class", "bold" => true}] = monday["day_items"]
-      refute Map.has_key?(hd(monday["day_items"]), "start_time")
-    end
-
-    test "order matches insertion order", %{data: data} do
-      data = put_in(data, ["days", "mon", "insertions"], [
-        %{"insertion" => "errands", "items" => ["First", %{"text" => "Second", "core_task" => true}, "Third"]}
-      ])
-      doc = Builder.from_data(data)
-      monday = hd(doc.data["days"])
-      assert [
-        %{"text" => "First"},
-        %{"text" => "Second", "bold" => true},
-        %{"text" => "Third"}
-      ] = monday["day_items"]
-    end
-
-    test "day with no insertions omits day_items key", %{doc: doc} do
-      tuesday = Enum.at(doc.data["days"], 1)
-      refute Map.has_key?(tuesday, "day_items")
-    end
 
     # ── weekly_render contract ─────────────────────────────────────────────────
     # weekly_render in sheetwork-lib requires exactly these top-level keys.
@@ -241,113 +166,6 @@ defmodule Sheetwork.Doc.BuilderTest do
              "days should be a resolved list of day objects, not the raw YAML day config map"
     end
 
-    test "only_insert suppresses item when named insertion is empty", %{data: data} do
-      data =
-        data
-        |> put_in(["days", "mon", "insertions"], [
-          %{"insertion" => "at_combini", "items" => []}
-        ])
-        |> put_in(["daily_checklist_section", "routines"], [
-          %{
-            "name" => "Daily",
-            "items" => [
-              "Wake up",
-              %{
-                "text" => "711",
-                "only_insert" => "at_combini",
-                "items" => [%{"insert" => "at_combini", "important" => true}]
-              }
-            ]
-          }
-        ])
-
-      doc = Builder.from_data(data)
-      monday = hd(doc.data["days"])
-      items = monday["checklist_section"]["items"]
-      refute Enum.any?(items, fn
-        %{"text" => "711"} -> true
-        _ -> false
-      end)
-    end
-
-    test "only_insert shows item when named insertion is non-empty", %{data: data} do
-      data =
-        data
-        |> put_in(["days", "mon", "insertions"], [
-          %{"insertion" => "at_combini", "items" => ["Pocari Sweat"]}
-        ])
-        |> put_in(["daily_checklist_section", "routines"], [
-          %{
-            "name" => "Daily",
-            "items" => [
-              "Wake up",
-              %{
-                "text" => "711",
-                "only_insert" => "at_combini",
-                "items" => [%{"insert" => "at_combini", "important" => true}]
-              }
-            ]
-          }
-        ])
-
-      doc = Builder.from_data(data)
-      monday = hd(doc.data["days"])
-      items = monday["checklist_section"]["items"]
-      assert Enum.any?(items, fn
-        %{"text" => "711", "items" => [%{"text" => "Pocari Sweat", "important" => true}]} -> true
-        _ -> false
-      end)
-    end
-
-    test "highlight item with unsatisfied only_insert is excluded from agenda", %{data: data} do
-      data =
-        data
-        |> put_in(["days", "mon", "insertions"], [
-          %{"insertion" => "cook-dinner", "items" => []}
-        ])
-        |> put_in(["daily_checklist_section", "routines"], [
-          %{
-            "name" => "Evening",
-            "items" => [
-              %{
-                "text" => "Cook",
-                "only_insert" => "cook-dinner",
-                "highlight" => true,
-                "items" => [%{"insert" => "cook-dinner", "important" => true}]
-              }
-            ]
-          }
-        ])
-
-      doc = Builder.from_data(data)
-      monday = hd(doc.data["days"])
-      refute Map.has_key?(monday, "day_items")
-    end
-
-    test "highlight item with satisfied only_insert appears in agenda", %{data: data} do
-      data =
-        data
-        |> put_in(["days", "mon", "insertions"], [
-          %{"insertion" => "cook-dinner", "items" => ["Pasta"]}
-        ])
-        |> put_in(["daily_checklist_section", "routines"], [
-          %{
-            "name" => "Evening",
-            "items" => [
-              %{
-                "text" => "Cook",
-                "only_insert" => "cook-dinner",
-                "highlight" => true,
-                "items" => [%{"insert" => "cook-dinner", "important" => true}]
-              }
-            ]
-          }
-        ])
-
-      doc = Builder.from_data(data)
-      monday = hd(doc.data["days"])
-      assert [%{"text" => "Cook", "bold" => true}, %{"text" => "Pasta"}] = monday["day_items"]
-    end
   end
 
   # ── hint_block routines ──────────────────────────────────────────────────────

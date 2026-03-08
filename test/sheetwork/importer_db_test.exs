@@ -18,16 +18,10 @@ defmodule Sheetwork.ImporterDbTest do
       "layout" => "flow",
       "num_cols" => 3,
       "routines" => [
-        %{"name" => "Morning", "items" => ["Wake up", "Brush teeth"]}
+        %{"name" => "Morning", "items" => ["Wake up", "Brush teeth", %{"insert" => "errands"}]}
       ]
     },
-    "days" => %{
-      "mon" => %{
-        "insertions" => [
-          %{"insertion" => "errands", "items" => ["Post office", "Return books"]}
-        ]
-      }
-    },
+    "days" => %{},
     "reflection_items" => []
   }
 
@@ -66,8 +60,9 @@ defmodule Sheetwork.ImporterDbTest do
       container = monday_morning_container(saved)
       tasks = Repo.all(from t in Task, where: t.container_id == ^container.id, order_by: t.order_key)
 
-      assert length(tasks) == 2
-      assert Enum.map(tasks, & &1.text) == ["Wake up", "Brush teeth"]
+      texts = tasks |> Enum.map(& &1.text) |> Enum.reject(&is_nil/1)
+      assert "Wake up" in texts
+      assert "Brush teeth" in texts
     end
 
     test "insertion container is created but starts empty (tasks are DB-owned)" do

@@ -202,14 +202,13 @@ defmodule Sheetwork.Importer do
     day_tag_names = compute_day_tag_names(date, day_config)
     day_tags = Enum.map(day_tag_names, &Map.fetch!(tag_map, &1))
 
-    insertions = build_insertions(abbrev, day_config)
     schedule = build_schedule(data, tag_map)
 
     %Day{
       date: date,
       day_of_week: dow,
       tags: day_tags,
-      insertions: insertions,
+      insertions: [],
       schedule: schedule
     }
   end
@@ -274,94 +273,6 @@ defmodule Sheetwork.Importer do
     Enum.reduce(custom, base, fn tag, acc ->
       if tag in acc, do: acc, else: acc ++ [tag]
     end)
-  end
-
-  # ── Insertions ───────────────────────────────────────────────────────────────
-
-  defp build_insertions(abbrev, day_config) do
-    entry = Map.get(day_config, abbrev, [])
-
-    case entry do
-      %{"insertions" => insertions} when is_list(insertions) ->
-        insertions
-        |> Enum.with_index(1)
-        |> Enum.map(fn {ins, _pos} ->
-          name = ins["insertion"]
-          build_insertion(name, Map.delete(ins, "insertion"))
-        end)
-
-      _ ->
-        []
-    end
-  end
-
-  defp build_insertion(name, val) do
-    {display_name, items} =
-      case val do
-        %{"name" => dn, "items" => items} -> {dn, List.wrap(items)}
-        %{"name" => dn} -> {dn, []}
-        %{"items" => items} -> {nil, List.wrap(items)}
-        list when is_list(list) -> {nil, list}
-        str when is_binary(str) -> {nil, [str]}
-        nil -> {nil, []}
-        _ -> {nil, []}
-      end
-
-    tasks =
-      items
-      |> Enum.with_index(1)
-      |> Enum.map(fn {item, pos} ->
-        item = if is_map(item) and not Map.has_key?(item, "text") and Map.has_key?(item, "name"),
-          do: Map.put(item, "text", item["name"]),
-          else: item
-        build_insertion_task(item, pos)
-      end)
-
-    %Insertion{name: name, display_name: display_name, tasks: tasks}
-  end
-
-  defp build_insertion_task(text, pos) when is_binary(text) do
-    %Task{kind: :item, order_key: order_key(pos), text: text,
-          tags: [], only_tags: [], except_tags: [], children: []}
-  end
-
-  defp build_insertion_task(%{"text" => text, "items" => sub_items} = m, pos) do
-    children =
-      sub_items
-      |> Enum.with_index(1)
-      |> Enum.map(fn
-        {s, p} when is_binary(s) ->
-          %Task{kind: :item, order_key: order_key(p), text: s, tags: [], only_tags: [], except_tags: [], children: []}
-        {sm, p} when is_map(sm) ->
-          t = sm["text"] || sm["name"]
-          %Task{
-            kind: :item, order_key: order_key(p), text: t,
-            important: Map.get(sm, "important", false), appointment: Map.get(sm, "appointment", false),
-            core_task: Map.get(sm, "core_task", false), highlight: Map.get(sm, "highlight", false),
-            tags: parse_tag_names(Map.get(sm, "tags")), short_name: sm["short"],
-            only_tags: [], except_tags: [], children: []
-          }
-      end)
-
-    %Task{
-      kind: :item, order_key: order_key(pos), text: text,
-      important: Map.get(m, "important", false), appointment: Map.get(m, "appointment", false),
-      core_task: Map.get(m, "core_task", false), highlight: Map.get(m, "highlight", false),
-      tags: parse_tag_names(Map.get(m, "tags")), requires: List.wrap(m["requires"]),
-      prefers: List.wrap(m["prefers"]), short_name: m["short"],
-      only_tags: [], except_tags: [], children: children
-    }
-  end
-
-  defp build_insertion_task(%{"text" => text} = m, pos) do
-    %Task{
-      kind: :item, order_key: order_key(pos), text: text,
-      important: Map.get(m, "important", false), appointment: Map.get(m, "appointment", false),
-      core_task: Map.get(m, "core_task", false), highlight: Map.get(m, "highlight", false),
-      tags: parse_tag_names(Map.get(m, "tags")), requires: List.wrap(m["requires"]),
-      prefers: List.wrap(m["prefers"]), short_name: m["short"],
-      only_tags: [], except_tags: [], children: []
-    }
   end
 
   # ── Schedule / routines / tasks ───────────────────────────────────────────────
@@ -777,11 +688,6 @@ defmodule Sheetwork.Importer do
 
     Repo.insert_all("day_tags", day_tag_rows)
 
-    insertions =
-      Enum.map(day.insertions, fn ins ->
-        persist_insertion(ins, saved_day.id)
-      end)
-
     {:ok, saved_schedule} = Repo.insert(%DailySchedule{day_id: saved_day.id})
 
     routines =
@@ -790,19 +696,17 @@ defmodule Sheetwork.Importer do
       end)
 
     # Ensure insertion records exist for every slot referenced in the routines.
-    # A routine may have {:slot, slot_name} tasks that reference insertion names
-    # which aren't explicitly listed in the YAML day config — those need empty
-    # insertion containers so the UI can accept dropped tasks.
-    slot_names = routines |> Enum.flat_map(&collect_routine_slot_names/1) |> Enum.uniq()
+    # Use the in-memory routines (before DB persist) since they have tasks populated.
+    slot_names =
+      day.schedule.routines
+      |> Enum.flat_map(&collect_routine_slot_names/1)
+      |> Enum.uniq()
+
     Enum.each(slot_names, fn name ->
       persist_insertion(%Insertion{name: name, display_name: nil, tasks: []}, saved_day.id)
     end)
 
-    %{
-      saved_day
-      | insertions: insertions,
-        schedule: %{saved_schedule | routines: routines}
-    }
+    %{saved_day | schedule: %{saved_schedule | routines: routines}}
   end
 
   defp persist_reflection_prompt(%ReflectionPrompt{} = prompt, week_id, _tag_map) do

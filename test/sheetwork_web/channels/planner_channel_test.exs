@@ -16,13 +16,9 @@ defmodule SheetworkWeb.PlannerChannelTest do
     "daily_checklist_section" => %{
       "layout" => "flow",
       "num_cols" => 3,
-      "routines" => [%{"name" => "Morning", "items" => ["Wake up"]}]
+      "routines" => [%{"name" => "Morning", "items" => ["Wake up", %{"insert" => "errands"}]}]
     },
-    "days" => %{
-      "mon" => %{
-        "insertions" => [%{"insertion" => "errands"}]
-      }
-    },
+    "days" => %{},
     "slot_targets" => %{
       "inbox" => %{"scope" => "week"}
     },

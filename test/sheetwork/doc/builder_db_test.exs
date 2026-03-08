@@ -50,13 +50,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         }
       ]
     },
-    "days" => %{
-      "mon" => %{
-        "insertions" => [
-          %{"insertion" => "errands", "items" => ["Post office", %{"text" => "Dentist", "appointment" => true}]}
-        ]
-      }
-    },
+    "days" => %{},
     "reflection_items" => ["What went well?"]
   }
 

@@ -19,47 +19,6 @@ defmodule Sheetwork.ImporterTest do
     "reflection_items" => []
   }
 
-  describe "parse_weekly_map/1 — insertion item flags" do
-    test "plain string item has false for all flags" do
-      data = put_in(@base_data, ["days"], %{
-        "mon" => %{"insertions" => [%{"insertion" => "tasks", "items" => ["Buy milk"]}]}
-      })
-      {:ok, week} = Importer.parse_weekly_map(data)
-      monday = Enum.find(week.days, &(&1.day_of_week == 1))
-      task = monday.insertions |> hd() |> Map.fetch!(:tasks) |> hd()
-      assert %Task{text: "Buy milk", appointment: false, core_task: false} = task
-    end
-
-    test "appointment flag is parsed from dict item" do
-      data = put_in(@base_data, ["days"], %{
-        "mon" => %{"insertions" => [%{"insertion" => "tasks", "items" => [%{"text" => "Doctor", "appointment" => true}]}]}
-      })
-      {:ok, week} = Importer.parse_weekly_map(data)
-      monday = Enum.find(week.days, &(&1.day_of_week == 1))
-      task = monday.insertions |> hd() |> Map.fetch!(:tasks) |> hd()
-      assert %Task{text: "Doctor", appointment: true, core_task: false} = task
-    end
-
-    test "core_task flag is parsed from dict item" do
-      data = put_in(@base_data, ["days"], %{
-        "mon" => %{"insertions" => [%{"insertion" => "tasks", "items" => [%{"text" => "Main thing", "core_task" => true}]}]}
-      })
-      {:ok, week} = Importer.parse_weekly_map(data)
-      monday = Enum.find(week.days, &(&1.day_of_week == 1))
-      task = monday.insertions |> hd() |> Map.fetch!(:tasks) |> hd()
-      assert %Task{text: "Main thing", appointment: false, core_task: true} = task
-    end
-
-    test "both flags parsed when both set" do
-      data = put_in(@base_data, ["days"], %{
-        "mon" => %{"insertions" => [%{"insertion" => "tasks", "items" => [%{"text" => "Class", "appointment" => true, "core_task" => true}]}]}
-      })
-      {:ok, week} = Importer.parse_weekly_map(data)
-      monday = Enum.find(week.days, &(&1.day_of_week == 1))
-      task = monday.insertions |> hd() |> Map.fetch!(:tasks) |> hd()
-      assert %Task{text: "Class", appointment: true, core_task: true} = task
-    end
-  end
 
   describe "parse_weekly_map/1 — routine tasks" do
     test "routine items become Task structs with kind :item" do
