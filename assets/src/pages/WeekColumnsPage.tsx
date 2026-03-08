@@ -119,8 +119,10 @@ function AddTaskInput({ onAdd, onDone, onEscape, initialValue }: {
 
 // ── Slot section ──────────────────────────────────────────────────────────────
 
-function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, onAddTask }: {
-  slot: Slot; phantom: SlotItem | null; isHighlighted: boolean; isExcluded: boolean; showEmpty: boolean; onAddTask: (slotId: string, text: string) => void
+function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, onAddTask, onHoverItem }: {
+  slot: Slot; phantom: SlotItem | null; isHighlighted: boolean; isExcluded: boolean; showEmpty: boolean
+  onAddTask: (slotId: string, text: string) => void
+  onHoverItem: (id: string | null) => void
 }) {
   const { setNodeRef } = useDroppable({ id: slot.id, disabled: isExcluded })
   const [adding, setAdding] = useState(false)
@@ -147,7 +149,9 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
         <SortableContext items={slot.items.map(i => i.id)} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-1 pb-4">
             {slot.items.map(item => (
-              <SortableTaskItem key={item.id} id={item.id} text={item.text} important={item.important} disabled={isExcluded} />
+              <div key={item.id} onMouseEnter={() => onHoverItem(item.id)} onMouseLeave={() => onHoverItem(null)}>
+                <SortableTaskItem id={item.id} text={item.text} important={item.important} disabled={isExcluded} />
+              </div>
             ))}
             {phantom && <DropPlaceholder text={phantom.text} />}
             {adding
@@ -168,7 +172,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
 
 // ── Day column ────────────────────────────────────────────────────────────────
 
-function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, setOpenTagId, onAddTask }: {
+function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, setOpenTagId, onAddTask, onHoverItem }: {
   col: DayCol
   showEmpty: boolean
   dragSourceSlotId: string | null
@@ -176,6 +180,7 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
   openTagId: string | null
   setOpenTagId: (id: string | null) => void
   onAddTask: (slotId: string, text: string) => void
+  onHoverItem: (id: string | null) => void
 }) {
   const reqTags = activeItem?.requires ?? []
   const prefTags = activeItem?.prefers ?? []
@@ -248,7 +253,7 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
           const isExcluded = activeItem !== null && reqTags.length > 0 && !reqOk && slot.id !== dragSourceSlotId
           return (
             <div key={slot.id} className={mt}>
-              <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isExcluded={isExcluded} showEmpty={showEmpty} onAddTask={onAddTask} />
+              <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isExcluded={isExcluded} showEmpty={showEmpty} onAddTask={onAddTask} onHoverItem={onHoverItem} />
             </div>
           )
         })}
@@ -266,6 +271,25 @@ export default function WeekColumnsPage() {
   const [dragSourceSlotId, setDragSourceSlotId] = useState<string | null>(null)
   const [showEmpty, setShowEmpty] = useState(true)
   const [openTagId, setOpenTagId] = useState<string | null>(null)
+
+  const hoveredItemId = useRef<string | null>(null)
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'c' && hoveredItemId.current && !(e.target instanceof HTMLInputElement)) {
+        deleteTask(hoveredItemId.current)
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
+
+  function deleteTask(itemId: string) {
+    setCols(prev => prev.map(col => ({
+      ...col,
+      slots: col.slots.map(slot => ({ ...slot, items: slot.items.filter(it => it.id !== itemId) })),
+    })))
+  }
 
   function addTask(slotId: string, text: string) {
     setCols(prev => prev.map(col => ({
@@ -404,7 +428,7 @@ export default function WeekColumnsPage() {
           {isLoading && <div className="text-base-content/40 text-sm">Loading…</div>}
           {isError && <div className="text-error text-sm">Failed to load week.</div>}
           {cols.map(col => (
-            <DayColumn key={col.id} col={col} showEmpty={showEmpty} dragSourceSlotId={dragSourceSlotId} activeItem={activeItem} openTagId={openTagId} setOpenTagId={setOpenTagId} onAddTask={addTask}  />
+            <DayColumn key={col.id} col={col} showEmpty={showEmpty} dragSourceSlotId={dragSourceSlotId} activeItem={activeItem} openTagId={openTagId} setOpenTagId={setOpenTagId} onAddTask={addTask} onHoverItem={(id) => { hoveredItemId.current = id }} />
           ))}
         </div>
       </WeekLayout>
