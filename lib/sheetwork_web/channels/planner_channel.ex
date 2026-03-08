@@ -104,6 +104,7 @@ defmodule SheetworkWeb.PlannerChannel do
     week = WeekSerializer.load_week(socket.assigns.start_date)
     payload = %{week: WeekSerializer.week_json(week)}
     broadcast!(socket, "week_updated", payload)
+    Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: socket.assigns.start_date})
     {:reply, {:ok, payload}, socket}
   end
 
