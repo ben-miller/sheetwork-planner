@@ -24,6 +24,9 @@ type DayCol = { id: string; header: string; slots: Slot[]; tags: string[]; agend
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
+const INLAID_BOX = 'rounded-lg border border-base-300/70 bg-base-200/50 shadow-inner'
+const INLAID_LABEL = 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center leading-none px-2'
+
 function sortedItems(tasks: { order_key: string; text: string; important?: boolean; requires?: string[]; prefers?: string[] }[], prefix: string): SlotItem[] {
   return [...tasks]
     .sort((a, b) => a.order_key.localeCompare(b.order_key))
@@ -32,8 +35,8 @@ function sortedItems(tasks: { order_key: string; text: string; important?: boole
 
 // ── Slot matching ──────────────────────────────────────────────────────────────
 
-function satisfies(offers: string[], needed: string[]) { return needed.every(r => offers.includes(r)) }
-function preferred(offers: string[], wanted: string[]) { return wanted.length > 0 && wanted.some(p => offers.includes(p)) }
+function satisfies(offers: string[], needed: string[]) { return offers.includes('*') || needed.every(r => offers.includes(r)) }
+function preferred(offers: string[], wanted: string[]) { return wanted.length > 0 && (offers.includes('*') || wanted.some(p => offers.includes(p))) }
 
 function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<string, SlotRegistryCfg>): DayCol[] {
   const inbox = week.week_slots.find(s => s.slot_type === 'inbox')
@@ -41,7 +44,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
 
   const inboxCol: DayCol = {
     id: 'inbox', header: 'Inbox',
-    slots: [{ id: 'inbox-slot', label: 'Inbox', items: sortedItems(inbox?.tasks ?? [], 'inbox'), offers: [] }],
+    slots: [{ id: 'inbox-slot', label: 'Inbox', items: sortedItems(inbox?.tasks ?? [], 'inbox'), offers: ['*'] }],
     tags: [], agendaItems: [],
   }
 
@@ -59,8 +62,8 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
   })
 
   const nextCol: DayCol = {
-    id: 'next-week', header: 'Next week',
-    slots: [{ id: 'next-slot', label: 'Next week', items: sortedItems(nextInbox?.tasks ?? [], 'next'), offers: [] }],
+    id: 'next-week', header: 'Next Week',
+    slots: [{ id: 'next-slot', label: 'Next Week', items: sortedItems(nextInbox?.tasks ?? [], 'next'), offers: ['*'] }],
     tags: [], agendaItems: [],
   }
 
@@ -84,14 +87,46 @@ function Column({ label, badge, children }: { label: string; badge?: ReactNode; 
   )
 }
 
+// ── Add task input ────────────────────────────────────────────────────────────
+
+function AddTaskInput({ onAdd, onDone }: { onAdd: (text: string) => void; onDone: () => void }) {
+  const [text, setText] = useState('')
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => { ref.current?.focus() }, [])
+
+  const commit = () => {
+    if (text.trim()) onAdd(text.trim())
+    setText('')
+    onDone()
+  }
+
+  return (
+    <div className="font-libertinus text-base leading-tight px-2 py-1 rounded-lg border border-base-300 bg-base-100">
+      <input
+        ref={ref}
+        value={text}
+        onChange={e => setText(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { setText(''); onDone() } }}
+        onBlur={commit}
+        placeholder="New task…"
+        className="w-full bg-transparent outline-none placeholder:text-base-content/30"
+      />
+    </div>
+  )
+}
+
 // ── Slot section ──────────────────────────────────────────────────────────────
 
-function DroppableSlot({ slot, phantom, isHighlighted, isDisabled, isDimmed }: { slot: Slot; phantom: SlotItem | null; isHighlighted: boolean; isDisabled: boolean; isDimmed: boolean }) {
+function DroppableSlot({ slot, phantom, isHighlighted, isDisabled, isDimmed, showEmpty, onAddTask }: {
+  slot: Slot; phantom: SlotItem | null; isHighlighted: boolean; isDisabled: boolean; isDimmed: boolean; showEmpty: boolean; onAddTask: (slotId: string, text: string) => void
+}) {
   const { setNodeRef } = useDroppable({ id: slot.id, disabled: isDisabled })
+  const [adding, setAdding] = useState(false)
   const hasTasks = slot.items.length > 0
   const showFull = hasTasks || phantom != null
   const glowClass = isHighlighted ? 'ring-2 ring-blue-400 shadow-[0_0_10px_2px_rgba(96,165,250,0.45)]' : ''
   const dimClass = isDimmed ? 'opacity-30' : ''
+  const add = (text: string) => onAddTask(slot.id, text)
 
   if (isDisabled) {
     return (
@@ -112,7 +147,8 @@ function DroppableSlot({ slot, phantom, isHighlighted, isDisabled, isDimmed }: {
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-lg overflow-hidden ${glowClass} ${dimClass} ${showFull ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}
+      className={`group rounded-lg overflow-hidden ${glowClass} ${dimClass} ${showFull ? 'bg-base-100' : adding ? 'bg-base-100 border border-base-300/70' : 'border border-base-300/70 hover:border-dashed bg-base-200/50 shadow-inner cursor-pointer'}`}
+      onClick={!showFull && !adding ? () => setAdding(true) : undefined}
     >
       <div className={showFull
         ? 'font-libertinus-sans text-sm font-semibold text-base-content pl-0 pr-2 pt-1 pb-1'
@@ -127,8 +163,17 @@ function DroppableSlot({ slot, phantom, isHighlighted, isDisabled, isDimmed }: {
               <SortableTaskItem key={item.id} id={item.id} text={item.text} important={item.important} />
             ))}
             {phantom && <DropPlaceholder text={phantom.text} />}
+            {adding
+              ? <AddTaskInput onAdd={add} onDone={() => setAdding(false)} />
+              : showEmpty && <div onClick={() => setAdding(true)} className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:text-base-content/55`}>+</div>
+            }
           </div>
         </SortableContext>
+      )}
+      {!showFull && adding && (
+        <div className="px-2 pb-1">
+          <AddTaskInput onAdd={add} onDone={() => setAdding(false)} />
+        </div>
       )}
     </div>
   )
@@ -136,13 +181,14 @@ function DroppableSlot({ slot, phantom, isHighlighted, isDisabled, isDimmed }: {
 
 // ── Day column ────────────────────────────────────────────────────────────────
 
-function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, setOpenTagId }: {
+function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, setOpenTagId, onAddTask }: {
   col: DayCol
   showEmpty: boolean
   dragSourceSlotId: string | null
   activeItem: SlotItem | null
   openTagId: string | null
   setOpenTagId: (id: string | null) => void
+  onAddTask: (slotId: string, text: string) => void
 }) {
   const reqTags = activeItem?.requires ?? []
   const prefTags = activeItem?.prefers ?? []
@@ -219,7 +265,7 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
           const isDimmed = activeItem !== null && !isDisabled && !isHighlighted && slot.id !== dragSourceSlotId && hasConstraints
           return (
             <div key={slot.id} className={mt}>
-              <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isDisabled={isDisabled} isDimmed={isDimmed} />
+              <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isDisabled={isDisabled} isDimmed={isDimmed} showEmpty={showEmpty} onAddTask={onAddTask} />
             </div>
           )
         })}
@@ -237,6 +283,17 @@ export default function WeekColumnsPage() {
   const [dragSourceSlotId, setDragSourceSlotId] = useState<string | null>(null)
   const [showEmpty, setShowEmpty] = useState(true)
   const [openTagId, setOpenTagId] = useState<string | null>(null)
+
+  function addTask(slotId: string, text: string) {
+    setCols(prev => prev.map(col => ({
+      ...col,
+      slots: col.slots.map(slot => {
+        if (slot.id !== slotId) return slot
+        const newItem: SlotItem = { id: `tmp-${Date.now()}-${Math.random()}`, text, requires: [], prefers: [] }
+        return { ...slot, items: [...slot.items, newItem] }
+      }),
+    })))
+  }
 
   const { data: week, isLoading, isError } = useQuery({
     queryKey: ['weeks', startDate],
@@ -339,7 +396,7 @@ export default function WeekColumnsPage() {
     const dst = findSlotForItem(overId)
     if (!src || !dst || src.slot.id !== dst.slot.id) return
 
-    // Enforce requires constraint
+    // Enforce requires constraint (day columns only)
     if (currentItem) {
       const req = currentItem.requires ?? []
       if (req.length > 0 && !satisfies(dst.slot.offers, req)) return
@@ -373,7 +430,7 @@ export default function WeekColumnsPage() {
           {isLoading && <div className="text-base-content/40 text-sm">Loading…</div>}
           {isError && <div className="text-error text-sm">Failed to load week.</div>}
           {cols.map(col => (
-            <DayColumn key={col.id} col={col} showEmpty={showEmpty} dragSourceSlotId={dragSourceSlotId} activeItem={activeItem} openTagId={openTagId} setOpenTagId={setOpenTagId} />
+            <DayColumn key={col.id} col={col} showEmpty={showEmpty} dragSourceSlotId={dragSourceSlotId} activeItem={activeItem} openTagId={openTagId} setOpenTagId={setOpenTagId} onAddTask={addTask}  />
           ))}
         </div>
       </WeekLayout>
