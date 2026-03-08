@@ -4,11 +4,11 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Eye, EyeOff, Tag, Plus } from 'lucide-react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
-import { joinPlannerChannel, type PlannerPush } from '../api/planner_channel'
+import { joinPlannerChannel, dndDebug, type PlannerPush } from '../api/planner_channel'
 import type { Week, SlotRegistryCfg } from '../types'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
-  pointerWithin, useDroppable, type DragStartEvent, type DragOverEvent, type DragEndEvent,
+  pointerWithin, closestCenter, useDroppable, type DragStartEvent, type DragOverEvent, type DragEndEvent,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
 import { TaskCard, SortableTaskItem, DropPlaceholder } from '../components/TaskDnd'
@@ -67,7 +67,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
   const nextContainerId = nextInbox?.container_id ?? 0
   const nextCol: DayCol = {
     id: 'next-week', header: 'Next Week',
-    slots: [{ id: 'next-slot', containerId: nextContainerId, label: 'Next Week', items: sortedItems(nextInbox?.tasks ?? [], 'next'), offers: ['*'] }],
+    slots: nextContainerId ? [{ id: 'next-slot', containerId: nextContainerId, label: 'Next Week', items: sortedItems(nextInbox?.tasks ?? [], 'next'), offers: ['*'] }] : [],
     tags: [], agendaItems: [],
   }
 
@@ -412,16 +412,30 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
 
 export default function WeekColumnsPage() {
   const { startDate } = useParams<{ startDate: string }>()
-  const [cols, setCols] = useState<DayCol[]>([])
-  const [activeItem, setActiveItem] = useState<SlotItem | null>(null)
-  const [dragSourceSlotId, setDragSourceSlotId] = useState<string | null>(null)
+  const [cols, _setCols] = useState<DayCol[]>([])
+  const [activeItem, _setActiveItem] = useState<SlotItem | null>(null)
+  const activeItemRef = useRef<SlotItem | null>(null)
+  const setActiveItem = (item: SlotItem | null) => { activeItemRef.current = item; _setActiveItem(item) }
+
+  const [dragSourceSlotId, _setDragSourceSlotId] = useState<string | null>(null)
+  const dragSourceSlotIdRef = useRef<string | null>(null)
+  const setDragSourceSlotId = (id: string | null) => { dragSourceSlotIdRef.current = id; _setDragSourceSlotId(id) }
   const [showEmpty, setShowEmpty] = useState(true)
   const [openTagId, setOpenTagId] = useState<string | null>(null)
 
   const [editingItem, setEditingItem] = useState<SlotItem | null>(null)
   const hoveredItemId = useRef<string | null>(null)
-  const dragDstRef = useRef<{ containerId: number; position: number } | null>(null)
+  const colsRef = useRef<DayCol[]>([])
   const pushRef = useRef<PlannerPush | null>(null)
+
+  // Keep colsRef in sync so drag handlers always have current state
+  const setCols = (updater: DayCol[] | ((prev: DayCol[]) => DayCol[])) => {
+    _setCols(prev => {
+      const next = typeof updater === 'function' ? updater(prev) : updater
+      colsRef.current = next
+      return next
+    })
+  }
 
   useEffect(() => {
     if (!startDate) return
@@ -520,85 +534,91 @@ export default function WeekColumnsPage() {
     const found = findSlotForItem(String(active.id))
     setActiveItem(found?.slot.items.find(it => it.id === String(active.id)) ?? null)
     setDragSourceSlotId(found?.slot.id ?? null)
-    dragDstRef.current = null
   }
 
   function onDragOver({ active, over }: DragOverEvent) {
     if (!over) return
     const activeId = String(active.id)
     const overId = String(over.id)
-    if (activeId === overId) return
 
     const src = findSlotForItem(activeId)
     if (!src) return
 
-    // over is either a slot id or an item id
-    const dstBySlot = findSlotById(overId)
-    const dstByItem = findSlotForItem(overId)
-    const dst = dstBySlot ?? dstByItem
+    const dst = findSlotById(overId) ?? findSlotForItem(overId)
     if (!dst || src.slot.id === dst.slot.id) return
-    if (activeItem && !satisfies(dst.slot.offers, activeItem.requires)) return
+    if (activeItemRef.current && !satisfies(dst.slot.offers, activeItemRef.current.requires)) return
 
-    // Cross-slot move
     const item = src.slot.items.find(it => it.id === activeId)!
-    const dstItemIdx = dst.slot.items.findIndex(it => it.id === overId)
-    const insertAt = dstItemIdx === -1 ? dst.slot.items.length : dstItemIdx
+    const overIndex = dst.slot.items.findIndex(it => it.id === overId)
 
-    if (dst.slot.containerId) {
-      dragDstRef.current = { containerId: dst.slot.containerId, position: insertAt + 1 }
-    }
+    // Determine insert position using pointer position relative to over item
+    const isBelowOverItem = over.rect && active.rect.current.translated &&
+      active.rect.current.translated.top > over.rect.top + over.rect.height
+    const newIndex = overIndex >= 0 ? overIndex + (isBelowOverItem ? 1 : 0) : dst.slot.items.length
 
     setCols(prev => prev.map(col => ({
       ...col,
       slots: col.slots.map(slot => {
         if (slot.id === src.slot.id) return { ...slot, items: slot.items.filter(it => it.id !== activeId) }
         if (slot.id === dst.slot.id) {
-          const next = [...slot.items]
-          next.splice(insertAt, 0, item)
+          const next = slot.items.filter(it => it.id !== activeId)
+          next.splice(newIndex, 0, item)
           return { ...slot, items: next }
         }
         return slot
       }),
     })))
-
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
-    const currentItem = activeItem
-    const dst = dragDstRef.current
-    dragDstRef.current = null
+    const currentItem = activeItemRef.current
+    const srcSlotId = dragSourceSlotIdRef.current
     setActiveItem(null)
     setDragSourceSlotId(null)
-    if (!over) return
+
+    const log = (msg: string) => { if (dndDebug()) pushRef.current?.('log', { msg }) }
+
+    if (!over) { log('no over'); return }
+    if (!currentItem) { log('no currentItem'); return }
     const activeId = String(active.id)
     const overId = String(over.id)
-    if (activeId === overId) return
 
-    if (dst) {
-      // Cross-slot: already moved visually by onDragOver, just persist
-      if (currentItem) pushRef.current?.('move_task', { task_id: currentItem.taskId, dst_container_id: dst.containerId, position: dst.position })
+    // Find where the item actually is now (colsRef is always current)
+    let finalSlot: Slot | null = null
+    let finalIdx = -1
+    for (const col of colsRef.current) {
+      for (const slot of col.slots) {
+        const idx = slot.items.findIndex(it => it.id === activeId)
+        if (idx !== -1) { finalSlot = slot; finalIdx = idx; break }
+      }
+      if (finalSlot) break
+    }
+    if (!finalSlot) { log(`item not found in colsRef: ${activeId}`); return }
+    if (!finalSlot.containerId) { log(`no containerId: ${finalSlot.id}`); return }
+    log(`finalSlot=${finalSlot.id} src=${srcSlotId} idx=${finalIdx} taskId=${currentItem.taskId}`)
+
+    if (finalSlot.id !== srcSlotId) {
+      // Cross-slot: onDragOver already positioned the item correctly in colsRef
+      log(`cross-slot pos=${finalIdx + 1}`)
+      pushRef.current?.('move_task', { task_id: currentItem.taskId, dst_container_id: finalSlot.containerId, position: finalIdx + 1 })
       return
     }
 
-    // Within-slot reorder only (cross-slot handled by onDragOver)
-    const src = findSlotForItem(activeId)
-    const dstSlot = findSlotForItem(overId)
-    if (!src || !dstSlot || src.slot.id !== dstSlot.slot.id) return
-    if (currentItem && !satisfies(dstSlot.slot.offers, currentItem.requires)) return
-
+    // Within-slot reorder
+    if (!satisfies(finalSlot.offers, currentItem.requires)) return
+    const overIdx = finalSlot.items.findIndex(it => it.id === overId)
+    const endIdx = finalSlot.items.length - 1
+    const newIdx = overIdx >= 0 ? overIdx : endIdx
+    if (newIdx === finalIdx) return
     setCols(prev => prev.map(col => ({
       ...col,
       slots: col.slots.map(slot => {
-        if (slot.id !== src.slot.id) return slot
-        const oldIdx = slot.items.findIndex(it => it.id === activeId)
-        const newIdx = slot.items.findIndex(it => it.id === overId)
-        return { ...slot, items: arrayMove(slot.items, oldIdx, newIdx) }
+        if (slot.id !== finalSlot!.id) return slot
+        return { ...slot, items: arrayMove(slot.items, finalIdx, newIdx) }
       }),
     })))
-    if (currentItem) {
-      const newIdx = src.slot.items.findIndex(it => it.id === overId)
-      if (newIdx >= 0) pushRef.current?.('move_task', { task_id: currentItem.taskId, dst_container_id: src.slot.containerId, position: newIdx + 1 })
-    }
+    log(`within-slot pos=${newIdx + 1}`)
+    pushRef.current?.('move_task', { task_id: currentItem.taskId, dst_container_id: finalSlot.containerId, position: newIdx + 1 })
   }
 
   const toggleEmpty = (
@@ -612,7 +632,7 @@ export default function WeekColumnsPage() {
   )
 
   return (
-    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => { setActiveItem(null); setDragSourceSlotId(null) }}>
       <WeekLayout actions={toggleEmpty}>
         <div className="flex h-full overflow-hidden gap-2 p-4">
           {isLoading && <div className="text-base-content/40 text-sm">Loading…</div>}

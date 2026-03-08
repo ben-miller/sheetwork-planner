@@ -10,7 +10,8 @@ defmodule SheetworkWeb.PlannerChannel do
 
   @impl true
   def join("planner:" <> start_date, _params, socket) do
-    {:ok, assign(socket, :start_date, start_date)}
+    debug = Application.get_env(:sheetwork, :dnd_debug, false)
+    {:ok, %{debug: debug}, assign(socket, :start_date, start_date)}
   end
 
   # ── move_task ─────────────────────────────────────────────────────────────────
@@ -20,8 +21,7 @@ defmodule SheetworkWeb.PlannerChannel do
   def handle_in("move_task", %{"task_id" => task_id, "dst_container_id" => dst_container_id, "position" => position}, socket)
       when is_integer(dst_container_id) and dst_container_id > 0 do
     with {:ok, task} <- fetch_task(task_id),
-         order_key = next_order_key(dst_container_id, position),
-         {:ok, _} <- task |> Ecto.Changeset.change(container_id: dst_container_id, order_key: order_key) |> Repo.update() do
+         {:ok, _} <- move_and_reorder(task, dst_container_id, position) do
       broadcast_and_reply(socket)
     else
       {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
@@ -30,6 +30,12 @@ defmodule SheetworkWeb.PlannerChannel do
 
   def handle_in("move_task", _payload, socket) do
     {:reply, {:error, %{reason: "invalid container_id"}}, socket}
+  end
+
+  def handle_in("log", %{"msg" => msg}, socket) do
+    require Logger
+    Logger.debug("[planner-fe] #{msg}")
+    {:noreply, socket}
   end
 
   # ── delete_task ───────────────────────────────────────────────────────────────
@@ -48,7 +54,8 @@ defmodule SheetworkWeb.PlannerChannel do
   # Payload: %{"container_id" => id, "text" => string}
 
   def handle_in("add_task", %{"container_id" => container_id, "text" => text}, socket) do
-    order_key = next_order_key(container_id, :end)
+    count = Repo.one(from t in Task, where: t.container_id == ^container_id and is_nil(t.parent_id), select: count(t.id))
+    order_key = Importer.order_key(count + 1)
 
     case Repo.insert(%Task{
       kind: :item,
@@ -100,16 +107,43 @@ defmodule SheetworkWeb.PlannerChannel do
     {:reply, {:ok, payload}, socket}
   end
 
-  # Returns an order_key that places the task at the given position (1-based) within the container.
-  # Pass :end to append after all existing tasks.
-  defp next_order_key(container_id, :end) do
-    count = Repo.one(from t in Task, where: t.container_id == ^container_id and is_nil(t.parent_id), select: count(t.id))
-    Importer.order_key(count + 1)
-  end
+  # Move task to dst_container at position (1-based), then rewrite all order_keys.
+  # Uses a two-phase update to avoid unique constraint violations:
+  # Phase 1: offset existing keys by +100000 (clears the 000001-000999 range)
+  # Phase 2: assign final sequential keys into the now-clear range
+  defp move_and_reorder(task, dst_container_id, position) do
+    Repo.transaction(fn ->
+      # Phase 1: offset all existing tasks in destination (except the moved task)
+      Repo.update_all(
+        from(t in Task,
+          where: t.container_id == ^dst_container_id and is_nil(t.parent_id) and t.id != ^task.id,
+          update: [set: [order_key: fragment("(order_key::integer + 100000)::varchar")]]),
+        []
+      )
 
-  defp next_order_key(_container_id, position) when is_integer(position) and position >= 1 do
-    Importer.order_key(position)
-  end
+      # Move the task with a safe key below the offset range
+      {:ok, task} =
+        task
+        |> Ecto.Changeset.change(container_id: dst_container_id, order_key: "000000")
+        |> Repo.update()
 
-  defp next_order_key(container_id, _), do: next_order_key(container_id, :end)
+      # Fetch others in their new (offset) order
+      others =
+        Repo.all(
+          from t in Task,
+            where: t.container_id == ^dst_container_id and is_nil(t.parent_id) and t.id != ^task.id,
+            order_by: t.order_key
+        )
+
+      pos = position |> max(1) |> min(length(others) + 1)
+      ordered = List.insert_at(others, pos - 1, task)
+
+      # Phase 2: assign final sequential keys (all < 100001, so no conflict with offset keys)
+      Enum.each(Enum.with_index(ordered, 1), fn {t, i} ->
+        Repo.update_all(from(tt in Task, where: tt.id == ^t.id), set: [order_key: Importer.order_key(i)])
+      end)
+
+      task
+    end)
+  end
 end
