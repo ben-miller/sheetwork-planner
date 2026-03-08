@@ -89,16 +89,15 @@ function Column({ label, badge, children }: { label: string; badge?: ReactNode; 
 
 // ── Add task input ────────────────────────────────────────────────────────────
 
-function AddTaskInput({ onAdd, onDone }: { onAdd: (text: string) => void; onDone: () => void }) {
-  const [text, setText] = useState('')
+function AddTaskInput({ onAdd, onDone, onEscape, initialValue }: {
+  onAdd: (text: string) => void
+  onDone: (remaining: string) => void
+  onEscape: (draft: string) => void
+  initialValue: string
+}) {
+  const [text, setText] = useState(initialValue)
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => { ref.current?.focus() }, [])
-
-  const commit = () => {
-    if (text.trim()) onAdd(text.trim())
-    setText('')
-    onDone()
-  }
 
   return (
     <div className="font-libertinus text-base leading-tight px-2 py-1 rounded-lg border border-base-300 bg-base-100">
@@ -106,8 +105,11 @@ function AddTaskInput({ onAdd, onDone }: { onAdd: (text: string) => void; onDone
         ref={ref}
         value={text}
         onChange={e => setText(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') { setText(''); onDone() } }}
-        onBlur={commit}
+        onKeyDown={e => {
+          if (e.key === 'Enter') { if (text.trim()) onAdd(text.trim()); setText('') }
+          if (e.key === 'Escape') { onEscape(text); }
+        }}
+        onBlur={() => { if (text.trim()) onAdd(text.trim()); onDone('') }}
         placeholder="New task…"
         className="w-full bg-transparent outline-none placeholder:text-base-content/30"
       />
@@ -122,6 +124,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
 }) {
   const { setNodeRef } = useDroppable({ id: slot.id, disabled: isExcluded })
   const [adding, setAdding] = useState(false)
+  const [draft, setDraft] = useState('')
   const hasTasks = slot.items.length > 0
   const showFull = hasTasks || phantom != null
   const glowClass = isHighlighted ? 'ring-2 ring-blue-400 shadow-[0_0_10px_2px_rgba(96,165,250,0.45)]' : ''
@@ -148,7 +151,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
             ))}
             {phantom && <DropPlaceholder text={phantom.text} />}
             {adding
-              ? <AddTaskInput onAdd={add} onDone={() => setAdding(false)} />
+              ? <AddTaskInput onAdd={add} onDone={(r) => { setDraft(r); setAdding(false) }} onEscape={(d) => { setDraft(d); setAdding(false) }} initialValue={draft} />
               : showEmpty && <div onClick={() => setAdding(true)} className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:text-base-content/55`}>+</div>
             }
           </div>
@@ -156,7 +159,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
       )}
       {!showFull && adding && (
         <div className="px-2 pb-1">
-          <AddTaskInput onAdd={add} onDone={() => setAdding(false)} />
+          <AddTaskInput onAdd={add} onDone={(r) => { setDraft(r); setAdding(false) }} onEscape={(d) => { setDraft(d); setAdding(false) }} initialValue={draft} />
         </div>
       )}
     </div>
