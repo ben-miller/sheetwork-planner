@@ -7,10 +7,10 @@ import { fetchWeek, fetchWeeks } from '../api/weeks'
 import type { Week, SlotRegistryCfg } from '../types'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
-  closestCorners, useDroppable, type DragStartEvent, type DragOverEvent, type DragEndEvent,
+  pointerWithin, useDroppable, type DragStartEvent, type DragOverEvent, type DragEndEvent,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
-import { TaskCard, SortableTaskItem } from '../components/TaskDnd'
+import { TaskCard, SortableTaskItem, DropPlaceholder } from '../components/TaskDnd'
 import WeekLayout from '../components/WeekLayout'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -80,40 +80,48 @@ function Column({ label, badge, children }: { label: string; badge?: ReactNode; 
 
 // ── Slot section ──────────────────────────────────────────────────────────────
 
-function DroppableSlot({ slot }: { slot: Slot }) {
+function DroppableSlot({ slot, phantom }: { slot: Slot; phantom: SlotItem | null }) {
   const { setNodeRef } = useDroppable({ id: slot.id })
   const hasTasks = slot.items.length > 0
+  const showFull = hasTasks || phantom != null
   return (
-    <div className={`rounded-lg overflow-hidden ${hasTasks ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}>
-      <div className={hasTasks
+    <div
+      ref={setNodeRef}
+      className={`rounded-lg overflow-hidden ${showFull ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}
+    >
+      <div className={showFull
         ? 'font-libertinus-sans text-sm font-semibold text-base-content pl-0 pr-2 pt-1 pb-1'
         : 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center px-2 py-0.5'
       }>
         {slot.label}
       </div>
-      {hasTasks && (
+      {showFull && (
         <SortableContext items={slot.items.map(i => i.id)} strategy={verticalListSortingStrategy}>
-          <div ref={setNodeRef} className="flex flex-col gap-1 pb-1">
+          <div className="flex flex-col gap-1 pb-4">
             {slot.items.map(item => (
               <SortableTaskItem key={item.id} id={item.id} text={item.text} important={item.important} />
             ))}
+            {phantom && <DropPlaceholder text={phantom.text} />}
           </div>
         </SortableContext>
       )}
-      {!hasTasks && <div ref={setNodeRef} />}
     </div>
   )
 }
 
 // ── Day column ────────────────────────────────────────────────────────────────
 
-function DayColumn({ col, showEmpty, openTagId, setOpenTagId }: {
+function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, setOpenTagId }: {
   col: DayCol
   showEmpty: boolean
+  dragSourceSlotId: string | null
+  activeItem: SlotItem | null
   openTagId: string | null
   setOpenTagId: (id: string | null) => void
 }) {
-  const visibleSlots = showEmpty ? col.slots : col.slots.filter(s => s.items.length > 0)
+  const visibleSlots = col.slots.filter(s =>
+    showEmpty || s.items.length > 0 || s.id === dragSourceSlotId
+  )
   const showTags = openTagId === col.id
   const hasPopup = col.tags.length > 0 || col.agendaItems.length > 0
   const popupRef = useRef<HTMLSpanElement>(null)
@@ -172,9 +180,11 @@ function DayColumn({ col, showEmpty, openTagId, setOpenTagId }: {
           const prevSlot = i > 0 ? visibleSlots[i - 1] : null
           const prevHasTasks = prevSlot ? prevSlot.items.length > 0 : false
           const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-5' : 'mt-1'
+          const phantom = activeItem && slot.id === dragSourceSlotId && !slot.items.some(i => i.id === activeItem.id)
+            ? activeItem : null
           return (
             <div key={slot.id} className={mt}>
-              <DroppableSlot slot={slot} />
+              <DroppableSlot slot={slot} phantom={phantom} />
             </div>
           )
         })}
@@ -189,6 +199,7 @@ export default function WeekColumnsPage() {
   const { startDate } = useParams<{ startDate: string }>()
   const [cols, setCols] = useState<DayCol[]>([])
   const [activeItem, setActiveItem] = useState<SlotItem | null>(null)
+  const [dragSourceSlotId, setDragSourceSlotId] = useState<string | null>(null)
   const [showEmpty, setShowEmpty] = useState(true)
   const [openTagId, setOpenTagId] = useState<string | null>(null)
 
@@ -236,6 +247,7 @@ export default function WeekColumnsPage() {
   function onDragStart({ active }: DragStartEvent) {
     const found = findSlotForItem(String(active.id))
     setActiveItem(found?.slot.items.find(it => it.id === String(active.id)) ?? null)
+    setDragSourceSlotId(found?.slot.id ?? null)
   }
 
   function onDragOver({ active, over }: DragOverEvent) {
@@ -274,6 +286,7 @@ export default function WeekColumnsPage() {
 
   function onDragEnd({ active, over }: DragEndEvent) {
     setActiveItem(null)
+    setDragSourceSlotId(null)
     if (!over) return
     const activeId = String(active.id)
     const overId = String(over.id)
@@ -306,13 +319,13 @@ export default function WeekColumnsPage() {
   )
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd}>
       <WeekLayout actions={toggleEmpty}>
         <div className="flex h-full overflow-hidden gap-2 p-4">
           {isLoading && <div className="text-base-content/40 text-sm">Loading…</div>}
           {isError && <div className="text-error text-sm">Failed to load week.</div>}
           {cols.map(col => (
-            <DayColumn key={col.id} col={col} showEmpty={showEmpty} openTagId={openTagId} setOpenTagId={setOpenTagId} />
+            <DayColumn key={col.id} col={col} showEmpty={showEmpty} dragSourceSlotId={dragSourceSlotId} activeItem={activeItem} openTagId={openTagId} setOpenTagId={setOpenTagId} />
           ))}
         </div>
       </WeekLayout>
