@@ -323,7 +323,8 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
 }) {
   const reqTags = activeItem?.requires ?? []
   const prefTags = activeItem?.prefers ?? []
-  const hasConstraints = reqTags.length > 0 || prefTags.length > 0
+  const hasRequires = reqTags.length > 0
+  const hasConstraints = hasRequires || prefTags.length > 0
 
   const visibleSlots = col.slots.filter(s => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId)
   const showTags = openTagId === col.id
@@ -388,7 +389,9 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
           const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-5' : 'mt-1'
           const reqOk = satisfies(slot.offers, reqTags)
           const prefOk = preferred(slot.offers, prefTags)
-          const isHighlighted = activeItem !== null && hasConstraints && reqOk && (prefTags.length === 0 || prefOk)
+          const isHighlighted = activeItem !== null && hasConstraints && (
+            hasRequires ? reqOk : prefOk
+          )
           const isExcluded = activeItem !== null && reqTags.length > 0 && !reqOk && slot.id !== dragSourceSlotId
           return (
             <div key={slot.id} className={mt}>
