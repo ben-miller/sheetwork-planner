@@ -15,8 +15,8 @@ import WeekLayout from '../components/WeekLayout'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type SlotItem = { id: string; text: string; important?: boolean }
-type Slot = { id: string; label: string; items: SlotItem[] }
+type SlotItem = { id: string; text: string; important?: boolean; requires: string[]; prefers: string[] }
+type Slot = { id: string; label: string; items: SlotItem[]; offers: string[] }
 type AgendaItem = { text: string; bold: boolean }
 type DayCol = { id: string; header: string; slots: Slot[]; tags: string[]; agendaItems: AgendaItem[] }
 
@@ -24,11 +24,16 @@ type DayCol = { id: string; header: string; slots: Slot[]; tags: string[]; agend
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
-function sortedItems(tasks: { order_key: string; text: string; important?: boolean }[], prefix: string): SlotItem[] {
+function sortedItems(tasks: { order_key: string; text: string; important?: boolean; requires?: string[]; prefers?: string[] }[], prefix: string): SlotItem[] {
   return [...tasks]
     .sort((a, b) => a.order_key.localeCompare(b.order_key))
-    .map(t => ({ id: `${prefix}:${t.order_key}`, text: t.text, important: t.important }))
+    .map(t => ({ id: `${prefix}:${t.order_key}`, text: t.text, important: t.important, requires: t.requires ?? [], prefers: t.prefers ?? [] }))
 }
+
+// ── Slot matching ──────────────────────────────────────────────────────────────
+
+function satisfies(offers: string[], needed: string[]) { return needed.every(r => offers.includes(r)) }
+function preferred(offers: string[], wanted: string[]) { return wanted.length > 0 && wanted.some(p => offers.includes(p)) }
 
 function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<string, SlotRegistryCfg>): DayCol[] {
   const inbox = week.week_slots.find(s => s.slot_type === 'inbox')
@@ -36,7 +41,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
 
   const inboxCol: DayCol = {
     id: 'inbox', header: 'Inbox',
-    slots: [{ id: 'inbox-slot', label: 'Inbox', items: sortedItems(inbox?.tasks ?? [], 'inbox') }],
+    slots: [{ id: 'inbox-slot', label: 'Inbox', items: sortedItems(inbox?.tasks ?? [], 'inbox'), offers: [] }],
     tags: [], agendaItems: [],
   }
 
@@ -48,13 +53,14 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
         id: `${name}:${day.id}`,
         label: slotRegistry[name].label ?? name,
         items: sortedItems(insertionsByName[name]?.tasks ?? [], `${name}:${day.id}`),
+        offers: slotRegistry[name].offers ?? [],
       }))
     return { id: `day-${day.id}`, header: DAY_NAMES[day.day_of_week - 1], slots, tags: day.tags, agendaItems: day.agenda_items }
   })
 
   const nextCol: DayCol = {
     id: 'next-week', header: 'Next week',
-    slots: [{ id: 'next-slot', label: 'Next week', items: sortedItems(nextInbox?.tasks ?? [], 'next') }],
+    slots: [{ id: 'next-slot', label: 'Next week', items: sortedItems(nextInbox?.tasks ?? [], 'next'), offers: [] }],
     tags: [], agendaItems: [],
   }
 
@@ -80,14 +86,32 @@ function Column({ label, badge, children }: { label: string; badge?: ReactNode; 
 
 // ── Slot section ──────────────────────────────────────────────────────────────
 
-function DroppableSlot({ slot, phantom }: { slot: Slot; phantom: SlotItem | null }) {
-  const { setNodeRef } = useDroppable({ id: slot.id })
+function DroppableSlot({ slot, phantom, isHighlighted, isDisabled }: { slot: Slot; phantom: SlotItem | null; isHighlighted: boolean; isDisabled: boolean }) {
+  const { setNodeRef } = useDroppable({ id: slot.id, disabled: isDisabled })
   const hasTasks = slot.items.length > 0
   const showFull = hasTasks || phantom != null
+  const glowClass = isHighlighted ? 'ring-2 ring-blue-400 shadow-[0_0_10px_2px_rgba(96,165,250,0.45)]' : ''
+
+  if (isDisabled) {
+    return (
+      <div ref={setNodeRef} className="invisible">
+        <div className={`rounded-lg overflow-hidden ${showFull ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}>
+          <div className={showFull
+            ? 'font-libertinus-sans text-sm font-semibold pl-0 pr-2 pt-1 pb-1'
+            : 'font-libertinus-sans small-caps text-[10px] px-2 py-0.5'
+          }>{slot.label}</div>
+          {showFull && <div className="pb-4">{slot.items.map(item => (
+            <div key={item.id} className="font-libertinus text-base leading-tight px-2 py-1">{item.text}</div>
+          ))}</div>}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-lg overflow-hidden ${showFull ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}
+      className={`rounded-lg overflow-hidden ${glowClass} ${showFull ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}
     >
       <div className={showFull
         ? 'font-libertinus-sans text-sm font-semibold text-base-content pl-0 pr-2 pt-1 pb-1'
@@ -119,6 +143,10 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
   openTagId: string | null
   setOpenTagId: (id: string | null) => void
 }) {
+  const reqTags = activeItem?.requires ?? []
+  const prefTags = activeItem?.prefers ?? []
+  const hasRequires = reqTags.length > 0
+
   const visibleSlots = col.slots.filter(s =>
     showEmpty || s.items.length > 0 || s.id === dragSourceSlotId
   )
@@ -182,9 +210,14 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
           const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-5' : 'mt-1'
           const phantom = activeItem && slot.id === dragSourceSlotId && !slot.items.some(i => i.id === activeItem.id)
             ? activeItem : null
+          const isDisabled = activeItem !== null && hasRequires && !satisfies(slot.offers, reqTags) && slot.id !== dragSourceSlotId
+          const isHighlighted = activeItem !== null && !isDisabled && (
+            (hasRequires && satisfies(slot.offers, reqTags)) ||
+            preferred(slot.offers, prefTags)
+          )
           return (
             <div key={slot.id} className={mt}>
-              <DroppableSlot slot={slot} phantom={phantom} />
+              <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isDisabled={isDisabled} />
             </div>
           )
         })}
@@ -265,6 +298,12 @@ export default function WeekColumnsPage() {
     const dst = dstBySlot ?? dstByItem
     if (!dst || src.slot.id === dst.slot.id) return
 
+    // Enforce requires constraint
+    if (activeItem) {
+      const req = activeItem.requires ?? []
+      if (req.length > 0 && !satisfies(dst.slot.offers, req)) return
+    }
+
     // Cross-slot move
     const item = src.slot.items.find(it => it.id === activeId)!
     const dstItemIdx = dst.slot.items.findIndex(it => it.id === overId)
@@ -285,6 +324,7 @@ export default function WeekColumnsPage() {
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
+    const currentItem = activeItem
     setActiveItem(null)
     setDragSourceSlotId(null)
     if (!over) return
@@ -296,6 +336,12 @@ export default function WeekColumnsPage() {
     const src = findSlotForItem(activeId)
     const dst = findSlotForItem(overId)
     if (!src || !dst || src.slot.id !== dst.slot.id) return
+
+    // Enforce requires constraint
+    if (currentItem) {
+      const req = currentItem.requires ?? []
+      if (req.length > 0 && !satisfies(dst.slot.offers, req)) return
+    }
 
     setCols(prev => prev.map(col => ({
       ...col,

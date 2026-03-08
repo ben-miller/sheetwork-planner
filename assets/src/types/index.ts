@@ -10,6 +10,8 @@ export interface Task {
   core_task: boolean
   highlight: boolean
   tags: string[]
+  requires: string[]
+  prefers: string[]
   short_name: string | null
   slot_name: string | null
   only_tags: string[]
@@ -66,6 +68,7 @@ export interface SlotRegistryCfg {
   label?: string
   scope: 'day'
   tags: string[]
+  offers: string[]
 }
 
 export interface Week {

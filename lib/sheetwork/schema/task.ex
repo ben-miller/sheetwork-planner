@@ -18,7 +18,9 @@ defmodule Sheetwork.Schema.Task do
     field :only_tags,   {:array, :string}, default: []
     field :except_tags, {:array, :string}, default: []
 
-    field :tags,       {:array, :string}, default: []
+    field :tags,     {:array, :string}, default: []
+    field :requires, {:array, :string}, default: []
+    field :prefers,  {:array, :string}, default: []
     field :short_name, :string
     field :slot_name,  :string
 
@@ -33,7 +35,7 @@ defmodule Sheetwork.Schema.Task do
     task
     |> cast(attrs, [
       :kind, :text, :order_key, :important, :appointment, :core_task, :highlight,
-      :only_insert, :only_tags, :except_tags, :tags, :short_name, :slot_name,
+      :only_insert, :only_tags, :except_tags, :tags, :requires, :prefers, :short_name, :slot_name,
       :container_id, :parent_id
     ])
     |> validate_required([:kind, :order_key, :container_id])

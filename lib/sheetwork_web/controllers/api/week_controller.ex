@@ -143,6 +143,8 @@ defmodule SheetworkWeb.Api.WeekController do
       core_task: task.core_task,
       highlight: task.highlight,
       tags: task.tags || [],
+      requires: task.requires || [],
+      prefers: task.prefers || [],
       short_name: task.short_name,
       slot_name: task.slot_name,
       only_tags: task.only_tags || [],

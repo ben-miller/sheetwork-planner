@@ -191,7 +191,8 @@ defmodule Sheetwork.Importer do
             text = m["text"] || m["name"]
             tags = parse_tag_names(Map.get(m, "tags"))
             short = m["short"] || List.first(tags)
-            %Task{kind: :item, order_key: order_key(pos), text: text, short_name: short, tags: tags}
+            %Task{kind: :item, order_key: order_key(pos), text: text, short_name: short, tags: tags,
+                  requires: List.wrap(m["requires"]), prefers: List.wrap(m["prefers"])}
         end
       end)
 
@@ -368,6 +369,8 @@ defmodule Sheetwork.Importer do
       core_task:   Map.get(m, "core_task", false),
       highlight:   Map.get(m, "highlight", false),
       tags:        parse_tag_names(Map.get(m, "tags")),
+      requires:    List.wrap(m["requires"]),
+      prefers:     List.wrap(m["prefers"]),
       short_name:  m["short"],
       only_tags: [], except_tags: [], children: children
     }
@@ -383,6 +386,8 @@ defmodule Sheetwork.Importer do
       core_task:   Map.get(m, "core_task", false),
       highlight:   Map.get(m, "highlight", false),
       tags:        parse_tag_names(Map.get(m, "tags")),
+      requires:    List.wrap(m["requires"]),
+      prefers:     List.wrap(m["prefers"]),
       short_name:  m["short"],
       only_tags: [], except_tags: [], children: []
     }
@@ -844,6 +849,8 @@ defmodule Sheetwork.Importer do
           highlight:    task.highlight || false,
           slot_name:    task.slot_name,
           tags:         task.tags || [],
+          requires:     task.requires || [],
+          prefers:      task.prefers || [],
           short_name:   task.short_name,
           only_insert:  task.only_insert || [],
           only_tags:    task.only_tags || [],
