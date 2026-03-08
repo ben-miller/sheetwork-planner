@@ -17,8 +17,8 @@ export function TaskCard({ text, important, ghost }: { text: string; important?:
   )
 }
 
-export function SortableTaskItem({ id, text, important }: { id: string; text: string; important?: boolean }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+export function SortableTaskItem({ id, text, important, disabled }: { id: string; text: string; important?: boolean; disabled?: boolean }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
   return (
     <div
       ref={setNodeRef}

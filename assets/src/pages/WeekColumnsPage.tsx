@@ -117,37 +117,21 @@ function AddTaskInput({ onAdd, onDone }: { onAdd: (text: string) => void; onDone
 
 // ── Slot section ──────────────────────────────────────────────────────────────
 
-function DroppableSlot({ slot, phantom, isHighlighted, isDisabled, isDimmed, showEmpty, onAddTask }: {
-  slot: Slot; phantom: SlotItem | null; isHighlighted: boolean; isDisabled: boolean; isDimmed: boolean; showEmpty: boolean; onAddTask: (slotId: string, text: string) => void
+function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, onAddTask }: {
+  slot: Slot; phantom: SlotItem | null; isHighlighted: boolean; isExcluded: boolean; showEmpty: boolean; onAddTask: (slotId: string, text: string) => void
 }) {
-  const { setNodeRef } = useDroppable({ id: slot.id, disabled: isDisabled })
+  const { setNodeRef } = useDroppable({ id: slot.id, disabled: isExcluded })
   const [adding, setAdding] = useState(false)
   const hasTasks = slot.items.length > 0
   const showFull = hasTasks || phantom != null
   const glowClass = isHighlighted ? 'ring-2 ring-blue-400 shadow-[0_0_10px_2px_rgba(96,165,250,0.45)]' : ''
-  const dimClass = isDimmed ? 'opacity-30' : ''
+  const excludedClass = isExcluded ? 'opacity-20 pointer-events-none' : ''
   const add = (text: string) => onAddTask(slot.id, text)
-
-  if (isDisabled) {
-    return (
-      <div ref={setNodeRef} className="invisible">
-        <div className={`rounded-lg overflow-hidden ${showFull ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}>
-          <div className={showFull
-            ? 'font-libertinus-sans text-sm font-semibold pl-0 pr-2 pt-1 pb-1'
-            : 'font-libertinus-sans small-caps text-[10px] px-2 py-0.5'
-          }>{slot.label}</div>
-          {showFull && <div className="pb-4">{slot.items.map(item => (
-            <div key={item.id} className="font-libertinus text-base leading-tight px-2 py-1">{item.text}</div>
-          ))}</div>}
-        </div>
-      </div>
-    )
-  }
 
   return (
     <div
       ref={setNodeRef}
-      className={`group rounded-lg overflow-hidden ${glowClass} ${dimClass} ${showFull ? 'bg-base-100' : adding ? 'bg-base-100 border border-base-300/70' : 'border border-base-300/70 hover:border-dashed bg-base-200/50 shadow-inner cursor-pointer'}`}
+      className={`group rounded-lg overflow-hidden ${glowClass} ${excludedClass} ${showFull ? 'bg-base-100' : adding ? 'bg-base-100 border border-base-300/70' : 'border border-base-300/70 hover:border-dashed bg-base-200/50 shadow-inner cursor-pointer'}`}
       onClick={!showFull && !adding ? () => setAdding(true) : undefined}
     >
       <div className={showFull
@@ -160,7 +144,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isDisabled, isDimmed, sho
         <SortableContext items={slot.items.map(i => i.id)} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-1 pb-4">
             {slot.items.map(item => (
-              <SortableTaskItem key={item.id} id={item.id} text={item.text} important={item.important} />
+              <SortableTaskItem key={item.id} id={item.id} text={item.text} important={item.important} disabled={isExcluded} />
             ))}
             {phantom && <DropPlaceholder text={phantom.text} />}
             {adding
@@ -192,11 +176,9 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
 }) {
   const reqTags = activeItem?.requires ?? []
   const prefTags = activeItem?.prefers ?? []
-  const hasRequires = reqTags.length > 0
+  const hasConstraints = reqTags.length > 0 || prefTags.length > 0
 
-  const visibleSlots = col.slots.filter(s =>
-    showEmpty || s.items.length > 0 || s.id === dragSourceSlotId
-  )
+  const visibleSlots = col.slots.filter(s => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId)
   const showTags = openTagId === col.id
   const hasPopup = col.tags.length > 0 || col.agendaItems.length > 0
   const popupRef = useRef<HTMLSpanElement>(null)
@@ -251,21 +233,19 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
     <Column label={col.header} badge={tagToggle}>
       <div>
         {visibleSlots.map((slot, i) => {
-          const hasTasks = slot.items.length > 0
-          const prevSlot = i > 0 ? visibleSlots[i - 1] : null
-          const prevHasTasks = prevSlot ? prevSlot.items.length > 0 : false
-          const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-5' : 'mt-1'
-          const phantom = activeItem && slot.id === dragSourceSlotId && !slot.items.some(i => i.id === activeItem.id)
+          const phantom = activeItem && slot.id === dragSourceSlotId && !slot.items.some(it => it.id === activeItem.id)
             ? activeItem : null
-          const isDisabled = activeItem !== null && hasRequires && !satisfies(slot.offers, reqTags) && slot.id !== dragSourceSlotId
-          const hasConstraints = hasRequires || prefTags.length > 0
-          const reqOk = !hasRequires || satisfies(slot.offers, reqTags)
-          const prefOk = prefTags.length === 0 || preferred(slot.offers, prefTags)
-          const isHighlighted = activeItem !== null && !isDisabled && hasConstraints && reqOk && prefOk
-          const isDimmed = activeItem !== null && !isDisabled && !isHighlighted && slot.id !== dragSourceSlotId && hasConstraints
+          const hasTasks = slot.items.length > 0 || phantom != null
+          const prevSlot = i > 0 ? visibleSlots[i - 1] : null
+          const prevHasTasks = prevSlot ? prevSlot.items.length > 0 || prevSlot.id === dragSourceSlotId : false
+          const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-5' : 'mt-1'
+          const reqOk = satisfies(slot.offers, reqTags)
+          const prefOk = preferred(slot.offers, prefTags)
+          const isHighlighted = activeItem !== null && hasConstraints && reqOk && (prefTags.length === 0 || prefOk)
+          const isExcluded = activeItem !== null && reqTags.length > 0 && !reqOk && slot.id !== dragSourceSlotId
           return (
             <div key={slot.id} className={mt}>
-              <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isDisabled={isDisabled} isDimmed={isDimmed} showEmpty={showEmpty} onAddTask={onAddTask} />
+              <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isExcluded={isExcluded} showEmpty={showEmpty} onAddTask={onAddTask} />
             </div>
           )
         })}
@@ -356,12 +336,7 @@ export default function WeekColumnsPage() {
     const dstByItem = findSlotForItem(overId)
     const dst = dstBySlot ?? dstByItem
     if (!dst || src.slot.id === dst.slot.id) return
-
-    // Enforce requires constraint
-    if (activeItem) {
-      const req = activeItem.requires ?? []
-      if (req.length > 0 && !satisfies(dst.slot.offers, req)) return
-    }
+    if (activeItem && !satisfies(dst.slot.offers, activeItem.requires)) return
 
     // Cross-slot move
     const item = src.slot.items.find(it => it.id === activeId)!
@@ -395,12 +370,8 @@ export default function WeekColumnsPage() {
     const src = findSlotForItem(activeId)
     const dst = findSlotForItem(overId)
     if (!src || !dst || src.slot.id !== dst.slot.id) return
+    if (currentItem && !satisfies(dst.slot.offers, currentItem.requires)) return
 
-    // Enforce requires constraint (day columns only)
-    if (currentItem) {
-      const req = currentItem.requires ?? []
-      if (req.length > 0 && !satisfies(dst.slot.offers, req)) return
-    }
 
     setCols(prev => prev.map(col => ({
       ...col,
