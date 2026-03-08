@@ -86,11 +86,12 @@ function Column({ label, badge, children }: { label: string; badge?: ReactNode; 
 
 // ── Slot section ──────────────────────────────────────────────────────────────
 
-function DroppableSlot({ slot, phantom, isHighlighted, isDisabled }: { slot: Slot; phantom: SlotItem | null; isHighlighted: boolean; isDisabled: boolean }) {
+function DroppableSlot({ slot, phantom, isHighlighted, isDisabled, isDimmed }: { slot: Slot; phantom: SlotItem | null; isHighlighted: boolean; isDisabled: boolean; isDimmed: boolean }) {
   const { setNodeRef } = useDroppable({ id: slot.id, disabled: isDisabled })
   const hasTasks = slot.items.length > 0
   const showFull = hasTasks || phantom != null
   const glowClass = isHighlighted ? 'ring-2 ring-blue-400 shadow-[0_0_10px_2px_rgba(96,165,250,0.45)]' : ''
+  const dimClass = isDimmed ? 'opacity-30' : ''
 
   if (isDisabled) {
     return (
@@ -111,7 +112,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isDisabled }: { slot: Slo
   return (
     <div
       ref={setNodeRef}
-      className={`rounded-lg overflow-hidden ${glowClass} ${showFull ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}
+      className={`rounded-lg overflow-hidden ${glowClass} ${dimClass} ${showFull ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}
     >
       <div className={showFull
         ? 'font-libertinus-sans text-sm font-semibold text-base-content pl-0 pr-2 pt-1 pb-1'
@@ -211,13 +212,14 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
           const phantom = activeItem && slot.id === dragSourceSlotId && !slot.items.some(i => i.id === activeItem.id)
             ? activeItem : null
           const isDisabled = activeItem !== null && hasRequires && !satisfies(slot.offers, reqTags) && slot.id !== dragSourceSlotId
-          const isHighlighted = activeItem !== null && !isDisabled && (
-            (hasRequires && satisfies(slot.offers, reqTags)) ||
-            preferred(slot.offers, prefTags)
-          )
+          const hasConstraints = hasRequires || prefTags.length > 0
+          const reqOk = !hasRequires || satisfies(slot.offers, reqTags)
+          const prefOk = prefTags.length === 0 || preferred(slot.offers, prefTags)
+          const isHighlighted = activeItem !== null && !isDisabled && hasConstraints && reqOk && prefOk
+          const isDimmed = activeItem !== null && !isDisabled && !isHighlighted && slot.id !== dragSourceSlotId && hasConstraints
           return (
             <div key={slot.id} className={mt}>
-              <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isDisabled={isDisabled} />
+              <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isDisabled={isDisabled} isDimmed={isDimmed} />
             </div>
           )
         })}
