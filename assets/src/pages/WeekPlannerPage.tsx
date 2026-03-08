@@ -1,11 +1,19 @@
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { Tag, Eye, EyeOff } from 'lucide-react'
+import {
+  DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
+  closestCenter,
+  type DragStartEvent, type DragEndEvent,
+} from '@dnd-kit/core'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
 import WeekLayout from '../components/WeekLayout'
-import type { Week, Day, SlotTypeCfg, SlotRegistryCfg, Task } from '../types'
+import { TaskCard, DropPlaceholder, SortableTaskItem } from '../components/TaskDnd'
+import type { Week, Day, SlotRegistryCfg, Task } from '../types'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -35,27 +43,21 @@ function Column({ label, badge, children }: {
   )
 }
 
-// ── Shared task item ──────────────────────────────────────────────────────────
-
-function TaskItem({ task }: { task: Task }) {
-  return (
-    <div className="font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border border-transparent hover:border-base-300 bg-base-100 cursor-pointer hover:bg-base-200 transition-colors">
-      <span className={task.important ? 'font-semibold' : ''}>{task.text}</span>
-    </div>
-  )
-}
+// ── Task list ─────────────────────────────────────────────────────────────────
 
 function TaskList({ tasks }: { tasks: Task[] }) {
   return (
-    <div className="flex flex-col gap-1">
-      {tasks.map((t, i) => <TaskItem key={t.id ?? i} task={t} />)}
-    </div>
+    <SortableContext items={tasks.map(t => t.order_key)} strategy={verticalListSortingStrategy}>
+      <div className="flex flex-col gap-1">
+        {tasks.map((t, i) => <SortableTaskItem key={t.id ?? i} id={t.order_key} text={t.text} important={t.important} />)}
+      </div>
+    </SortableContext>
   )
 }
 
 // ── Inbox ─────────────────────────────────────────────────────────────────────
 
-function InboxPanel({ week, label }: { week: Week | undefined; label: string }) {
+function InboxPanel({ week, label, isDragging }: { week: Week | undefined; label: string; isDragging: boolean }) {
   const inbox = week?.week_slots.find(s => s.slot_type === 'inbox')
   const tasks = inbox?.tasks ?? []
 
@@ -66,26 +68,29 @@ function InboxPanel({ week, label }: { week: Week | undefined; label: string }) 
   return (
     <Column label={label} badge={badge}>
       {tasks.length > 0 && <TaskList tasks={tasks} />}
+      {isDragging && <DropPlaceholder text="…" />}
     </Column>
   )
 }
 
 // ── Day column ────────────────────────────────────────────────────────────────
 
-function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay, showEmpty }: {
+function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay, showEmpty, isDragging, activeTask }: {
   day: Day
   slotRegistry: Record<string, SlotRegistryCfg>
   openTagDay: number | null
   setOpenTagDay: (id: number | null) => void
   showEmpty: boolean
+  isDragging: boolean
+  activeTask: Task | null
 }) {
-  const showTags = openTagDay === day.id
   const insertionsByName = Object.fromEntries(day.insertions.map(ins => [ins.name, ins]))
   const availableSlots = day.slot_order
     .map(name => [name, slotRegistry[name]] as [string, SlotRegistryCfg])
     .filter(([name, cfg]) => cfg != null && (showEmpty || (insertionsByName[name]?.tasks?.length ?? 0) > 0))
   const empty = availableSlots.length === 0
 
+  const showTags = openTagDay === day.id
   const hasPopup = day.tags.length > 0 || day.agenda_items.length > 0
   const popupRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -112,7 +117,7 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay, showEmpty }: 
           <div className="bg-base-100 border border-base-300 rounded-2xl shadow-lg px-2.5 py-2 flex flex-col gap-2">
             {day.agenda_items.length > 0 && (
               <div>
-                <div className="text-[10px] font-normalr text-base-content/40 mb-1">agenda</div>
+                <div className="text-[10px] font-normal text-base-content/40 mb-1">agenda</div>
                 <ul className="space-y-0">
                   {day.agenda_items.map((item, i) => (
                     <li key={i} className={`text-xs leading-tight${item.bold ? ' font-semibold' : ''}`}>{item.text}</li>
@@ -122,7 +127,7 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay, showEmpty }: 
             )}
             {day.tags.length > 0 && (
               <div>
-                <div className="text-[10px] font-normalr text-base-content/40 mb-1">tags</div>
+                <div className="text-[10px] font-normal text-base-content/40 mb-1">tags</div>
                 <div className="flex flex-wrap gap-1">
                   {day.tags.map(tag => (
                     <span key={tag} className="badge badge-xs badge-ghost font-mono text-[10px]">{tag}</span>
@@ -138,25 +143,32 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay, showEmpty }: 
 
   return (
     <Column label={DAY_NAMES[day.day_of_week - 1]} badge={tagToggle}>
-      {empty && <div className="text-sm text-base-content/25 italic text-center py-1">—</div>}
+      {empty && !isDragging && <div className="text-sm text-base-content/25 italic text-center py-1">—</div>}
 
       <div>
         {availableSlots.map(([name, cfg], i) => {
           const ins = insertionsByName[name]
           const tasks: Task[] = ins?.tasks ?? []
-          const prevTasks = i > 0 ? (insertionsByName[availableSlots[i - 1][0]]?.tasks ?? []) : null
-          const mt = i === 0 ? '' : (tasks.length > 0 || (prevTasks && prevTasks.length > 0)) ? 'mt-5' : 'mt-1'
+          const isDropTarget = isDragging && tasks.length === 0
+          const hasTasks = tasks.length > 0 || isDropTarget
+          const prevName = i > 0 ? availableSlots[i - 1][0] : null
+          const prevHasTasks = prevName ? (insertionsByName[prevName]?.tasks?.length ?? 0) > 0 : false
+          const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-5' : 'mt-1'
           return (
-            <div key={name} className={`rounded-lg overflow-hidden ${mt} ${tasks.length > 0 ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}>
-              <div className={tasks.length > 0
-                ? 'font-libertinus-sans text-base font-semibold text-base-content pl-0 pr-2 pt-1 pb-2'
+            <div
+              key={name}
+              className={`rounded-lg overflow-hidden ${mt} ${hasTasks ? 'bg-base-100' : 'border border-base-300/70 bg-base-200/50 shadow-inner'}`}
+            >
+              <div className={hasTasks
+                ? 'font-libertinus-sans text-sm font-semibold text-base-content pl-0 pr-2 pt-1 pb-1'
                 : 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center px-2 py-0.5'
               }>
                 {cfg.label ?? name}
               </div>
-              {tasks.length > 0 && (
+              {(tasks.length > 0 || isDropTarget) && (
                 <div className="pb-1">
-                  <TaskList tasks={sorted(tasks)} />
+                  {tasks.length > 0 && <TaskList tasks={sorted(tasks)} />}
+                  {isDragging && activeTask && <DropPlaceholder text={activeTask.text} />}
                 </div>
               )}
             </div>
@@ -167,13 +179,15 @@ function DayColumn({ day, slotRegistry, openTagDay, setOpenTagDay, showEmpty }: 
   )
 }
 
-
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function WeekPlannerPage() {
   const { startDate } = useParams<{ startDate: string }>()
   const [openTagDay, setOpenTagDay] = useState<number | null>(null)
   const [showEmpty, setShowEmpty] = useState(true)
+  const [activeTask, setActiveTask] = useState<Task | null>(null)
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
   const { data: week, isLoading, isError } = useQuery({
     queryKey: ['weeks', startDate],
@@ -192,6 +206,28 @@ export default function WeekPlannerPage() {
     enabled: !!nextStartDate,
   })
 
+  function findTask(id: string): Task | null {
+    if (!week) return null
+    for (const day of week.days) {
+      for (const ins of day.insertions) {
+        const t = ins.tasks.find(t => t.order_key === id)
+        if (t) return t
+      }
+    }
+    const inbox = week.week_slots.find(s => s.slot_type === 'inbox')
+    return inbox?.tasks.find(t => t.order_key === id) ?? null
+  }
+
+  function onDragStart(e: DragStartEvent) {
+    setActiveTask(findTask(String(e.active.id)))
+  }
+
+  function onDragEnd(_e: DragEndEvent) {
+    setActiveTask(null)
+  }
+
+  const isDragging = activeTask !== null
+
   const toggleEmpty = (
     <button
       onClick={() => setShowEmpty(v => !v)}
@@ -203,20 +239,34 @@ export default function WeekPlannerPage() {
   )
 
   return (
-    <WeekLayout actions={toggleEmpty}>
-      <div className="flex h-full overflow-hidden gap-2 p-4">
-        {isLoading && <div className="text-base-content/40 text-sm">Loading…</div>}
-        {isError && <div className="text-error text-sm">Failed to load week.</div>}
-        {week && (
-          <>
-            <InboxPanel week={week} label="Inbox" />
-            {week.days.map(day => (
-              <DayColumn key={day.id} day={day} slotRegistry={week.config.slot_registry ?? {}} openTagDay={openTagDay} setOpenTagDay={setOpenTagDay} showEmpty={showEmpty} />
-            ))}
-            <InboxPanel week={nextWeek} label="Next week" />
-          </>
-        )}
-      </div>
-    </WeekLayout>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+      <WeekLayout actions={toggleEmpty}>
+        <div className="flex h-full overflow-hidden gap-2 p-4">
+          {isLoading && <div className="text-base-content/40 text-sm">Loading…</div>}
+          {isError && <div className="text-error text-sm">Failed to load week.</div>}
+          {week && (
+            <>
+              <InboxPanel week={week} label="Inbox" isDragging={isDragging} />
+              {week.days.map(day => (
+                <DayColumn
+                  key={day.id}
+                  day={day}
+                  slotRegistry={week.config.slot_registry ?? {}}
+                  openTagDay={openTagDay}
+                  setOpenTagDay={setOpenTagDay}
+                  showEmpty={showEmpty}
+                  isDragging={isDragging}
+                  activeTask={activeTask}
+                />
+              ))}
+              <InboxPanel week={nextWeek} label="Next week" isDragging={isDragging} />
+            </>
+          )}
+        </div>
+      </WeekLayout>
+      <DragOverlay>
+        {activeTask && <TaskCard text={activeTask.text} important={activeTask.important} ghost />}
+      </DragOverlay>
+    </DndContext>
   )
 }
