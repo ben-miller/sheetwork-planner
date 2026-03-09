@@ -9,15 +9,20 @@ export function DropPlaceholder({ text }: { text: string }) {
   )
 }
 
-export function TaskCard({ text, important, ghost }: { text: string; important?: boolean; ghost?: boolean }) {
+export function TaskCard({ text, important, ghost, hideBorder }: { text: string; important?: boolean; ghost?: boolean; hideBorder?: boolean }) {
+  const borderClass = ghost
+    ? 'border-base-300'
+    : hideBorder
+      ? 'border-transparent hover:border-orange-400/70 hover:shadow-[0_0_0_2px_rgba(251,146,60,0.25)]'
+      : 'border-base-300 hover:border-orange-400/70 hover:shadow-[0_0_0_2px_rgba(251,146,60,0.25)]'
   return (
-    <div className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border bg-base-100 select-none transition-colors ${ghost ? 'shadow-xl opacity-90 cursor-grabbing border-base-300' : 'cursor-grab border-base-300 hover:border-orange-400/70 hover:shadow-[0_0_0_2px_rgba(251,146,60,0.25)]'}`}>
+    <div className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border bg-base-100 select-none transition-colors ${ghost ? 'shadow-xl opacity-90 cursor-grabbing' : 'cursor-grab'} ${borderClass}`}>
       <span className={important ? 'font-semibold' : ''}>{text}</span>
     </div>
   )
 }
 
-export function SortableTaskItem({ id, text, important, disabled }: { id: string; text: string; important?: boolean; disabled?: boolean }) {
+export function SortableTaskItem({ id, text, important, disabled, hideBorder }: { id: string; text: string; important?: boolean; disabled?: boolean; hideBorder?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
   return (
     <div
@@ -26,7 +31,7 @@ export function SortableTaskItem({ id, text, important, disabled }: { id: string
       {...attributes}
       {...listeners}
     >
-      {isDragging ? <DropPlaceholder text={text} /> : <TaskCard text={text} important={important} />}
+      {isDragging ? <DropPlaceholder text={text} /> : <TaskCard text={text} important={important} hideBorder={hideBorder} />}
     </div>
   )
 }

@@ -193,10 +193,10 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
       </div>
       {showFull && (
         <SortableContext items={slot.items.map(i => i.id)} strategy={verticalListSortingStrategy}>
-          <div className="flex flex-col gap-1 pb-4">
+          <div className="flex flex-col gap-1">
             {slot.items.map(item => (
               <div key={item.id} onMouseEnter={() => onHoverItem(item.id)} onMouseLeave={() => onHoverItem(null)} onClick={() => onEditItem(item)}>
-                <SortableTaskItem id={item.id} text={item.text} important={item.important} disabled={isExcluded} />
+                <SortableTaskItem id={item.id} text={item.text} important={item.important} disabled={isExcluded} hideBorder={!showEmpty} />
               </div>
             ))}
             {phantom && <DropPlaceholder text={phantom.text} />}
@@ -256,7 +256,7 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
           const hasTasks = slot.items.length > 0 || phantom != null
           const prevSlot = i > 0 ? visibleSlots[i - 1] : null
           const prevHasTasks = prevSlot ? prevSlot.items.length > 0 || prevSlot.id === dragSourceSlotId : false
-          const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-5' : 'mt-1'
+                    const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-3' : 'mt-1'
           const reqOk = satisfies(slot.offers, reqTags)
           const prefOk = preferred(slot.offers, prefTags)
           const isHighlighted = activeItem !== null && hasConstraints && (
