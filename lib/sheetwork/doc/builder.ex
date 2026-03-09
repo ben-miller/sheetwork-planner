@@ -143,10 +143,11 @@ defmodule Sheetwork.Doc.Builder do
 
   # Returns the task list for a routine — works for both in-memory (tasks virtual field)
   # and DB-loaded (container.tasks preloaded).
-  defp routine_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: tasks
-  defp routine_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: sorted_tasks(tasks)
+  defp routine_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: root_tasks(tasks)
+  defp routine_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: root_tasks(tasks)
   defp routine_tasks(_), do: []
 
+  defp root_tasks(tasks), do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
   defp sorted_tasks(tasks), do: Enum.sort_by(tasks, & &1.order_key)
 
   defp task_to_raw_map(%Task{kind: :item, text: text, important: important, only_tags: only, except_tags: except}) do
@@ -417,8 +418,8 @@ defmodule Sheetwork.Doc.Builder do
   defp matches_only_insert?(_, _), do: true
 
   # Returns the task list for an insertion — works for both in-memory and DB-loaded.
-  defp insertion_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: tasks
-  defp insertion_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: sorted_tasks(tasks)
+  defp insertion_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: root_tasks(tasks)
+  defp insertion_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: root_tasks(tasks)
   defp insertion_tasks(_), do: []
 
   # ── Preload guard ────────────────────────────────────────────────────────────
