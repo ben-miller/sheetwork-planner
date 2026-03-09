@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Eye, EyeOff, Tag } from 'lucide-react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
 import { joinPlannerChannel, dndDebug, type PlannerPush } from '../api/planner_channel'
+import { fetchAllTags } from '../api/config'
 import type { Week, SlotRegistryCfg } from '../types'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
@@ -316,6 +317,7 @@ export default function WeekColumnsPage() {
   const hoveredItemId = useRef<string | null>(null)
   const colsRef = useRef<DayCol[]>([])
   const pushRef = useRef<PlannerPush | null>(null)
+  const qc = useQueryClient()
 
   // Keep colsRef in sync so drag handlers always have current state
   const setCols = (updater: DayCol[] | ((prev: DayCol[]) => DayCol[])) => {
@@ -389,9 +391,11 @@ export default function WeekColumnsPage() {
     queryKey: ['weeks', startDate],
     queryFn: () => fetchWeek(startDate!),
     enabled: !!startDate,
+    staleTime: 0,
   })
 
   const { data: allWeeks } = useQuery({ queryKey: ['weeks'], queryFn: fetchWeeks })
+  const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchAllTags })
   const sortedWeeks = [...(allWeeks ?? [])].sort((a, b) => a.start_date.localeCompare(b.start_date))
   const idx = sortedWeeks.findIndex(w => w.start_date === startDate)
   const nextStartDate = idx !== -1 && idx < sortedWeeks.length - 1 ? sortedWeeks[idx + 1].start_date : null
@@ -400,6 +404,7 @@ export default function WeekColumnsPage() {
     queryKey: ['weeks', nextStartDate],
     queryFn: () => fetchWeek(nextStartDate!),
     enabled: !!nextStartDate,
+    staleTime: 0,
   })
 
   useEffect(() => {
@@ -561,7 +566,7 @@ export default function WeekColumnsPage() {
             <TagPicker
               label="Tags"
               values={editingDayCol.tags}
-              options={[...new Set(cols.flatMap(c => c.tags))].sort()}
+              options={allTags}
               onChange={tags => {
                 saveDayTags(editingDayCol.dayId!, tags)
                 setEditingDayCol(prev => prev ? { ...prev, tags } : null)

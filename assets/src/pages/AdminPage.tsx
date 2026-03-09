@@ -1,8 +1,8 @@
 import { useState, useCallback, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchWeeks, createWeek } from '../api/weeks'
-import { fetchDefaultDayTags, saveDefaultDayTags } from '../api/config'
+import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags } from '../api/config'
 import { TagPicker } from '../components/TagPicker'
 import WeekLayout from '../components/WeekLayout'
 
@@ -17,9 +17,11 @@ function nextMonday(): string {
 }
 
 export default function AdminPage() {
+  const { startDate } = useParams<{ startDate: string }>()
   const qc = useQueryClient()
   const { data: weeks } = useQuery({ queryKey: ['weeks'], queryFn: fetchWeeks })
   const { data: defaultTags, isLoading: tagsLoading } = useQuery({ queryKey: ['default-day-tags'], queryFn: fetchDefaultDayTags })
+  const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchAllTags })
 
   const sorted = [...(weeks ?? [])].sort((a, b) => b.start_date.localeCompare(a.start_date))
 
@@ -75,7 +77,7 @@ export default function AdminPage() {
           </div>
           <div className="flex flex-col gap-1">
             {sorted.map(w => (
-              <div key={w.start_date} className="flex items-center justify-between px-3 py-2 rounded-lg border border-base-300 bg-base-100">
+              <div key={w.start_date} className={`flex items-center justify-between px-3 py-2 rounded-lg border ${w.start_date === startDate ? 'border-base-content/40 bg-base-200' : 'border-base-300 bg-base-100'}`}>
                 <span className="text-sm font-libertinus-sans">{w.start_date} – {w.end_date}</span>
                 <Link to={`/week/${w.start_date}/planner`} className="text-sm text-base-content/50 hover:text-base-content">
                   Open →
@@ -98,7 +100,7 @@ export default function AdminPage() {
                 return (
                   <div key={dow} className="flex items-start gap-4">
                     <span className="text-sm font-libertinus-sans w-20 pt-1 text-base-content/60">{name}</span>
-                    <TagPicker label="" values={values} options={[]} onChange={tags => handleTagChange(dow, tags)} />
+                    <TagPicker label="" values={values} options={allTags} onChange={tags => handleTagChange(dow, tags)} />
                   </div>
                 )
               })}

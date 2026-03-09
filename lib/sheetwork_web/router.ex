@@ -24,6 +24,7 @@ defmodule SheetworkWeb.Router do
     post "/weeks", WeekController, :create
     get  "/default-day-tags", ConfigController, :show
     put  "/default-day-tags", ConfigController, :update
+    get  "/tags", ConfigController, :tags
   end
 
   scope "/admin", SheetworkWeb do
