@@ -18,9 +18,12 @@ defmodule SheetworkWeb.Router do
 
   scope "/api", SheetworkWeb.Api do
     pipe_through :api
-    get "/weeks/current", WeekController, :current
-    get "/weeks/:start_date", WeekController, :show
-    get "/weeks", WeekController, :index
+    get  "/weeks/current", WeekController, :current
+    get  "/weeks/:start_date", WeekController, :show
+    get  "/weeks", WeekController, :index
+    post "/weeks", WeekController, :create
+    get  "/default-day-tags", ConfigController, :show
+    put  "/default-day-tags", ConfigController, :update
   end
 
   scope "/admin", SheetworkWeb do

@@ -32,6 +32,7 @@ export default function WeekLayout({ children, actions }: Props) {
   const tab = location.pathname.endsWith('/planner') ? 'planner'
     : location.pathname.endsWith('/worksheet') ? 'worksheet'
     : location.pathname.endsWith('/columns') ? 'columns'
+    : location.pathname.endsWith('/admin') ? 'admin'
     : 'overview'
 
   const tabClass = (t: string) =>
@@ -72,6 +73,7 @@ export default function WeekLayout({ children, actions }: Props) {
         <div className="flex items-center gap-3 text-sm">
           {navLink(prevWeek, '◄')}
           <span className="font-medium">{formatWeekRange(startDate, endDate)}</span>
+          {actions && <div className="flex items-center gap-1">{actions}</div>}
           {navLink(nextWeek, '►')}
         </div>
 
@@ -81,8 +83,8 @@ export default function WeekLayout({ children, actions }: Props) {
           <Link to={`/week/${startDate}/overview`} className={tabClass('overview')}>Overview</Link>
           <Link to={`/week/${startDate}/planner`} className={tabClass('planner')}>Planner</Link>
           <Link to={`/week/${startDate}/worksheet`} className={tabClass('worksheet')}>Worksheet</Link>
+          <Link to={`/week/${startDate}/admin`} className={tabClass('admin')}>Admin</Link>
         </nav>
-        {actions && <div className="flex items-center gap-1 ml-2">{actions}</div>}
       </header>
 
       <main className="flex-1 min-h-0 overflow-hidden">

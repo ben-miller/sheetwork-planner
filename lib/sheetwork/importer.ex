@@ -83,6 +83,11 @@ defmodule Sheetwork.Importer do
 
   # ── YAML loading ─────────────────────────────────────────────────────────────
 
+  # Made public for WeekFactory
+  def build_week_struct_from_data(data), do: build_week_struct(data)
+  def persist_week_struct(week), do: persist_week(week)
+  def deep_merge_maps(base, override), do: deep_merge(base, override)
+
   defp load_and_merge(path, root_dir) do
     data = YamlElixir.read_from_file!(path)
 
@@ -197,7 +202,6 @@ defmodule Sheetwork.Importer do
 
   defp build_day_struct(date, data, day_config, tag_map) do
     dow = Date.day_of_week(date)
-    abbrev = Enum.at(@day_abbrevs, dow - 1)
 
     day_tag_names = compute_day_tag_names(date, day_config)
     day_tags = Enum.map(day_tag_names, &Map.fetch!(tag_map, &1))

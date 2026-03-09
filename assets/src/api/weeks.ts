@@ -22,3 +22,14 @@ export async function fetchWeeks(): Promise<WeekSummary[]> {
   const data = await fetchJson<{ weeks: WeekSummary[] }>(`${BASE}/weeks`)
   return data.weeks
 }
+
+export async function createWeek(startDate: string): Promise<WeekSummary> {
+  const res = await fetch(`${BASE}/weeks`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ start_date: startDate }),
+  })
+  const data = await res.json() as { week?: WeekSummary; error?: string }
+  if (!res.ok) throw new Error(data.error ?? `${res.status}`)
+  return data.week!
+}

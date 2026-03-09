@@ -5,7 +5,7 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.Importer
-  alias Sheetwork.Schema.Task
+  alias Sheetwork.Schema.{Task, Tag}
   alias SheetworkWeb.WeekSerializer
 
   @impl true
@@ -30,6 +30,37 @@ defmodule SheetworkWeb.PlannerChannel do
 
   def handle_in("move_task", _payload, socket) do
     {:reply, {:error, %{reason: "invalid container_id"}}, socket}
+  end
+
+  # ── update_day_tags ───────────────────────────────────────────────────────────
+  # Payload: %{"day_id" => id, "tags" => ["class", "night-out"]}
+
+  def handle_in("update_day_tags", %{"day_id" => day_id, "tags" => tag_names}, socket) do
+    Repo.transaction(fn ->
+      # Upsert tags
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+      tag_rows = Enum.map(tag_names, fn name ->
+        label = name |> String.split("-") |> Enum.map(&String.capitalize/1) |> Enum.join(" ")
+        %{name: name, label: label, inserted_at: now, updated_at: now}
+      end)
+
+      if tag_rows != [] do
+        Repo.insert_all(Tag, tag_rows,
+          on_conflict: {:replace, [:label, :updated_at]},
+          conflict_target: :name
+        )
+      end
+
+      tags = Repo.all(from t in Tag, where: t.name in ^tag_names)
+      tag_map = Map.new(tags, &{&1.name, &1})
+
+      Repo.delete_all(from dt in "day_tags", where: dt.day_id == ^day_id)
+
+      new_rows = Enum.map(tag_names, &%{day_id: day_id, tag_id: tag_map[&1].id})
+      if new_rows != [], do: Repo.insert_all("day_tags", new_rows)
+    end)
+
+    broadcast_and_reply(socket)
   end
 
   def handle_in("log", %{"msg" => msg}, socket) do

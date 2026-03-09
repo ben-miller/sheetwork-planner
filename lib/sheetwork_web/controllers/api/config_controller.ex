@@ -1,0 +1,33 @@
+defmodule SheetworkWeb.Api.ConfigController do
+  use SheetworkWeb, :controller
+
+  import Ecto.Query
+
+  alias Sheetwork.Repo
+  alias Sheetwork.Schema.DefaultDayTag
+
+  def show(conn, _params) do
+    rows = Repo.all(from d in DefaultDayTag, order_by: [d.day_of_week, d.tag_name])
+    grouped =
+      rows
+      |> Enum.group_by(& &1.day_of_week, & &1.tag_name)
+      |> Map.new(fn {k, v} -> {Integer.to_string(k), v} end)
+
+    json(conn, %{default_day_tags: grouped})
+  end
+
+  def update(conn, %{"default_day_tags" => incoming}) do
+    rows =
+      Enum.flat_map(incoming, fn {dow_str, tags} ->
+        dow = String.to_integer(dow_str)
+        Enum.map(tags, &%{day_of_week: dow, tag_name: &1})
+      end)
+
+    Repo.transaction(fn ->
+      Repo.delete_all(DefaultDayTag)
+      if rows != [], do: Repo.insert_all(DefaultDayTag, rows)
+    end)
+
+    json(conn, %{ok: true})
+  end
+end

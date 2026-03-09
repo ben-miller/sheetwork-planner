@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { Eye, EyeOff, Tag, Plus } from 'lucide-react'
+import { Eye, EyeOff, Tag } from 'lucide-react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
 import { joinPlannerChannel, dndDebug, type PlannerPush } from '../api/planner_channel'
 import type { Week, SlotRegistryCfg } from '../types'
@@ -13,6 +13,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
 import { TaskCard, SortableTaskItem, DropPlaceholder } from '../components/TaskDnd'
+import { TagPicker } from '../components/TagPicker'
 import WeekLayout from '../components/WeekLayout'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -20,7 +21,7 @@ import WeekLayout from '../components/WeekLayout'
 type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; tags: string[]; requires: string[]; prefers: string[] }
 type Slot = { id: string; containerId: number; label: string; items: SlotItem[]; offers: string[] }
 type AgendaItem = { text: string; bold: boolean }
-type DayCol = { id: string; header: string; slots: Slot[]; tags: string[]; agendaItems: AgendaItem[] }
+type DayCol = { id: string; dayId: number | null; header: string; slots: Slot[]; tags: string[]; agendaItems: AgendaItem[] }
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 
@@ -46,7 +47,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
 
   const inboxContainerId = inbox?.container_id ?? 0
   const inboxCol: DayCol = {
-    id: 'inbox', header: 'Inbox',
+    id: 'inbox', dayId: null, header: 'Inbox',
     slots: [{ id: 'inbox-slot', containerId: inboxContainerId, label: 'Inbox', items: sortedItems(inbox?.tasks ?? [], 'inbox'), offers: ['*'] }],
     tags: [], agendaItems: [],
   }
@@ -62,12 +63,12 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
         items: sortedItems(insertionsByName[name]?.tasks ?? [], `${name}:${day.id}`),
         offers: slotRegistry[name].offers ?? [],
       }))
-    return { id: `day-${day.id}`, header: DAY_NAMES[day.day_of_week - 1], slots, tags: day.tags, agendaItems: day.agenda_items }
+    return { id: `day-${day.id}`, dayId: day.id, header: DAY_NAMES[day.day_of_week - 1], slots, tags: day.tags, agendaItems: day.agenda_items }
   })
 
   const nextContainerId = nextInbox?.container_id ?? 0
   const nextCol: DayCol = {
-    id: 'next-week', header: 'Next Week',
+    id: 'next-week', dayId: null, header: 'Next Week',
     slots: nextContainerId ? [{ id: 'next-slot', containerId: nextContainerId, label: 'Next Week', items: sortedItems(nextInbox?.tasks ?? [], 'next'), offers: ['*'] }] : [],
     tags: [], agendaItems: [],
   }
@@ -94,106 +95,6 @@ function Column({ label, badge, children }: { label: string; badge?: ReactNode; 
 
 // ── Task edit modal ───────────────────────────────────────────────────────────
 
-function TagPicker({ label, values, options, onChange }: {
-  label: string
-  values: string[]
-  options: string[]
-  onChange: (v: string[]) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const containerRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  const allOptions = [...new Set([...options, ...values])]
-  const filtered = allOptions.filter(o => o.toLowerCase().includes(query.toLowerCase()))
-  const canAddCustom = query.trim() && !allOptions.map(o => o.toLowerCase()).includes(query.trim().toLowerCase())
-
-  const toggle = (v: string) => onChange(values.includes(v) ? values.filter(x => x !== v) : [...values, v])
-  const addCustom = () => {
-    const v = query.trim()
-    if (v && !values.includes(v)) onChange([...values, v])
-    setQuery('')
-  }
-
-  useEffect(() => {
-    if (open) inputRef.current?.focus()
-  }, [open])
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false); setQuery('')
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
-
-  return (
-    <div ref={containerRef}>
-      <div className="text-[10px] font-libertinus-sans small-caps font-normal text-base-content/40 mb-1.5">{label}</div>
-      <div className="flex flex-wrap gap-1 items-center">
-        {values.map(v => (
-          <span key={v} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-base-200 border border-base-300 text-xs font-libertinus-sans">
-            {v}
-            <button onMouseDown={e => { e.preventDefault(); toggle(v) }} className="text-base-content/40 hover:text-base-content ml-0.5 leading-none">×</button>
-          </span>
-        ))}
-        <div className="relative">
-          <button
-            onMouseDown={e => { e.preventDefault(); setOpen(o => !o) }}
-            className="w-5 h-5 rounded border border-base-300 text-base-content/40 hover:text-base-content hover:border-base-content/40 flex items-center justify-center transition-colors"
-          ><Plus size={10} /></button>
-          {open && (
-            <div className="absolute top-full left-0 mt-1 w-48 bg-base-100 border border-base-300 rounded-lg shadow-xl z-20 overflow-hidden">
-              <div className="px-2 py-1.5 border-b border-base-300">
-                <input
-                  ref={inputRef}
-                  value={query}
-                  onChange={e => setQuery(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') { e.preventDefault(); canAddCustom ? addCustom() : filtered[0] && toggle(filtered[0]) }
-                    if (e.key === 'Escape') { setOpen(false); setQuery('') }
-                  }}
-                  placeholder="Search…"
-                  className="w-full text-xs font-libertinus-sans bg-transparent outline-none placeholder:text-base-content/25"
-                />
-              </div>
-              <div className="max-h-44 overflow-y-auto">
-                {filtered.map(opt => (
-                  <div
-                    key={opt}
-                    onMouseDown={e => { e.preventDefault(); toggle(opt) }}
-                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-base-200 cursor-pointer"
-                  >
-                    <span className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 text-[9px] transition-colors ${values.includes(opt) ? 'bg-base-content border-base-content text-base-100' : 'border-base-300'}`}>
-                      {values.includes(opt) ? '✓' : ''}
-                    </span>
-                    <span className="text-xs font-libertinus-sans">{opt}</span>
-                  </div>
-                ))}
-                {canAddCustom && (
-                  <div
-                    onMouseDown={e => { e.preventDefault(); addCustom() }}
-                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-base-200 cursor-pointer border-t border-base-300"
-                  >
-                    <span className="w-3.5 h-3.5 shrink-0" />
-                    <span className="text-xs font-libertinus-sans text-base-content/50">Add "{query.trim()}"</span>
-                  </div>
-                )}
-                {filtered.length === 0 && !canAddCustom && (
-                  <div className="px-2.5 py-2 text-xs font-libertinus-sans text-base-content/30">No options</div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions }: {
   item: SlotItem
   onSave: (updated: SlotItem) => void
@@ -208,7 +109,7 @@ function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-base-content/20 backdrop-blur-sm" onMouseDown={() => { onSave(draft); onClose() }} />
+      <div className="absolute inset-0 bg-base-content/20" onMouseDown={() => { onSave(draft); onClose() }} />
       <div className="relative bg-base-100 rounded-2xl shadow-2xl border border-base-300 w-96 p-5 flex flex-col gap-4">
         <textarea
           ref={textRef}
@@ -316,7 +217,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
 
 // ── Day column ────────────────────────────────────────────────────────────────
 
-function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, setOpenTagId, onAddTask, onHoverItem, onEditItem }: {
+function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, setOpenTagId, onAddTask, onHoverItem, onEditItem, onEditDayTags }: {
   col: DayCol
   showEmpty: boolean
   dragSourceSlotId: string | null
@@ -326,6 +227,7 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
   onAddTask: (slotId: string, text: string) => void
   onHoverItem: (id: string | null) => void
   onEditItem: (item: SlotItem) => void
+  onEditDayTags: (col: DayCol) => void
 }) {
   const reqTags = activeItem?.requires ?? []
   const prefTags = activeItem?.prefers ?? []
@@ -333,54 +235,15 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
   const hasConstraints = hasRequires || prefTags.length > 0
 
   const visibleSlots = col.slots.filter(s => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId)
-  const showTags = openTagId === col.id
-  const hasPopup = col.tags.length > 0 || col.agendaItems.length > 0
-  const popupRef = useRef<HTMLSpanElement>(null)
+  const hasInfo = col.dayId !== null
 
-  useEffect(() => {
-    if (!showTags) return
-    const handler = (e: MouseEvent) => {
-      if (popupRef.current && !popupRef.current.contains(e.target as Node)) setOpenTagId(null)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [showTags, setOpenTagId])
-
-  const tagToggle = hasPopup ? (
-    <span className="relative inline-flex items-center" ref={popupRef}>
-      <button
-        onClick={() => setOpenTagId(showTags ? null : col.id)}
-        className={`cursor-pointer rounded transition-colors ${showTags ? 'text-base-content/70' : 'text-base-content/25 hover:text-base-content/50'}`}
-      >
-        <Tag size={12} />
-      </button>
-      {showTags && (
-        <div className="absolute -right-2 top-5 z-50 w-max max-w-48">
-          <div className="bg-base-100 border border-base-300 rounded-2xl shadow-lg px-2.5 py-2 flex flex-col gap-2">
-            {col.agendaItems.length > 0 && (
-              <div>
-                <div className="text-[10px] font-normal text-base-content/40 mb-1">agenda</div>
-                <ul className="space-y-0">
-                  {col.agendaItems.map((item, i) => (
-                    <li key={i} className={`text-xs leading-tight${item.bold ? ' font-semibold' : ''}`}>{item.text}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {col.tags.length > 0 && (
-              <div>
-                <div className="text-[10px] font-normal text-base-content/40 mb-1">tags</div>
-                <div className="flex flex-wrap gap-1">
-                  {col.tags.map(tag => (
-                    <span key={tag} className="badge badge-xs badge-ghost font-mono text-[10px]">{tag}</span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </span>
+  const tagToggle = hasInfo ? (
+    <button
+      onClick={() => onEditDayTags(col)}
+      className="cursor-pointer rounded transition-colors text-base-content/25 hover:text-base-content/50"
+    >
+      <Tag size={12} />
+    </button>
   ) : undefined
 
   return (
@@ -449,6 +312,7 @@ export default function WeekColumnsPage() {
   const [openTagId, setOpenTagId] = useState<string | null>(null)
 
   const [editingItem, setEditingItem] = useState<SlotItem | null>(null)
+  const [editingDayCol, setEditingDayCol] = useState<DayCol | null>(null)
   const hoveredItemId = useRef<string | null>(null)
   const colsRef = useRef<DayCol[]>([])
   const pushRef = useRef<PlannerPush | null>(null)
@@ -478,6 +342,13 @@ export default function WeekColumnsPage() {
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [])
+
+  function saveDayTags(dayId: number, tags: string[]) {
+    setCols(prev => prev.map(col =>
+      col.dayId === dayId ? { ...col, tags } : col
+    ))
+    pushRef.current?.('update_day_tags', { day_id: dayId, tags })
+  }
 
   function updateItem(updated: SlotItem) {
     setCols(prev => prev.map(col => ({
@@ -646,26 +517,25 @@ export default function WeekColumnsPage() {
     pushRef.current?.('move_task', { task_id: currentItem.taskId, dst_container_id: finalSlot.containerId, position: newIdx + 1 })
   }
 
-  const toggleEmpty = (
-    <button
-      onClick={() => setShowEmpty(v => !v)}
-      className={`cursor-pointer rounded p-1 transition-colors ${showEmpty ? 'text-base-content/25 hover:text-base-content/50' : 'text-base-content/70'}`}
-      title={showEmpty ? 'Hide empty slots' : 'Show empty slots'}
-    >
-      {showEmpty ? <Eye size={14} /> : <EyeOff size={14} />}
-    </button>
-  )
-
   return (
     <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => { setActiveItem(null); setDragSourceSlotId(null) }}>
-      <WeekLayout actions={toggleEmpty}>
+      <WeekLayout actions={
+        <button
+          onClick={() => setShowEmpty(v => !v)}
+          className={`cursor-pointer rounded p-1 transition-colors ${showEmpty ? 'text-base-content/25 hover:text-base-content/50' : 'text-base-content/70'}`}
+          title={showEmpty ? 'Hide empty slots' : 'Show empty slots'}
+        >
+          {showEmpty ? <Eye size={14} /> : <EyeOff size={14} />}
+        </button>
+      }>
         <div className="flex h-full overflow-hidden gap-2 p-4">
           {isLoading && <div className="text-base-content/40 text-sm">Loading…</div>}
           {isError && <div className="text-error text-sm">Failed to load week.</div>}
           {cols.map(col => (
-            <DayColumn key={col.id} col={col} showEmpty={showEmpty} dragSourceSlotId={dragSourceSlotId} activeItem={activeItem} openTagId={openTagId} setOpenTagId={setOpenTagId} onAddTask={addTask} onHoverItem={(id) => { hoveredItemId.current = id }} onEditItem={setEditingItem} />
+            <DayColumn key={col.id} col={col} showEmpty={showEmpty} dragSourceSlotId={dragSourceSlotId} activeItem={activeItem} openTagId={openTagId} setOpenTagId={setOpenTagId} onAddTask={addTask} onHoverItem={(id) => { hoveredItemId.current = id }} onEditItem={setEditingItem} onEditDayTags={setEditingDayCol} />
           ))}
         </div>
+
       </WeekLayout>
       <DragOverlay>
         {activeItem && <TaskCard text={activeItem.text} important={activeItem.important} ghost />}
@@ -683,6 +553,23 @@ export default function WeekColumnsPage() {
           />
         )
       })()}
+      {editingDayCol && editingDayCol.dayId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-base-content/20" onMouseDown={() => setEditingDayCol(null)} />
+          <div className="relative bg-base-100 rounded-2xl shadow-2xl border border-base-300 w-80 p-5 flex flex-col gap-2">
+            <div className="font-libertinus-sans font-semibold text-base">{editingDayCol.header}</div>
+            <TagPicker
+              label="Tags"
+              values={editingDayCol.tags}
+              options={[...new Set(cols.flatMap(c => c.tags))].sort()}
+              onChange={tags => {
+                saveDayTags(editingDayCol.dayId!, tags)
+                setEditingDayCol(prev => prev ? { ...prev, tags } : null)
+              }}
+            />
+          </div>
+        </div>
+      )}
     </DndContext>
   )
 }

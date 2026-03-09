@@ -31,6 +31,17 @@ defmodule SheetworkWeb.Api.WeekController do
     end
   end
 
+  def create(conn, %{"start_date" => start_date_str}) do
+    with {:ok, start_date} <- Date.from_iso8601(start_date_str),
+         {:ok, week} <- Sheetwork.WeekFactory.create(start_date) do
+      json(conn, %{week: %{start_date: Date.to_iso8601(week.start_date), end_date: Date.to_iso8601(week.end_date)}})
+    else
+      {:error, :not_a_monday} -> conn |> put_status(422) |> json(%{error: "start_date must be a Monday"})
+      {:error, :invalid_format} -> conn |> put_status(400) |> json(%{error: "Invalid date format"})
+      {:error, reason} -> conn |> put_status(500) |> json(%{error: inspect(reason)})
+    end
+  end
+
   def show(conn, %{"start_date" => start_date_str}) do
     week = WeekSerializer.load_week(start_date_str)
     json(conn, %{week: WeekSerializer.week_json(week)})
