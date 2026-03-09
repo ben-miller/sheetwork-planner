@@ -11,7 +11,7 @@ export function DropPlaceholder({ text }: { text: string }) {
 
 export function TaskCard({ text, important, ghost }: { text: string; important?: boolean; ghost?: boolean }) {
   return (
-    <div className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border border-base-300 bg-base-100 select-none transition-colors ${ghost ? 'shadow-xl opacity-90 cursor-grabbing' : 'hover:bg-base-200 cursor-grab'}`}>
+    <div className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border bg-base-100 select-none transition-colors ${ghost ? 'shadow-xl opacity-90 cursor-grabbing border-base-300' : 'cursor-grab border-base-300 hover:border-orange-400/70 hover:shadow-[0_0_0_2px_rgba(251,146,60,0.25)]'}`}>
       <span className={important ? 'font-semibold' : ''}>{text}</span>
     </div>
   )

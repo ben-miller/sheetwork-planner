@@ -280,7 +280,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
   return (
     <div
       ref={setNodeRef}
-      className={`group rounded-lg overflow-hidden ${glowClass} ${excludedClass} ${showFull ? 'bg-base-100' : adding ? 'bg-base-100 border border-base-300/70' : 'border border-base-300/70 hover:border-dashed bg-base-200/50 shadow-inner cursor-pointer'}`}
+      className={`group rounded-lg transition-colors ${glowClass} ${excludedClass} ${showFull ? 'bg-base-100' : adding ? 'bg-base-100 border border-base-300/70' : 'border border-base-300/70 hover:bg-base-300/60 bg-base-200/50 shadow-inner cursor-pointer'}`}
       onClick={!showFull && !adding ? () => setAdding(true) : undefined}
     >
       <div className={showFull
@@ -300,7 +300,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
             {phantom && <DropPlaceholder text={phantom.text} />}
             {adding
               ? <AddTaskInput onAdd={add} onDone={(r) => { setDraft(r); setAdding(false) }} onEscape={(d) => { setDraft(d); setAdding(false) }} initialValue={draft} />
-              : showEmpty && <div onClick={() => setAdding(true)} className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:text-base-content/55`}>+</div>
+              : showEmpty && <div onClick={() => setAdding(true)} className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:bg-base-300/60 hover:text-base-content/70`}>+</div>
             }
           </div>
         </SortableContext>
