@@ -528,11 +528,14 @@ defmodule Sheetwork.Importer do
 
   defp collect_routine_slot_names(routine) do
     (routine.tasks || [])
-    |> Enum.flat_map(fn
-      %{kind: :slot, slot_name: name} when is_binary(name) -> [name]
-      _ -> []
-    end)
+    |> Enum.flat_map(&collect_slot_names_from_task/1)
   end
+
+  defp collect_slot_names_from_task(%{kind: :slot, slot_name: name}) when is_binary(name), do: [name]
+  defp collect_slot_names_from_task(%{kind: :item, children: children}) when is_list(children) do
+    Enum.flat_map(children, &collect_slot_names_from_task/1)
+  end
+  defp collect_slot_names_from_task(_), do: []
 
   # ── DB persistence ───────────────────────────────────────────────────────────
 
