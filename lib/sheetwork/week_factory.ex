@@ -10,7 +10,7 @@ defmodule Sheetwork.WeekFactory do
   import Ecto.Query
 
   alias Sheetwork.{Importer, Repo}
-  alias Sheetwork.Schema.{DefaultDayTag, Tag}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag}
 
   @doc """
   Create a new week starting on `start_date` (must be a Monday).
@@ -79,7 +79,15 @@ defmodule Sheetwork.WeekFactory do
         %{day | tags: day.tags ++ new_tags}
       end)
 
-    {:ok, %{week | days: days}}
+    default_quote = Repo.one(DefaultQuote)
+    quote =
+      case default_quote do
+        %DefaultQuote{text: text} when is_binary(text) and text != "" ->
+          %Sheetwork.Schema.Quote{text: text, author: default_quote.author}
+        _ -> nil
+      end
+
+    {:ok, %{week | days: days, quote: quote}}
   rescue
     e -> {:error, e}
   end

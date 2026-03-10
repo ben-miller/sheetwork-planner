@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { fetchWeek } from '../api/weeks'
 import WeekLayout from '../components/WeekLayout'
+import { QuoteEditor } from '../components/QuoteEditor'
 
 function usePdfTimestamp() {
   const [t, setT] = useState(Date.now)
@@ -41,7 +42,10 @@ export default function WeekWorksheetPage() {
   return (
     <WeekLayout>
       <div className="grid grid-cols-[3fr_2fr] h-full overflow-hidden">
-        <div className="border-r border-base-300" />
+        <div className="border-r border-base-300 p-6 overflow-y-auto">
+          <h2 className="font-libertinus-sans font-semibold text-sm text-base-content/50 mb-3">Quote</h2>
+          {startDate && <QuoteEditor startDate={startDate} quote={week?.quote} />}
+        </div>
         <div className="overflow-hidden">
           <iframe src={pdfSrc} className="w-full h-full border-none" title="Weekly worksheet PDF" />
         </div>

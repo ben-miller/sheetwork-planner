@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.ConfigController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{DefaultDayTag, Tag}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag}
 
   def show(conn, _params) do
     rows = Repo.all(from d in DefaultDayTag, order_by: [d.day_of_week, d.tag_name])
@@ -14,6 +14,20 @@ defmodule SheetworkWeb.Api.ConfigController do
       |> Map.new(fn {k, v} -> {Integer.to_string(k), v} end)
 
     json(conn, %{default_day_tags: grouped})
+  end
+
+  def show_quote(conn, _params) do
+    q = Repo.one(DefaultQuote) || %DefaultQuote{}
+    json(conn, %{default_quote: %{text: q.text, author: q.author}})
+  end
+
+  def update_quote(conn, %{"text" => text} = params) do
+    author = Map.get(params, "author")
+    Repo.transaction(fn ->
+      Repo.delete_all(DefaultQuote)
+      Repo.insert!(%DefaultQuote{text: text, author: author})
+    end)
+    json(conn, %{ok: true})
   end
 
   def tags(conn, _params) do

@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.WeekController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.Week
+  alias Sheetwork.Schema.{Week, Quote}
   alias SheetworkWeb.WeekSerializer
 
   def index(conn, _params) do
@@ -39,6 +39,22 @@ defmodule SheetworkWeb.Api.WeekController do
       {:error, :not_a_monday} -> conn |> put_status(422) |> json(%{error: "start_date must be a Monday"})
       {:error, :invalid_format} -> conn |> put_status(400) |> json(%{error: "Invalid date format"})
       {:error, reason} -> conn |> put_status(500) |> json(%{error: inspect(reason)})
+    end
+  end
+
+  def update_quote(conn, %{"start_date" => start_date_str, "text" => text} = params) do
+    author = Map.get(params, "author")
+    with {:ok, date} <- Date.from_iso8601(start_date_str),
+         %Week{} = week <- Repo.get_by(Week, start_date: date) do
+      Repo.transaction(fn ->
+        Repo.delete_all(from q in Quote, where: q.week_id == ^week.id)
+        if text && text != "", do: Repo.insert!(%Quote{week_id: week.id, text: text, author: author})
+      end)
+      Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: start_date_str})
+      json(conn, %{ok: true})
+    else
+      nil -> conn |> put_status(404) |> json(%{error: "Week not found"})
+      _ -> conn |> put_status(400) |> json(%{error: "Invalid date"})
     end
   end
 

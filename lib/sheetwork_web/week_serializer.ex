@@ -58,6 +58,10 @@ defmodule SheetworkWeb.WeekSerializer do
       start_date: Date.to_iso8601(week.start_date),
       end_date: Date.to_iso8601(week.end_date),
       config: week.config,
+      quote: case week.quote do
+        nil -> nil
+        q -> %{text: q.text, author: q.author}
+      end,
       week_slots: Enum.sort_by(week.week_slots, & &1.position) |> Enum.map(&week_slot_json/1),
       days: Enum.map(days, &day_json/1),
       scheduled_counts: scheduled_counts,

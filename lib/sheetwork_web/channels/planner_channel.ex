@@ -5,7 +5,7 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.Importer
-  alias Sheetwork.Schema.{Task, Tag}
+  alias Sheetwork.Schema.{Task, Tag, Week, Quote}
   alias SheetworkWeb.WeekSerializer
 
   @impl true
@@ -58,6 +58,23 @@ defmodule SheetworkWeb.PlannerChannel do
 
       new_rows = Enum.map(tag_names, &%{day_id: day_id, tag_id: tag_map[&1].id})
       if new_rows != [], do: Repo.insert_all("day_tags", new_rows)
+    end)
+
+    broadcast_and_reply(socket)
+  end
+
+  # ── update_quote ──────────────────────────────────────────────────────────────
+  # Payload: %{"text" => string, "author" => string | nil}
+
+  def handle_in("update_quote", %{"text" => text} = payload, socket) do
+    author = Map.get(payload, "author")
+    week = Repo.get_by!(Week, start_date: Date.from_iso8601!(socket.assigns.start_date))
+
+    Repo.transaction(fn ->
+      Repo.delete_all(from q in Quote, where: q.week_id == ^week.id)
+      if text && text != "" do
+        Repo.insert!(%Quote{week_id: week.id, text: text, author: author})
+      end
     end)
 
     broadcast_and_reply(socket)

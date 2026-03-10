@@ -16,6 +16,22 @@ export async function fetchDefaultDayTags(): Promise<DefaultDayTags> {
   return data.default_day_tags
 }
 
+export async function fetchDefaultQuote(): Promise<{ text: string; author: string | null }> {
+  const res = await fetch(`${BASE}/default-quote`)
+  if (!res.ok) throw new Error(`${res.status}`)
+  const data = await res.json() as { default_quote: { text: string; author: string | null } }
+  return data.default_quote
+}
+
+export async function saveDefaultQuote(text: string, author: string): Promise<void> {
+  const res = await fetch(`${BASE}/default-quote`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, author }),
+  })
+  if (!res.ok) throw new Error(`${res.status}`)
+}
+
 export async function saveDefaultDayTags(tags: DefaultDayTags): Promise<void> {
   const res = await fetch(`${BASE}/default-day-tags`, {
     method: 'PUT',
