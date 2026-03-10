@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { Eye, EyeOff, Tag } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
 import { joinPlannerChannel, dndDebug, type PlannerPush } from '../api/planner_channel'
 import { fetchAllTags } from '../api/config'
@@ -22,7 +22,7 @@ import WeekLayout from '../components/WeekLayout'
 type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; tags: string[]; requires: string[]; prefers: string[] }
 type Slot = { id: string; containerId: number; label: string; items: SlotItem[]; offers: string[] }
 type AgendaItem = { text: string; bold: boolean }
-type DayCol = { id: string; dayId: number | null; header: string; slots: Slot[]; tags: string[]; agendaItems: AgendaItem[] }
+type DayCol = { id: string; dayId: number | null; header: string; subHeader?: string; slots: Slot[]; tags: string[]; agendaItems: AgendaItem[] }
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 
@@ -64,7 +64,9 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
         items: sortedItems(insertionsByName[name]?.tasks ?? [], `${name}:${day.id}`),
         offers: slotRegistry[name].offers ?? [],
       }))
-    return { id: `day-${day.id}`, dayId: day.id, header: DAY_NAMES[day.day_of_week - 1], slots, tags: day.tags, agendaItems: day.agenda_items }
+    const d = new Date(day.date + 'T00:00:00')
+    const subHeader = `${d.getMonth() + 1}/${d.getDate()}`
+    return { id: `day-${day.id}`, dayId: day.id, header: DAY_NAMES[day.day_of_week - 1], subHeader, slots, tags: day.tags, agendaItems: day.agenda_items }
   })
 
   const nextContainerId = nextInbox?.container_id ?? 0
@@ -80,11 +82,17 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
 
 // ── Column shell ──────────────────────────────────────────────────────────────
 
-function Column({ label, badge, children }: { label: string; badge?: ReactNode; children: ReactNode }) {
+function Column({ label, subLabel, badge, onLabelClick, children }: { label: string; subLabel?: string; badge?: ReactNode; onLabelClick?: () => void; children: ReactNode }) {
   return (
     <div className="relative flex flex-col border border-base-300 rounded-lg flex-1">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-base-300 shrink-0">
-        <span className="font-libertinus-sans font-bold text-base flex-1">{label}</span>
+        <span
+          className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline ${onLabelClick ? 'cursor-pointer hover:text-base-content/70' : ''}`}
+          onClick={onLabelClick}
+        >
+          <span className="flex-1 text-center">{label}</span>
+          {subLabel && <span className="text-xs font-normal text-base-content/35">{subLabel}</span>}
+        </span>
         {badge}
       </div>
       <div className="flex-1 overflow-y-auto no-scrollbar p-2">
@@ -218,13 +226,11 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
 
 // ── Day column ────────────────────────────────────────────────────────────────
 
-function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, setOpenTagId, onAddTask, onHoverItem, onEditItem, onEditDayTags }: {
+function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, onHoverItem, onEditItem, onEditDayTags }: {
   col: DayCol
   showEmpty: boolean
   dragSourceSlotId: string | null
   activeItem: SlotItem | null
-  openTagId: string | null
-  setOpenTagId: (id: string | null) => void
   onAddTask: (slotId: string, text: string) => void
   onHoverItem: (id: string | null) => void
   onEditItem: (item: SlotItem) => void
@@ -236,19 +242,12 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, openTagId, se
   const hasConstraints = hasRequires || prefTags.length > 0
 
   const visibleSlots = col.slots.filter(s => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId)
-  const hasInfo = col.dayId !== null
-
-  const tagToggle = hasInfo ? (
-    <button
-      onClick={() => onEditDayTags(col)}
-      className="cursor-pointer rounded transition-colors text-base-content/25 hover:text-base-content/50"
-    >
-      <Tag size={12} />
-    </button>
-  ) : undefined
-
   return (
-    <Column label={col.header} badge={tagToggle}>
+    <Column
+      label={col.header}
+      subLabel={col.subHeader}
+      onLabelClick={col.dayId !== null ? () => onEditDayTags(col) : undefined}
+    >
       <div>
         {visibleSlots.map((slot, i) => {
           const phantom = activeItem && slot.id === dragSourceSlotId && !slot.items.some(it => it.id === activeItem.id)
@@ -310,7 +309,7 @@ export default function WeekColumnsPage() {
   const dragSourceSlotIdRef = useRef<string | null>(null)
   const setDragSourceSlotId = (id: string | null) => { dragSourceSlotIdRef.current = id; _setDragSourceSlotId(id) }
   const [showEmpty, setShowEmpty] = useState(true)
-  const [openTagId, setOpenTagId] = useState<string | null>(null)
+
 
   const [editingItem, setEditingItem] = useState<SlotItem | null>(null)
   const [editingDayCol, setEditingDayCol] = useState<DayCol | null>(null)
@@ -537,7 +536,7 @@ export default function WeekColumnsPage() {
           {isLoading && <div className="text-base-content/40 text-sm">Loading…</div>}
           {isError && <div className="text-error text-sm">Failed to load week.</div>}
           {cols.map(col => (
-            <DayColumn key={col.id} col={col} showEmpty={showEmpty} dragSourceSlotId={dragSourceSlotId} activeItem={activeItem} openTagId={openTagId} setOpenTagId={setOpenTagId} onAddTask={addTask} onHoverItem={(id) => { hoveredItemId.current = id }} onEditItem={setEditingItem} onEditDayTags={setEditingDayCol} />
+            <DayColumn key={col.id} col={col} showEmpty={showEmpty} dragSourceSlotId={dragSourceSlotId} activeItem={activeItem} onAddTask={addTask} onHoverItem={(id) => { hoveredItemId.current = id }} onEditItem={setEditingItem} onEditDayTags={setEditingDayCol} />
           ))}
         </div>
 

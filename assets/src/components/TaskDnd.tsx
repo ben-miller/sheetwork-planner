@@ -16,7 +16,7 @@ export function TaskCard({ text, important, ghost, hideBorder }: { text: string;
       ? 'border-transparent hover:border-orange-400/70 hover:shadow-[0_0_0_2px_rgba(251,146,60,0.25)]'
       : 'border-base-300 hover:border-orange-400/70 hover:shadow-[0_0_0_2px_rgba(251,146,60,0.25)]'
   return (
-    <div className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border bg-base-100 select-none transition-colors ${ghost ? 'shadow-xl opacity-90 cursor-grabbing' : 'cursor-grab'} ${borderClass}`}>
+    <div className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border bg-base-100 select-none transition-colors ${ghost ? 'shadow-xl opacity-90 cursor-pointerbing' : 'cursor-pointer'} ${borderClass}`}>
       <span className={important ? 'font-semibold' : ''}>{text}</span>
     </div>
   )

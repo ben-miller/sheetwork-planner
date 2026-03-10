@@ -42,6 +42,9 @@ export default function WeekLayout({ children, actions }: Props) {
         : 'text-base-content/50 hover:text-base-content'
     }`
 
+  const today = new Date().toISOString().slice(0, 10)
+  const currentWeekStart = (weeks ?? []).find(w => w.start_date <= today && w.end_date >= today)?.start_date ?? null
+
   // Find prev/next from DB week list (sorted ascending by start_date)
   const sorted = [...(weeks ?? [])].sort((a, b) => a.start_date.localeCompare(b.start_date))
   const idx = sorted.findIndex(w => w.start_date === startDate)
@@ -72,7 +75,7 @@ export default function WeekLayout({ children, actions }: Props) {
 
         <div className="flex items-center gap-3 text-sm">
           {navLink(prevWeek, '◄')}
-          <span className="font-medium">{formatWeekRange(startDate, endDate)}</span>
+          <Link to={currentWeekStart ? `/week/${currentWeekStart}/planner` : '/'} className="font-medium hover:text-base-content/70 transition-colors">{formatWeekRange(startDate, endDate)}</Link>
           {actions && <div className="flex items-center gap-1">{actions}</div>}
           {navLink(nextWeek, '►')}
         </div>
