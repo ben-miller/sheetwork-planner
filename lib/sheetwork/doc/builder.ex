@@ -85,6 +85,7 @@ defmodule Sheetwork.Doc.Builder do
         reflection_prompts: [],
         days: [
           :tags,
+          day_tags_container: [tasks: :children],
           insertions: [container: :tasks],
           schedule: [
             routines: [container: [tasks: :children]]
@@ -319,6 +320,7 @@ defmodule Sheetwork.Doc.Builder do
       reflection_prompts: [],
       days: [
         :tags,
+        day_tags_container: [tasks: :children],
         insertions: [container: :tasks],
         schedule: [
           routines: [container: [tasks: :children]]
