@@ -1,9 +1,10 @@
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { fetchWeek } from '../api/weeks'
+import { fetchWeek, fetchWeekSlotTargets, saveWeekSlotTargets } from '../api/weeks'
 import WeekLayout from '../components/WeekLayout'
 import { QuoteEditor } from '../components/QuoteEditor'
+import { SlotTargetsEditor } from '../components/SlotTargetsEditor'
 
 function usePdfTimestamp() {
   const [t, setT] = useState(Date.now)
@@ -33,6 +34,12 @@ export default function WeekWorksheetPage() {
     enabled: !!startDate,
   })
 
+  const { data: weekSlotTargets } = useQuery({
+    queryKey: ['week-slot-targets', startDate],
+    queryFn: () => fetchWeekSlotTargets(startDate!),
+    enabled: !!startDate,
+  })
+
   useEffect(() => {
     queryClient.invalidateQueries({ queryKey: ['weeks', startDate] })
   }, [t, startDate, queryClient])
@@ -41,10 +48,22 @@ export default function WeekWorksheetPage() {
 
   return (
     <WeekLayout>
-      <div className="grid grid-cols-[3fr_2fr] h-full overflow-hidden">
-        <div className="border-r border-base-300 p-6 overflow-y-auto">
-          <h2 className="font-libertinus-sans font-semibold text-sm text-base-content/50 mb-3">Quote</h2>
-          {startDate && <QuoteEditor startDate={startDate} quote={week?.quote} />}
+      <div className="grid grid-cols-[1fr_min(850px,45vw)] h-full overflow-hidden">
+        <div className="border-r border-base-300 p-6 overflow-y-auto flex flex-col gap-8">
+          <div>
+            <h2 className="font-libertinus-sans font-semibold text-sm text-base-content/50 mb-3">Quote</h2>
+            {startDate && <QuoteEditor startDate={startDate} quote={week?.quote} />}
+          </div>
+          <div>
+            <h2 className="font-libertinus-sans font-semibold text-sm text-base-content/50 mb-1">Slot Targets</h2>
+            <p className="text-xs text-base-content/40 mb-3">Override default slot targets for this week. Empty = inherit defaults.</p>
+            {startDate && (
+              <SlotTargetsEditor
+                data={weekSlotTargets ?? {}}
+                onChange={targets => saveWeekSlotTargets(startDate, targets)}
+              />
+            )}
+          </div>
         </div>
         <div className="overflow-hidden">
           <iframe src={pdfSrc} className="w-full h-full border-none" title="Weekly worksheet PDF" />
