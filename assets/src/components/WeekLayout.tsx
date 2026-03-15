@@ -75,7 +75,7 @@ export default function WeekLayout({ children, actions }: Props) {
 
         <div className="flex items-center gap-3 text-sm">
           {navLink(prevWeek, '◄')}
-          <Link to={currentWeekStart ? `/week/${currentWeekStart}/planner` : '/'} className="font-medium hover:text-base-content/70 transition-colors">{formatWeekRange(startDate, endDate)}</Link>
+          <Link to={currentWeekStart ? `/week/${currentWeekStart}/${tab}` : '/'} className="font-medium hover:text-base-content/70 transition-colors">{formatWeekRange(startDate, endDate)}</Link>
           {actions && <div className="flex items-center gap-1">{actions}</div>}
           {navLink(nextWeek, '►')}
         </div>

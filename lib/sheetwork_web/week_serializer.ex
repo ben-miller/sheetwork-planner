@@ -54,7 +54,8 @@ defmodule SheetworkWeb.WeekSerializer do
     # slot_targets: per-week override takes precedence over DB default
     slot_registry = (Repo.one(SlotRegistry) || %SlotRegistry{data: %{}}).data
     default_targets = (Repo.one(DefaultSlotTargets) || %DefaultSlotTargets{data: %{}}).data
-    slot_types = get_in(week.config, ["slot_targets"]) || default_targets
+    week_overrides = get_in(week.config, ["slot_targets"]) || %{}
+    slot_types = Map.merge(default_targets, week_overrides)
 
     {scheduled_counts, scheduled_items, untagged_items} =
       compute_scheduled_data(days, slot_types)

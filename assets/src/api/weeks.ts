@@ -23,6 +23,29 @@ export async function fetchWeeks(): Promise<WeekSummary[]> {
   return data.weeks
 }
 
+export async function saveWeekQuote(startDate: string, text: string, author: string): Promise<void> {
+  const res = await fetch(`${BASE}/weeks/${startDate}/quote`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, author }),
+  })
+  if (!res.ok) throw new Error(`${res.status}`)
+}
+
+export async function fetchWeekSlotTargets(startDate: string): Promise<Record<string, unknown>> {
+  const data = await fetchJson<{ slot_targets: Record<string, unknown> }>(`${BASE}/weeks/${startDate}/slot-targets`)
+  return data.slot_targets
+}
+
+export async function saveWeekSlotTargets(startDate: string, targets: Record<string, unknown>): Promise<void> {
+  const res = await fetch(`${BASE}/weeks/${startDate}/slot-targets`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slot_targets: targets }),
+  })
+  if (!res.ok) throw new Error(`${res.status}`)
+}
+
 export async function createWeek(startDate: string): Promise<WeekSummary> {
   const res = await fetch(`${BASE}/weeks`, {
     method: 'POST',

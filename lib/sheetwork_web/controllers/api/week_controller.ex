@@ -57,6 +57,39 @@ defmodule SheetworkWeb.Api.WeekController do
     e -> require(Logger); Logger.error("[WeekController] PDF pre-render failed: #{Exception.message(e)}")
   end
 
+  def show_slot_targets(conn, %{"start_date" => start_date_str}) do
+    with {:ok, date} <- Date.from_iso8601(start_date_str),
+         %Week{} = week <- Repo.get_by(Week, start_date: date) do
+      targets = get_in(week.config, ["slot_targets"]) || %{}
+      json(conn, %{slot_targets: targets})
+    else
+      nil -> conn |> put_status(404) |> json(%{error: "Week not found"})
+      _ -> conn |> put_status(400) |> json(%{error: "Invalid date format"})
+    end
+  end
+
+  def update_slot_targets(conn, %{"start_date" => start_date_str, "slot_targets" => targets}) do
+    with {:ok, date} <- Date.from_iso8601(start_date_str),
+         %Week{} = week <- Repo.get_by(Week, start_date: date) do
+      new_config =
+        if targets == %{} do
+          Map.delete(week.config || %{}, "slot_targets")
+        else
+          Map.put(week.config || %{}, "slot_targets", targets)
+        end
+
+      week
+      |> Ecto.Changeset.change(config: new_config)
+      |> Repo.update!()
+
+      Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: start_date_str})
+      json(conn, %{ok: true})
+    else
+      nil -> conn |> put_status(404) |> json(%{error: "Week not found"})
+      _ -> conn |> put_status(400) |> json(%{error: "Invalid date format"})
+    end
+  end
+
   def update_quote(conn, %{"start_date" => start_date_str, "text" => text} = params) do
     author = Map.get(params, "author")
     with {:ok, date} <- Date.from_iso8601(start_date_str),

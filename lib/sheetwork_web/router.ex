@@ -23,6 +23,8 @@ defmodule SheetworkWeb.Router do
     get  "/weeks", WeekController, :index
     post "/weeks", WeekController, :create
     put  "/weeks/:start_date/quote", WeekController, :update_quote
+    get  "/weeks/:start_date/slot-targets", WeekController, :show_slot_targets
+    put  "/weeks/:start_date/slot-targets", WeekController, :update_slot_targets
     get  "/default-day-tags", ConfigController, :show
     put  "/default-day-tags", ConfigController, :update
     get  "/tags", ConfigController, :tags
