@@ -3,132 +3,142 @@
 ## Overview
 
 Sheetwork is an Elixir/Phoenix application that generates printable worksheet PDFs.
-It replaces the previous Typst-only pipeline with a proper web application backed by
-a Rust NIF for PDF rendering.
+Business logic (scheduling resolution, tag filtering, slot expansion) lives entirely
+in Elixir. A Rust NIF handles the final Typst compilation step.
 
 ## Stack
 
 | Layer | Technology | Role |
 |-------|-----------|------|
-| Web UI | Phoenix (LiveView) | Worksheet configuration, preview, download |
-| Business logic | Elixir | Weekly assembly, tag resolution, YAML parsing |
-| PDF rendering | Rust NIF (Rustler) | Typst compilation → PDF bytes |
-| Typst engine | `typst` crate | Layout, typography, PDF output |
+| Web UI | Phoenix (LiveView) | Worksheet preview, planner, admin |
+| Scheduling | Elixir (`Sheetwork.Scheduling`) | Tag filtering, slot expansion, ordering |
+| PDF assembly | Elixir (`Doc.Builder`) | Resolves `%Week{}` → Typst-format map |
+| PDF rendering | Rust NIF (Rustler) | JSON → Typst source → PDF bytes |
+| Database | PostgreSQL + Ecto | Weeks, days, routines, tasks, insertions |
 
 ## High-Level Flow
 
+Two render paths converge at `Doc.Builder.from_week/1`:
+
 ```
-User/CLI
-  │
-  ▼
-Elixir (Phoenix / Mix task)
-  │  build worksheet data structure (sections, items, tags)
-  │
-  ▼
-Sheetwork.Pdf.render(doc_map)     ← Elixir public API
-  │
-  ▼
-NIF: sheetwork_pdf::render        ← Rust / Rustler
-  │  1. JSON-decode doc_map
-  │  2. Build Typst source string (or use Typst's programmatic API)
-  │  3. Compile via typst crate
-  │  4. Return PDF bytes
-  │
-  ▼
-Elixir receives binary
-  │
-  ▼
-Phoenix: send_download / File.write!
+YAML file ──► Importer.parse_weekly_map ──► %Week{} ─┐
+                                                      ├──► Doc.Builder.from_week
+DB (Repo.preload) ────────────────────────────────────┘        │
+                                                               ▼
+                                              Scheduling.resolve_week(%Week{})
+                                                               │
+                                                    %ResolvedWeek{days, week_slots, ...}
+                                                               │
+                                                    build Typst-format map
+                                                               │
+                                                    %Doc{template: "weekly", data: map}
+                                                               │
+                                                    Pdf.render(doc) → PDF bytes
 ```
 
 ## Module Map
 
-### Elixir (lib/sheetwork/)
+### Core pipeline
 
 | Module | Purpose |
 |--------|---------|
-| `Sheetwork.Pdf` | Rustler NIF wrapper — `render(doc_map)`, `render_hello()` |
-| `Sheetwork.Doc` | Builds the `doc_map` data structure from worksheet config |
-| `Sheetwork.Weekly` | Assembles the weekly worksheet (sections, items, date range) |
-| `Sheetwork.Tags` | Tag-based conditional filtering (mirrors tags.typ logic) |
-| `SheetworkWeb` | Phoenix web layer (download endpoint, optional LiveView UI) |
+| `Sheetwork.Importer` | Parses YAML into in-memory `%Week{}` structs |
+| `Sheetwork.Scheduling` | Pure scheduling resolution: tag filtering, slot expansion, ordering |
+| `Sheetwork.Doc.Builder` | Converts `%Week{}` → Typst-format map via `Scheduling` |
+| `Sheetwork.Doc` | `%Doc{}` struct + `to_json/1` serialization |
+| `Sheetwork.Pdf` | Rustler NIF — `render(doc)` → PDF bytes |
+| `Sheetwork.PdfWorker` | GenServer: serializes renders, in-memory PDF cache, PubSub invalidation |
 
-### Rust (native/sheetwork_pdf/)
+### Web layer
 
-| File | Purpose |
-|------|---------|
-| `src/lib.rs` | NIF entry point — exports `render/1`, `render_hello/0` |
-| `src/compiler.rs` | Typst world implementation + compile → PDF bytes |
-| `src/template.rs` | Typst source generation from `doc_map` JSON |
+| Module | Purpose |
+|--------|---------|
+| `SheetworkWeb.PdfController` | Serves rendered PDFs |
+| `SheetworkWeb.WorksheetLive` | Full-screen iframe preview with live reload |
+| `SheetworkWeb.WorksheetIndexLive` | Worksheet explorer |
+| `SheetworkWeb.WeekSerializer` | Week → JSON for PlannerChannel / WeekController |
+| `SheetworkWeb.PlannerChannel` | Phoenix Channel for the weekly planner UI |
 
-## Data Contract
+### Support
 
-The Elixir → Rust boundary uses a JSON-serializable map (`doc_map`):
+| Module | Purpose |
+|--------|---------|
+| `Sheetwork.FileWatcher` | Watches YAML dirs + `lib/`; broadcasts `"worksheets:changed"` on PubSub |
+| `Sheetwork.Doc.Tags` | Tag filtering port of `tags.typ` (used by the YAML render path) |
 
-```json
-{
-  "title": "Weekly Worksheet",
-  "date": "2026-02-22",
-  "paper": "a4",
-  "sections": [
-    {
-      "type": "checklist",
-      "title": "Morning Routine",
-      "items": [
-        { "type": "item", "text": "Exercise" },
-        { "type": "item", "text": "Meditate" }
-      ]
-    }
-  ]
-}
+## Data Model
+
+Weekly data is stored across several tables. The key design is a unified `tasks`
+table and a `containers` join table:
+
+```
+routines    ──owns──► container ◄──── tasks
+insertions  ──owns──►     "    ◄──── tasks
+week_slots  ──owns──►     "    ◄──── tasks
 ```
 
-## Phased Roadmap
+**`containers`** — single FK target so tasks don't need separate nullable FKs per
+container type. Each container is owned by exactly one source entity.
 
-### Phase 0 (current) — Hello PDF skeleton
-- [x] Phoenix project created
-- [x] Rustler NIF skeleton
-- [x] `render_hello/0` — hardcoded Typst doc → PDF bytes
+**`tasks`** — unified table for all item types. Fields:
+- `kind`: `:item`, `:hint`, `:separator`, `:slot`
+- `order_key`: zero-padded decimal string for lexicographic ordering
+- `parent_id`: nullable self-reference for nested items
+- `slot_name`: for `:slot` tasks — names the insertion to expand at render time
+- `only_tags` / `except_tags`: day-tag filtering constraints
+- `only_insert`: show only when the named insertion slot is non-empty
+- Flags: `important`, `appointment`, `core_task`, `highlight`
 
-### Phase 1 — Elixir data layer
-- [ ] `Sheetwork.Doc` struct and builder
-- [ ] YAML config parsing
-- [ ] `Sheetwork.Weekly` assembly
+**`routines`** — `kind` (`:routine` or `:hint_block`), `position`, `only_tags`, `except_tags`, `separator`.
 
-### Phase 2 — Full render pipeline
-- [ ] Rust `template.rs` — Typst source from `doc_map`
-- [ ] `render/1` NIF accepting `doc_map`
-- [ ] Tag-based filtering
+**`week_slots`** — `slot_type`, `position`; tasks are the slot's items (movies, albums, etc.).
 
-### Phase 3 — Web UI
-- [ ] Phoenix download endpoint
-- [ ] LiveView worksheet builder (optional)
+**`insertions`** — `name`, `display_name`, `day_id`; tasks are the day's scheduled items.
 
-### Phase 4 — Database
-- [ ] Ecto + PostgreSQL for worksheet history
-- [ ] User accounts (optional)
+## Scheduling Resolution
+
+`Sheetwork.Scheduling` is a pure module (no Repo, no Ecto.Query). It takes
+already-loaded structs and returns `%ResolvedWeek{}` / `%ResolvedDay{}`.
+
+Key operations in `resolve_day/2`:
+1. Build `day_tag_set` from `day.tags`
+2. **Sort routines by position** — fixes ordering bug when building PDFs
+3. Filter routines: reject "Core Habits" and "Reflection", apply tag constraints
+4. For each routine: filter tasks by `only_tags`/`except_tags` and `only_insert`, then
+   expand `:slot` tasks into the corresponding insertion's tasks
+5. Pre-compute `agenda_items` and `slot_order` from the pre-expansion task list
+6. Filter `reflection_prompts` by day tags
+
+`resolve_week/1` additionally:
+- **Sorts days by date** — fixes column ordering bug in PDFs
+- Sorts `week_slots` by position
+- Extracts `core_habits` from the first (date-sorted) day's "Core Habits" routine
+
+## Elixir → Rust Boundary
+
+`Sheetwork.Pdf.render(doc)` serializes `doc.data` to JSON and passes it to the NIF.
+The Rust side decodes it, builds a Typst source string, compiles via the `typst` crate,
+and returns PDF bytes. The NIF creates a fresh `SheetworkWorld` per call (no
+cross-request file caching).
+
+`sheetwork_lib_path` in application config points at the `@local/sheetwork:0.1.0`
+Typst package. In dev/test this is the sibling `sheetwork-lib` repo.
 
 ## Key Design Decisions
 
-### Why Rustler / Rust NIF?
+**Why a unified `tasks` table?**
+Moving a task between containers (routine → insertion, etc.) is a single column
+update. No nulling out multiple FKs, no data migration.
 
-The `typst` crate is the authoritative Typst implementation. Calling it from Elixir
-via a NIF gives us direct access to the Typst compiler without spawning a subprocess,
-with native performance and type-safe data passing via Rustler.
+**Why `Sheetwork.Scheduling` as a pure module?**
+The same scheduling logic (tag filtering, slot expansion, ordering) was duplicated
+between `Doc.Builder` and `WeekSerializer` with subtle divergences. Extracting it
+to a pure module makes it testable without DB fixtures and eliminates the drift.
 
-### Why JSON at the NIF boundary?
+**Why JSON at the NIF boundary?**
+JSON is the simplest stable contract between Elixir and Rust. It can be swapped
+for MessagePack if performance becomes a concern.
 
-JSON is the simplest stable contract between Elixir and Rust. Alternatives
-(Erlang terms via `rustler::Term`) are faster but more coupled to Rustler internals.
-JSON can be swapped for MessagePack if performance becomes a concern.
-
-### Why `--no-ecto` initially?
-
-The PDF generation core does not require a database. Adding Ecto later is straightforward
-and avoids the overhead of configuring a DB for the initial spike.
-
-### Typst source vs. Typst programmatic API
-
-Phase 0–2 generate a Typst source string in Rust and compile it. The Typst crate also
-exposes a programmatic content API, but string generation is simpler and keeps the
-Typst knowledge in one place (easier to test and debug).
+**Why sort by `order_key` (string) rather than an integer position?**
+Lexicographic string ordering allows inserting items between existing ones without
+renumbering the whole list — important for drag-and-drop reordering in the planner UI.

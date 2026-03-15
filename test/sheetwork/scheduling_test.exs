@@ -1,0 +1,395 @@
+defmodule Sheetwork.SchedulingTest do
+  use ExUnit.Case, async: true
+
+  alias Sheetwork.Scheduling
+  alias Sheetwork.Scheduling.{ResolvedWeek, ResolvedDay}
+  alias Sheetwork.Schema.{Week, Day, DailySchedule, Routine, Task, Insertion, WeekSlot, Tag}
+
+  # ── Helpers ──────────────────────────────────────────────────────────────────
+
+  defp make_task(attrs) do
+    struct(Task, Map.merge(%{
+      kind: :item,
+      text: "task",
+      order_key: "0001",
+      important: false,
+      appointment: false,
+      core_task: false,
+      highlight: false,
+      only_tags: [],
+      except_tags: [],
+      only_insert: [],
+      tags: [],
+      children: [],
+      slot_name: nil,
+      short_name: nil
+    }, attrs))
+  end
+
+  defp make_routine(attrs) do
+    struct(Routine, Map.merge(%{
+      id: nil,
+      name: "Routine",
+      kind: :routine,
+      position: 1,
+      only_tags: [],
+      except_tags: [],
+      separator: nil,
+      tasks: []
+    }, attrs))
+  end
+
+  defp make_insertion(attrs) do
+    struct(Insertion, Map.merge(%{
+      id: nil,
+      name: "slot",
+      display_name: nil,
+      tasks: []
+    }, attrs))
+  end
+
+  defp make_day(attrs) do
+    {tags, rest} = Map.pop(attrs, :tag_names, [])
+    tag_structs = Enum.map(tags, &%Tag{name: &1})
+
+    defaults = %{
+      id: nil,
+      date: ~D[2026-03-09],
+      day_of_week: 1,
+      tags: tag_structs,
+      insertions: [],
+      schedule: %DailySchedule{id: nil, routines: []}
+    }
+
+    struct(Day, Map.merge(defaults, rest))
+  end
+
+  defp make_week(days, opts \\ []) do
+    struct(Week, %{
+      id: nil,
+      start_date: ~D[2026-03-09],
+      end_date: ~D[2026-03-15],
+      config: %{},
+      quote: nil,
+      days: days,
+      reflection_prompts: Keyword.get(opts, :reflection_prompts, []),
+      week_slots: Keyword.get(opts, :week_slots, [])
+    })
+  end
+
+  # ── matches_tags?/2 ───────────────────────────────────────────────────────────
+
+  describe "matches_tags?/2" do
+    test "no constraints → always passes" do
+      item = make_task(%{only_tags: [], except_tags: []})
+      assert Scheduling.matches_tags?(item, MapSet.new(["gym"]))
+      assert Scheduling.matches_tags?(item, MapSet.new())
+    end
+
+    test "only_tags: passes when tag present" do
+      item = make_task(%{only_tags: ["gym"], except_tags: []})
+      assert Scheduling.matches_tags?(item, MapSet.new(["gym", "mon"]))
+    end
+
+    test "only_tags: fails when tag absent" do
+      item = make_task(%{only_tags: ["gym"], except_tags: []})
+      refute Scheduling.matches_tags?(item, MapSet.new(["mon"]))
+    end
+
+    test "except_tags: fails when excluded tag present" do
+      item = make_task(%{only_tags: [], except_tags: ["easy-day"]})
+      refute Scheduling.matches_tags?(item, MapSet.new(["easy-day"]))
+    end
+
+    test "except_tags: passes when excluded tag absent" do
+      item = make_task(%{only_tags: [], except_tags: ["easy-day"]})
+      assert Scheduling.matches_tags?(item, MapSet.new(["gym"]))
+    end
+
+    test "only + except: both must pass" do
+      item = make_task(%{only_tags: ["gym"], except_tags: ["easy-day"]})
+      # has gym but also easy-day → fails
+      refute Scheduling.matches_tags?(item, MapSet.new(["gym", "easy-day"]))
+      # has gym, no easy-day → passes
+      assert Scheduling.matches_tags?(item, MapSet.new(["gym"]))
+    end
+  end
+
+  # ── resolve_day/2 ─────────────────────────────────────────────────────────────
+
+  describe "resolve_day/2" do
+    test "returns a ResolvedDay struct" do
+      day = make_day(%{})
+      assert %ResolvedDay{} = Scheduling.resolve_day(day)
+    end
+
+    test "builds tag_set from day tags" do
+      day = make_day(%{tag_names: ["gym", "mon"]})
+      rd = Scheduling.resolve_day(day)
+      assert MapSet.member?(rd.tag_set, "gym")
+      assert MapSet.member?(rd.tag_set, "mon")
+    end
+
+    test "routines sorted by position regardless of input order" do
+      r1 = make_routine(%{name: "Later", position: 2, tasks: []})
+      r2 = make_routine(%{name: "First", position: 1, tasks: []})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [r1, r2]}})
+      rd = Scheduling.resolve_day(day)
+      positions = Enum.map(rd.routines, & &1.position)
+      assert positions == [1, 2]
+    end
+
+    test "Core Habits routine excluded" do
+      core = make_routine(%{name: "Core Habits", position: 1})
+      other = make_routine(%{name: "Morning", position: 2})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [core, other]}})
+      rd = Scheduling.resolve_day(day)
+      names = Enum.map(rd.routines, & &1.name)
+      refute "Core Habits" in names
+      assert "Morning" in names
+    end
+
+    test "Reflection routine excluded" do
+      refl = make_routine(%{name: "Reflection", position: 1})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [refl]}})
+      rd = Scheduling.resolve_day(day)
+      assert rd.routines == []
+    end
+
+    test "routine filtered out when day tags don't match only_tags" do
+      r = make_routine(%{name: "Gym", only_tags: ["gym-day"], position: 1})
+      day = make_day(%{tag_names: ["mon"], schedule: %DailySchedule{id: nil, routines: [r]}})
+      rd = Scheduling.resolve_day(day)
+      assert rd.routines == []
+    end
+
+    test "routine included when except_tags not present" do
+      r = make_routine(%{name: "Regular", except_tags: ["night-out"], position: 1})
+      day = make_day(%{tag_names: ["mon"], schedule: %DailySchedule{id: nil, routines: [r]}})
+      rd = Scheduling.resolve_day(day)
+      assert length(rd.routines) == 1
+    end
+
+    test "tasks within routine sorted by order_key" do
+      t1 = make_task(%{text: "B", order_key: "0002"})
+      t2 = make_task(%{text: "A", order_key: "0001"})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [t1, t2]})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [r]}})
+      rd = Scheduling.resolve_day(day)
+      [resolved_routine] = rd.routines
+      assert Enum.map(resolved_routine.tasks, & &1.text) == ["A", "B"]
+    end
+
+    test "task filtered out by tag mismatch" do
+      t = make_task(%{text: "Gym", only_tags: ["gym-day"], order_key: "0001"})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [t]})
+      day = make_day(%{tag_names: ["mon"], schedule: %DailySchedule{id: nil, routines: [r]}})
+      rd = Scheduling.resolve_day(day)
+      [resolved_routine] = rd.routines
+      assert resolved_routine.tasks == []
+    end
+
+    test "reflection_items filtered by day tags" do
+      prompts = [
+        make_task(%{text: "Always here", only_tags: [], except_tags: []}),
+        make_task(%{text: "Weekend only", only_tags: ["weekend"], except_tags: []})
+      ]
+
+      day_mon = make_day(%{tag_names: ["mon"]})
+      rd_mon = Scheduling.resolve_day(day_mon, prompts)
+      assert "Always here" in rd_mon.reflection_items
+      refute "Weekend only" in rd_mon.reflection_items
+
+      day_sat = make_day(%{tag_names: ["sat", "weekend"]})
+      rd_sat = Scheduling.resolve_day(day_sat, prompts)
+      assert "Weekend only" in rd_sat.reflection_items
+    end
+  end
+
+  # ── Slot expansion ────────────────────────────────────────────────────────────
+
+  describe "slot expansion in resolve_day/2" do
+    test ":slot task replaced with insertion tasks" do
+      slot_task = make_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      ins_task = make_task(%{text: "Mail slip", order_key: "0001"})
+      ins = make_insertion(%{name: "errands", tasks: [ins_task]})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
+      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      [routine] = rd.routines
+      assert length(routine.tasks) == 1
+      [expanded] = routine.tasks
+      assert expanded.text == "Mail slip"
+      assert expanded.kind == :item
+    end
+
+    test ":slot task with display_name wraps items under parent" do
+      slot_task = make_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      ins_task = make_task(%{text: "Mail slip", order_key: "0001"})
+      ins = make_insertion(%{name: "errands", display_name: "Errands", tasks: [ins_task]})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
+      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      [routine] = rd.routines
+      [parent] = routine.tasks
+      assert parent.text == "Errands"
+      assert parent.kind == :item
+      assert length(parent.children) == 1
+      assert hd(parent.children).text == "Mail slip"
+    end
+
+    test ":slot task with empty/missing insertion → empty list" do
+      slot_task = make_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
+      day = make_day(%{insertions: [], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      [routine] = rd.routines
+      assert routine.tasks == []
+    end
+
+    test ":slot task important flag propagates to insertion tasks" do
+      slot_task = make_task(%{kind: :slot, slot_name: "errands", important: true, order_key: "0001", text: nil})
+      ins_task = make_task(%{text: "Buy milk", order_key: "0001", important: false})
+      ins = make_insertion(%{name: "errands", tasks: [ins_task]})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
+      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      [routine] = rd.routines
+      [expanded] = routine.tasks
+      assert expanded.important == true
+    end
+  end
+
+  # ── Agenda items ──────────────────────────────────────────────────────────────
+
+  describe "agenda_items in resolve_day/2" do
+    test "bold insertion task produces bold agenda item" do
+      slot_task = make_task(%{kind: :slot, slot_name: "appointments", order_key: "0001", text: nil})
+      appt_task = make_task(%{text: "Doctor", appointment: true, order_key: "0001"})
+      ins = make_insertion(%{name: "appointments", tasks: [appt_task]})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
+      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert [%{text: "Doctor", bold: true}] = rd.agenda_items
+    end
+
+    test "regular insertion task produces non-bold agenda item" do
+      slot_task = make_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      errand = make_task(%{text: "Groceries", order_key: "0001"})
+      ins = make_insertion(%{name: "errands", tasks: [errand]})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
+      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert [%{text: "Groceries", bold: false}] = rd.agenda_items
+    end
+
+    test "highlighted :item task produces bold agenda item" do
+      t = make_task(%{text: "Important meeting", highlight: true, order_key: "0001"})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [t]})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert [%{text: "Important meeting", bold: true}] = rd.agenda_items
+    end
+
+    test "plain :item task produces no agenda item" do
+      t = make_task(%{text: "Wash dishes", order_key: "0001"})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [t]})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert rd.agenda_items == []
+    end
+  end
+
+  # ── Slot order ────────────────────────────────────────────────────────────────
+
+  describe "slot_order in resolve_day/2" do
+    test "slot names collected in routine/task order" do
+      t1 = make_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      t2 = make_task(%{kind: :slot, slot_name: "appointments", order_key: "0002", text: nil})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [t1, t2]})
+      day = make_day(%{insertions: [], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert rd.slot_order == ["errands", "appointments"]
+    end
+  end
+
+  # ── resolve_week/1 ────────────────────────────────────────────────────────────
+
+  describe "resolve_week/1" do
+    test "returns a ResolvedWeek struct" do
+      week = make_week([make_day(%{})])
+      assert %ResolvedWeek{} = Scheduling.resolve_week(week)
+    end
+
+    test "days sorted by date regardless of input order" do
+      d_wed = make_day(%{date: ~D[2026-03-11]})
+      d_mon = make_day(%{date: ~D[2026-03-09]})
+      d_fri = make_day(%{date: ~D[2026-03-13]})
+      week = make_week([d_wed, d_fri, d_mon])
+
+      rw = Scheduling.resolve_week(week)
+      dates = Enum.map(rw.days, & &1.day.date)
+      assert dates == [~D[2026-03-09], ~D[2026-03-11], ~D[2026-03-13]]
+    end
+
+    test "week_slots sorted by position" do
+      s2 = struct(WeekSlot, %{id: nil, slot_type: "movies", position: 2, tasks: [], container: nil})
+      s1 = struct(WeekSlot, %{id: nil, slot_type: "albums", position: 1, tasks: [], container: nil})
+      week = make_week([make_day(%{})], week_slots: [s2, s1])
+
+      rw = Scheduling.resolve_week(week)
+      types = Enum.map(rw.week_slots, & &1.slot_type)
+      assert types == ["albums", "movies"]
+    end
+
+    test "core_habits extracted from first day's Core Habits routine" do
+      habit = make_task(%{text: "Meditate", order_key: "0001"})
+      core_routine = make_routine(%{name: "Core Habits", position: 1, tasks: [habit]})
+      other_routine = make_routine(%{name: "Morning", position: 2, tasks: []})
+
+      d1 = make_day(%{date: ~D[2026-03-09],
+        schedule: %DailySchedule{id: nil, routines: [core_routine, other_routine]}})
+      d2 = make_day(%{date: ~D[2026-03-10]})
+
+      week = make_week([d1, d2])
+      rw = Scheduling.resolve_week(week)
+
+      assert length(rw.core_habits) == 1
+      assert hd(rw.core_habits).text == "Meditate"
+    end
+
+    test "core_habits extracted from first day after date sort" do
+      # d2 has earlier date — should be first after sort
+      habit = make_task(%{text: "Run", order_key: "0001"})
+      core_routine = make_routine(%{name: "Core Habits", position: 1, tasks: [habit]})
+      d_later = make_day(%{date: ~D[2026-03-10], schedule: %DailySchedule{id: nil, routines: []}})
+      d_first = make_day(%{date: ~D[2026-03-09],
+        schedule: %DailySchedule{id: nil, routines: [core_routine]}})
+
+      # Pass in reverse order — d_later first
+      week = make_week([d_later, d_first])
+      rw = Scheduling.resolve_week(week)
+
+      # Core habits should come from the date-sorted first day (d_first)
+      assert length(rw.core_habits) == 1
+      assert hd(rw.core_habits).text == "Run"
+    end
+
+    test "empty week → empty days, week_slots, core_habits" do
+      week = make_week([])
+      rw = Scheduling.resolve_week(week)
+      assert rw.days == []
+      assert rw.week_slots == []
+      assert rw.core_habits == []
+    end
+  end
+end

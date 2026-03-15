@@ -16,6 +16,8 @@ defmodule Sheetwork.Doc.Builder do
 
   alias Sheetwork.Doc
   alias Sheetwork.Repo
+  alias Sheetwork.Scheduling
+  alias Sheetwork.Scheduling.ResolvedDay
   alias Sheetwork.Schema.{Week, Task, Quote}
 
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
@@ -98,19 +100,17 @@ defmodule Sheetwork.Doc.Builder do
   # ── Week resolution ───────────────────────────────────────────────────────────
 
   defp resolve_from_week(%Week{} = week) do
-    dates = Enum.map(week.days, & &1.date)
+    resolved = Scheduling.resolve_week(week)
 
+    dates = Enum.map(resolved.days, & &1.day.date)
     col_labels = Enum.map(dates, &format_weekday_long/1)
-    all_day_tags = Enum.map(week.days, fn day -> Enum.map(day.tags, & &1.name) end)
-
-    reflection_prompts = week.reflection_prompts || []
-    days = Enum.map(week.days, &resolve_day(&1, reflection_prompts))
-
-    core_habits = extract_core_habits(week.days)
+    all_day_tags = Enum.map(resolved.days, fn rd -> Enum.map(rd.day.tags, & &1.name) end)
 
     base = week.config || %{}
 
-    week_slots = resolve_week_slots(week)
+    days = Enum.map(resolved.days, &build_day_map/1)
+    core_habits = Enum.map(resolved.core_habits, &task_to_raw_map/1)
+    week_slots = build_week_slots(resolved.week_slots)
 
     result =
       base
@@ -126,98 +126,17 @@ defmodule Sheetwork.Doc.Builder do
     if week_slots != [], do: Map.put(result, "week_slots", week_slots), else: result
   end
 
-  defp extract_core_habits([]), do: []
-
-  defp extract_core_habits([first_day | _]) do
-    routine = Enum.find(first_day.schedule.routines, &(&1.name == "Core Habits"))
-
-    case routine do
-      nil -> []
-      r -> r |> routine_tasks() |> Enum.map(&task_to_raw_map/1)
-    end
-  end
-
-  # Safe children accessor — `has_many :children` defaults to NotLoaded on new structs.
-  defp task_children(%{children: list}) when is_list(list), do: list
-  defp task_children(_), do: []
-
-  # Returns the task list for a routine — works for both in-memory (tasks virtual field)
-  # and DB-loaded (container.tasks preloaded).
-  defp routine_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: root_tasks(tasks)
-  defp routine_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: root_tasks(tasks)
-  defp routine_tasks(_), do: []
-
-  defp root_tasks(tasks), do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
-  defp sorted_tasks(tasks), do: Enum.sort_by(tasks, & &1.order_key)
-
-  defp task_to_raw_map(%Task{kind: :item, text: text, important: important, only_tags: only, except_tags: except}) do
-    if only == [] and except == [] and not important do
-      text
-    else
-      item = %{"text" => text}
-      item = if important, do: Map.put(item, "important", true), else: item
-      item = if only != [], do: Map.put(item, "only", only), else: item
-      item = if except != [], do: Map.put(item, "except", except), else: item
-      item
-    end
-  end
-
-  defp task_to_raw_map(%Task{kind: :hint, text: text}), do: text
-  defp task_to_raw_map(%Task{kind: :separator, text: nil}), do: "---"
-  defp task_to_raw_map(%Task{kind: :separator, text: text}), do: "--- #{text} ---"
-  defp task_to_raw_map(%Task{text: text}), do: text
-
-  defp resolve_week_slots(%Week{week_slots: week_slots})
-       when is_list(week_slots) and week_slots != [] do
-    week_slots
-    |> Enum.sort_by(& &1.position)
-    |> Enum.map(fn slot ->
-      tasks = slot_tasks(slot)
-
-      items =
-        tasks
-        |> Enum.map(fn task ->
-          base = %{"text" => task.text}
-          base = if task.short_name, do: Map.put(base, "short", task.short_name), else: base
-          base = if task.tags != [], do: Map.put(base, "tags", Enum.map(task.tags, &%{"name" => &1})), else: base
-          base
-        end)
-
-      %{"slot_type" => slot.slot_type, "items" => items}
-    end)
-  end
-
-  defp resolve_week_slots(_), do: []
-
-  defp slot_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: tasks
-  defp slot_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: sorted_tasks(tasks)
-  defp slot_tasks(_), do: []
-
-  defp maybe_put_quote(data, %Week{quote: nil}), do: data
-  defp maybe_put_quote(data, %Week{quote: %Ecto.Association.NotLoaded{}}), do: data
-
-  defp maybe_put_quote(data, %Week{quote: %Quote{text: text, author: author}}) do
-    Map.put(data, "quote", %{"text" => text, "author" => author})
-  end
-
-  defp resolve_day(day, reflection_prompts) do
-    day_tag_names = MapSet.new(day.tags, & &1.name)
-
-    daily_routines =
-      day.schedule.routines
-      |> Enum.reject(&(&1.name == "Core Habits"))
-      |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+  # Converts a %ResolvedDay{} to the Typst-format day map.
+  defp build_day_map(%ResolvedDay{} = rd) do
+    day = rd.day
 
     filtered_items =
-      Enum.flat_map(daily_routines, fn routine ->
-        tasks = routine_tasks(routine)
-
+      Enum.flat_map(rd.routines, fn routine ->
         case routine.kind do
           :hint_block ->
             hints =
-              tasks
-              |> Enum.filter(fn t -> t.kind == :hint end)
-              |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
+              routine.tasks
+              |> Enum.filter(&(&1.kind == :hint))
               |> Enum.map(& &1.text)
 
             if hints == [] do
@@ -230,7 +149,7 @@ defmodule Sheetwork.Doc.Builder do
             end
 
           _ ->
-            items = filter_and_expand_items(tasks, day, day_tag_names)
+            items = Enum.flat_map(routine.tasks, &expand_item/1)
             if routine.name && items != [], do: ["--- #{routine.name} ---" | items], else: items
         end
       end)
@@ -241,17 +160,11 @@ defmodule Sheetwork.Doc.Builder do
       "items" => filtered_items
     }
 
-    reflection_items =
-      reflection_prompts
-      |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
-      |> Enum.map(& &1.text)
-
+    # agenda_items already computed by Scheduling; convert to string-keyed maps
     day_items =
-      Enum.flat_map(daily_routines, fn routine ->
-        tasks = routine_tasks(routine)
-        tasks
-        |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
-        |> Enum.flat_map(&collect_day_item(&1, day))
+      Enum.map(rd.agenda_items, fn
+        %{bold: true, text: t} -> %{"text" => t, "bold" => true}
+        %{text: t} -> %{"text" => t}
       end)
 
     tag_list = Enum.map(day.tags, & &1.name)
@@ -261,108 +174,20 @@ defmodule Sheetwork.Doc.Builder do
       "date_short" => format_date_short(day.date),
       "tag_list" => tag_list,
       "checklist_section" => checklist_section,
-      "reflection_items" => reflection_items
+      "reflection_items" => rd.reflection_items
     }
 
     if day_items != [], do: Map.put(day_map, "day_items", day_items), else: day_map
   end
 
-  # ── Day items (agenda line) ───────────────────────────────────────────────────
+  # ── Item expansion (Typst map format) ────────────────────────────────────────
+  # Called on pre-filtered, pre-expanded Task structs from Scheduling.
 
-  defp collect_day_item(%Task{kind: :slot} = item, day) do
-    insertion = Enum.find(day.insertions, &(&1.name == item.slot_name))
-
-    case insertion do
-      nil -> []
-      ins ->
-        ins_tasks = insertion_tasks(ins)
-        Enum.map(ins_tasks, fn t ->
-          if t.appointment or t.core_task or t.highlight do
-            %{"text" => t.text, "bold" => true}
-          else
-            %{"text" => t.text}
-          end
-        end)
-    end
-  end
-
-  defp collect_day_item(%Task{kind: kind} = item, day)
-       when kind in [:item] do
-    if (item.appointment or item.core_task or item.highlight) and
-         matches_only_insert?(item, day.insertions) do
-      child_items = Enum.flat_map(task_children(item), &collect_day_item(&1, day))
-      [%{"text" => item.text, "bold" => true}] ++ child_items
-    else
-      []
-    end
-  end
-
-  defp collect_day_item(_, _), do: []
-
-  # ── Item filtering and insert expansion ──────────────────────────────────────
-
-  defp filter_and_expand_items(tasks, day, day_tag_names) do
-    tasks
-    |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
-    |> Enum.filter(&matches_only_insert?(&1, day.insertions))
-    |> Enum.flat_map(&expand_item(&1, day, day_tag_names))
-  end
-
-  defp expand_item(%Task{kind: :slot} = item, day, _day_tag_names) do
-    insertion = Enum.find(day.insertions, &(&1.name == item.slot_name))
-    force_important = item.important
-
-    case insertion do
-      nil ->
-        []
-
-      ins ->
-        ins_tasks = insertion_tasks(ins)
-
-        list_items =
-          Enum.map(ins_tasks, fn t ->
-            children = task_children(t)
-            if children != [] do
-              child_items =
-                Enum.map(children, fn c ->
-                  if c.important or c.core_task do
-                    %{"text" => c.text, "important" => true}
-                  else
-                    c.text
-                  end
-                end)
-              m = %{"text" => t.text, "items" => child_items}
-              if force_important or t.important or t.core_task,
-                do: Map.put(m, "important", true), else: m
-            else
-              if force_important or t.important or t.core_task do
-                %{"text" => t.text, "important" => true}
-              else
-                t.text
-              end
-            end
-          end)
-
-        if ins.display_name && list_items != [] do
-          parent = %{"text" => ins.display_name, "items" => list_items}
-          parent = if force_important, do: Map.put(parent, "important", true), else: parent
-          [parent]
-        else
-          list_items
-        end
-    end
-  end
-
-  defp expand_item(%Task{kind: :item} = item, day, day_tag_names) do
+  defp expand_item(%Task{kind: :item} = item) do
     children = task_children(item)
 
     if children != [] do
-      expanded =
-        children
-        |> Enum.filter(&matches_tag_structs?(&1, day_tag_names))
-        |> Enum.filter(&matches_only_insert?(&1, day.insertions))
-        |> Enum.flat_map(&expand_item(&1, day, day_tag_names))
-
+      expanded = Enum.flat_map(children, &expand_item/1)
       result = %{"text" => item.text, "items" => expanded}
       result = if item.important or item.core_task, do: Map.put(result, "important", true), else: result
       result = if item.appointment, do: Map.put(result, "appointment", true), else: result
@@ -384,43 +209,57 @@ defmodule Sheetwork.Doc.Builder do
     end
   end
 
-  defp expand_item(%Task{kind: :separator, text: nil}, _day, _day_tag_names), do: ["---"]
-  defp expand_item(%Task{kind: :separator, text: text}, _day, _day_tag_names), do: ["--- #{text} ---"]
+  defp expand_item(%Task{kind: :separator, text: nil}), do: ["---"]
+  defp expand_item(%Task{kind: :separator, text: text}), do: ["--- #{text} ---"]
+  defp expand_item(_), do: []
 
-  defp expand_item(_, _day, _day_tag_names), do: []
+  # ── Week slot formatting ──────────────────────────────────────────────────────
 
-  # ── Tag matching ─────────────────────────────────────────────────────────────
+  defp build_week_slots([]), do: []
 
-  defp matches_tag_structs?(item, day_tag_names) do
-    pass_only =
-      if item.only_tags == [],
-        do: true,
-        else: Enum.any?(item.only_tags, &MapSet.member?(day_tag_names, &1))
+  defp build_week_slots(week_slots) do
+    Enum.map(week_slots, fn slot ->
+      items =
+        Enum.map(slot.tasks, fn task ->
+          base = %{"text" => task.text}
+          base = if task.short_name, do: Map.put(base, "short", task.short_name), else: base
+          base = if task.tags != [], do: Map.put(base, "tags", Enum.map(task.tags, &%{"name" => &1})), else: base
+          base
+        end)
 
-    pass_except =
-      if item.except_tags == [],
-        do: true,
-        else: not Enum.any?(item.except_tags, &MapSet.member?(day_tag_names, &1))
-
-    pass_only and pass_except
-  end
-
-  # ── Insertion slot matching ───────────────────────────────────────────────────
-
-  defp matches_only_insert?(%Task{only_insert: []}, _insertions), do: true
-
-  defp matches_only_insert?(%Task{only_insert: names}, insertions) do
-    Enum.any?(names, fn name ->
-      Enum.any?(insertions, &(&1.name == name and insertion_tasks(&1) != []))
+      %{"slot_type" => slot.slot_type, "items" => items}
     end)
   end
 
-  defp matches_only_insert?(_, _), do: true
+  # ── Helpers ───────────────────────────────────────────────────────────────────
 
-  # Returns the task list for an insertion — works for both in-memory and DB-loaded.
-  defp insertion_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [], do: root_tasks(tasks)
-  defp insertion_tasks(%{container: %{tasks: tasks}}) when is_list(tasks), do: root_tasks(tasks)
-  defp insertion_tasks(_), do: []
+  # Safe children accessor — `has_many :children` defaults to NotLoaded on new structs.
+  defp task_children(%{children: list}) when is_list(list), do: list
+  defp task_children(_), do: []
+
+  defp task_to_raw_map(%Task{kind: :item, text: text, important: important, only_tags: only, except_tags: except}) do
+    if only == [] and except == [] and not important do
+      text
+    else
+      item = %{"text" => text}
+      item = if important, do: Map.put(item, "important", true), else: item
+      item = if only != [], do: Map.put(item, "only", only), else: item
+      item = if except != [], do: Map.put(item, "except", except), else: item
+      item
+    end
+  end
+
+  defp task_to_raw_map(%Task{kind: :hint, text: text}), do: text
+  defp task_to_raw_map(%Task{kind: :separator, text: nil}), do: "---"
+  defp task_to_raw_map(%Task{kind: :separator, text: text}), do: "--- #{text} ---"
+  defp task_to_raw_map(%Task{text: text}), do: text
+
+  defp maybe_put_quote(data, %Week{quote: nil}), do: data
+  defp maybe_put_quote(data, %Week{quote: %Ecto.Association.NotLoaded{}}), do: data
+
+  defp maybe_put_quote(data, %Week{quote: %Quote{text: text, author: author}}) do
+    Map.put(data, "quote", %{"text" => text, "author" => author})
+  end
 
   # ── Preload guard ────────────────────────────────────────────────────────────
 

@@ -4,7 +4,8 @@ defmodule SheetworkWeb.WeekSerializer do
   """
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{Week, Task}
+  alias Sheetwork.Scheduling
+  alias Sheetwork.Schema.Week
 
   # ── Data loading ─────────────────────────────────────────────────────────────
 
@@ -45,13 +46,15 @@ defmodule SheetworkWeb.WeekSerializer do
   # ── Serialization ─────────────────────────────────────────────────────────────
 
   def week_json(week) do
-    days = Enum.sort_by(week.days, &Date.to_erl(&1.date))
+    resolved_week = Scheduling.resolve_week(week)
+    days = Enum.map(resolved_week.days, & &1.day)
+
     slot_types = get_in(week.config, ["slot_targets"]) || %{}
 
     {scheduled_counts, scheduled_items, untagged_items} =
       compute_scheduled_data(days, slot_types)
 
-    appointment_items = collect_appointment_items(days)
+    appointment_items = collect_appointment_items(resolved_week.days)
 
     %{
       id: week.id,
@@ -62,8 +65,8 @@ defmodule SheetworkWeb.WeekSerializer do
         nil -> nil
         q -> %{text: q.text, author: q.author}
       end,
-      week_slots: Enum.sort_by(week.week_slots, & &1.position) |> Enum.map(&week_slot_json/1),
-      days: Enum.map(days, &day_json/1),
+      week_slots: Enum.map(resolved_week.week_slots, &week_slot_json/1),
+      days: Enum.map(resolved_week.days, &day_json/1),
       scheduled_counts: scheduled_counts,
       scheduled_items: Map.new(scheduled_items, fn {k, tasks} -> {k, Enum.map(tasks, &task_json/1)} end),
       appointment_items: Enum.map(appointment_items, fn {date, task} ->
@@ -73,10 +76,9 @@ defmodule SheetworkWeb.WeekSerializer do
     }
   end
 
-  def day_json(day) do
+  def day_json(%Sheetwork.Scheduling.ResolvedDay{} = rd) do
+    day = rd.day
     tag_names = Enum.map(day.tags, & &1.name)
-    day_tag_set = MapSet.new(tag_names)
-    {resolved, agenda_items, slot_order} = resolve_schedule(day, day_tag_set)
 
     %{
       id: day.id,
@@ -84,9 +86,9 @@ defmodule SheetworkWeb.WeekSerializer do
       day_of_week: day.day_of_week,
       tags: Enum.sort(tag_names),
       insertions: Enum.map(day.insertions, &insertion_json/1),
-      resolved_routines: Enum.map(resolved.routines, &routine_json/1),
-      slot_order: slot_order,
-      agenda_items: agenda_items
+      resolved_routines: Enum.map(rd.routines, &routine_json/1),
+      slot_order: rd.slot_order,
+      agenda_items: rd.agenda_items
     }
   end
 
@@ -96,7 +98,7 @@ defmodule SheetworkWeb.WeekSerializer do
       name: ins.name,
       display_name: ins.display_name,
       container_id: ins.container_id,
-      tasks: ins |> source_tasks() |> Enum.map(&task_json/1)
+      tasks: ins |> Scheduling.source_tasks() |> Enum.map(&task_json/1)
     }
   end
 
@@ -118,7 +120,7 @@ defmodule SheetworkWeb.WeekSerializer do
       slot_type: slot.slot_type,
       position: slot.position,
       container_id: slot.container_id,
-      tasks: slot |> source_tasks() |> Enum.map(&task_json/1)
+      tasks: slot.tasks |> Enum.map(&task_json/1)
     }
   end
 
@@ -140,148 +142,27 @@ defmodule SheetworkWeb.WeekSerializer do
       only_tags: task.only_tags || [],
       except_tags: task.except_tags || [],
       container_id: task.container_id,
-      children: loaded_children(task.children) |> Enum.sort_by(& &1.order_key) |> Enum.map(&task_json/1)
+      children: Scheduling.loaded_children(task.children) |> Enum.sort_by(& &1.order_key) |> Enum.map(&task_json/1)
     }
   end
 
-  # ── Schedule resolution ───────────────────────────────────────────────────────
-
-  def resolve_schedule(day, day_tag_set) do
-    {routines, agenda_items, slot_order} =
-      day.schedule.routines
-      |> Enum.reject(&(&1.name in ["Core Habits", "Reflection"]))
-      |> Enum.filter(&matches_tags?(&1, day_tag_set))
-      |> Enum.sort_by(& &1.position)
-      |> Enum.reduce({[], [], []}, fn routine, {rs, agenda_acc, slots_acc} ->
-        raw_tasks =
-          routine
-          |> source_tasks()
-          |> Enum.filter(&matches_tags?(&1, day_tag_set))
-
-        expanded = Enum.flat_map(raw_tasks, &expand_item(&1, day.insertions))
-
-        agenda = Enum.flat_map(raw_tasks, fn
-          %Task{kind: :slot} = item ->
-            case Enum.find(day.insertions, &(&1.name == item.slot_name)) do
-              nil -> []
-              ins -> Enum.map(source_tasks(ins), fn t ->
-                %{text: t.text, bold: t.appointment or t.core_task or t.highlight}
-              end)
-            end
-          %Task{kind: :item} = item ->
-            if item.appointment or item.core_task or item.highlight,
-              do: [%{text: item.text, bold: true}], else: []
-          _ -> []
-        end)
-
-        slots = Enum.flat_map(raw_tasks, &collect_slot_names/1)
-
-        {rs ++ [%{routine | tasks: expanded}], agenda_acc ++ agenda, slots_acc ++ slots}
-      end)
-
-    {%{day.schedule | routines: routines}, agenda_items, slot_order}
-  end
-
-  def matches_tags?(item, day_tag_set) do
-    pass_only =
-      if item.only_tags == [],
-        do: true,
-        else: Enum.any?(item.only_tags, &MapSet.member?(day_tag_set, &1))
-
-    pass_except =
-      if item.except_tags == [],
-        do: true,
-        else: not Enum.any?(item.except_tags, &MapSet.member?(day_tag_set, &1))
-
-    pass_only and pass_except
-  end
-
-  def source_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [],
-    do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
-  def source_tasks(%{container: %{tasks: tasks}}) when is_list(tasks),
-    do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
-  def source_tasks(_), do: []
-
   # ── Helpers ───────────────────────────────────────────────────────────────────
 
-  defp collect_slot_names(%Task{kind: :slot} = item), do: [item.slot_name]
-  defp collect_slot_names(%Task{kind: :item} = item) do
-    children = case item.children do list when is_list(list) -> list; _ -> [] end
-    Enum.flat_map(children, &collect_slot_names/1)
-  end
-  defp collect_slot_names(_), do: []
-
-  defp expand_item(%Task{kind: :slot} = item, insertions) do
-    case Enum.find(insertions, &(&1.name == item.slot_name)) do
-      nil ->
-        []
-
-      ins ->
-        tasks = source_tasks(ins)
-
-        items =
-          Enum.map(tasks, fn t ->
-            %Task{
-              kind: :item,
-              order_key: t.order_key,
-              text: t.text,
-              important: item.important or t.important,
-              appointment: t.appointment,
-              only_tags: [],
-              except_tags: [],
-              children: []
-            }
-          end)
-
-        if ins.display_name && items != [] do
-          [%Task{
-            kind: :item,
-            order_key: item.order_key,
-            text: ins.display_name,
-            important: item.important,
-            only_tags: [],
-            except_tags: [],
-            children: items
-          }]
-        else
-          items
-        end
-    end
-  end
-
-  defp expand_item(%Task{kind: :item} = item, insertions) do
-    children = case item.children do list when is_list(list) -> list; _ -> [] end
-    if children != [] do
-      expanded = Enum.flat_map(children, &expand_item(&1, insertions))
-      [%{item | children: expanded}]
-    else
-      [item]
-    end
-  end
-
-  defp expand_item(%Task{kind: kind} = item, _insertions)
-       when kind in [:separator, :hint], do: [item]
-
-  defp expand_item(item, _insertions), do: [item]
-
-  defp collect_appointment_items(days) do
-    Enum.flat_map(days, fn day ->
-      day_tag_set = MapSet.new(day.tags, & &1.name)
-      {schedule, _agenda, _slots} = resolve_schedule(day, day_tag_set)
-
+  defp collect_appointment_items(resolved_days) do
+    Enum.flat_map(resolved_days, fn rd ->
       items =
-        Enum.flat_map(schedule.routines, fn routine ->
+        Enum.flat_map(rd.routines, fn routine ->
           (routine.tasks || []) |> Enum.filter(& &1.appointment)
         end)
 
-      Enum.map(items, &{day.date, &1})
+      Enum.map(items, &{rd.day.date, &1})
     end)
   end
 
   defp compute_scheduled_data(days, slot_types) do
     all_tasks =
       Enum.flat_map(days, fn day ->
-        Enum.flat_map(day.insertions, &source_tasks/1)
+        Enum.flat_map(day.insertions, &Scheduling.source_tasks/1)
       end)
 
     slot_tasks_map =
@@ -309,7 +190,7 @@ defmodule SheetworkWeb.WeekSerializer do
     untagged_items =
       Enum.flat_map(days, fn day ->
         Enum.flat_map(day.insertions, fn ins ->
-          Enum.filter(source_tasks(ins), fn task ->
+          Enum.filter(Scheduling.source_tasks(ins), fn task ->
             not task.appointment and
               not Enum.any?(task.tags || [], &MapSet.member?(slot_tag_names, &1))
           end)
@@ -318,8 +199,4 @@ defmodule SheetworkWeb.WeekSerializer do
 
     {counts, slot_tasks_map, untagged_items}
   end
-
-  defp loaded_children(%Ecto.Association.NotLoaded{}), do: []
-  defp loaded_children(list) when is_list(list), do: list
-  defp loaded_children(_), do: []
 end
