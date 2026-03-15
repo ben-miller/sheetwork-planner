@@ -100,7 +100,7 @@ defmodule Sheetwork.Doc.Builder do
   # ── Week resolution ───────────────────────────────────────────────────────────
 
   defp resolve_from_week(%Week{} = week) do
-    resolved = Scheduling.resolve_week(week)
+    resolved = week |> normalize_week() |> Scheduling.resolve_week()
 
     dates = Enum.map(resolved.days, & &1.day.date)
     col_labels = Enum.map(dates, &format_weekday_long/1)
@@ -260,6 +260,40 @@ defmodule Sheetwork.Doc.Builder do
   defp maybe_put_quote(data, %Week{quote: %Quote{text: text, author: author}}) do
     Map.put(data, "quote", %{"text" => text, "author" => author})
   end
+
+  # ── Normalization (Ecto boundary) ────────────────────────────────────────────
+  # Flattens container.tasks into the virtual tasks field on each routine/insertion/slot
+  # so Scheduling receives plain structs with no Ecto container indirection.
+
+  defp normalize_week(week) do
+    days = Enum.map(week.days, fn day ->
+      routines = Enum.map(day.schedule.routines, &with_root_tasks/1)
+      insertions = Enum.map(day.insertions, &with_root_tasks/1)
+      %{day | schedule: %{day.schedule | routines: routines}, insertions: insertions}
+    end)
+
+    reflection_prompts =
+      case week.reflection_prompts do
+        list when is_list(list) -> list
+        _ -> []
+      end
+
+    week_slots = (week.week_slots || []) |> Enum.map(&with_root_tasks/1)
+
+    %{week | days: days, week_slots: week_slots, reflection_prompts: reflection_prompts}
+  end
+
+  defp with_root_tasks(%{tasks: tasks} = s) when is_list(tasks) and tasks != [] do
+    root = tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
+    %{s | tasks: root}
+  end
+
+  defp with_root_tasks(%{container: %{tasks: tasks}} = s) when is_list(tasks) do
+    root = tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
+    %{s | tasks: root}
+  end
+
+  defp with_root_tasks(s), do: %{s | tasks: []}
 
   # ── Preload guard ────────────────────────────────────────────────────────────
 

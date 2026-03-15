@@ -128,8 +128,9 @@ defmodule Sheetwork.PdfWorker do
   end
 
   @impl true
-  def handle_info(%{path: _}, state) do
+  def handle_info(%{path: path}, state) do
     :ets.delete_all_objects(@table)
+    Phoenix.PubSub.broadcast(Sheetwork.PubSub, "pdf:invalidated", %{path: path})
     {:noreply, state}
   end
 

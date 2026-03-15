@@ -1,7 +1,7 @@
 defmodule SheetworkWeb.WorksheetLive do
   use SheetworkWeb, :live_view
 
-  @topic "worksheets:changed"
+  @topic "pdf:invalidated"
 
   @impl true
   def mount(%{"category" => category, "name" => name}, _session, socket) do

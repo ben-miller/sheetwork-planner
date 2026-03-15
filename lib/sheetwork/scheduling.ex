@@ -29,27 +29,18 @@ defmodule Sheetwork.Scheduling do
   @doc """
   Resolve a `%Week{}` into a `%ResolvedWeek{}`.
 
+  Expects a normalized week (all tasks pre-loaded into flat `tasks` lists —
+  see `normalize_week/1` in Builder / WeekSerializer).
+
   Sorts days by date (fixes PDF column ordering bug). Sorts week_slots by
-  position and their tasks by order_key. Extracts core_habits from first day.
+  position. Extracts core_habits from first day.
   """
   def resolve_week(%Week{} = week) do
-    reflection_prompts =
-      case week.reflection_prompts do
-        %Ecto.Association.NotLoaded{} -> []
-        list when is_list(list) -> list
-        _ -> []
-      end
-
     sorted_days = Enum.sort_by(week.days, & &1.date)
 
-    days = Enum.map(sorted_days, &resolve_day(&1, reflection_prompts))
+    days = Enum.map(sorted_days, &resolve_day(&1, week.reflection_prompts || []))
 
-    week_slots =
-      (week.week_slots || [])
-      |> Enum.sort_by(& &1.position)
-      |> Enum.map(fn slot ->
-        %{slot | tasks: source_tasks(slot)}
-      end)
+    week_slots = Enum.sort_by(week.week_slots || [], & &1.position)
 
     core_habits = extract_core_habits(sorted_days)
 
@@ -121,25 +112,14 @@ defmodule Sheetwork.Scheduling do
 
   # ── Private: task list accessors ─────────────────────────────────────────────
 
-  # Returns root tasks for any container-like struct — works for both the virtual
-  # :tasks field (in-memory/Importer path) and the preloaded container.tasks (DB path).
-  def source_tasks(%{tasks: tasks}) when is_list(tasks) and tasks != [],
-    do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
+  # Returns tasks for a routine/insertion/slot, sorted by order_key.
+  # Callers normalize container.tasks into the tasks field before entering Scheduling.
+  defp source_tasks(%{tasks: tasks}) when is_list(tasks), do: Enum.sort_by(tasks, & &1.order_key)
+  defp source_tasks(_), do: []
 
-  def source_tasks(%{container: %{tasks: tasks}}) when is_list(tasks),
-    do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
-
-  def source_tasks(_), do: []
-
-  defp root_tasks(tasks),
-    do: tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
-
-  defp sorted_tasks(tasks), do: Enum.sort_by(tasks, & &1.order_key)
-
-  # Safe children accessor — `has_many :children` defaults to NotLoaded on new structs.
-  def loaded_children(%Ecto.Association.NotLoaded{}), do: []
-  def loaded_children(list) when is_list(list), do: list
-  def loaded_children(_), do: []
+  # Safe children accessor for task.children (may be unset on synthetic Task structs).
+  defp loaded_children(list) when is_list(list), do: list
+  defp loaded_children(_), do: []
 
   # ── Private: tag matching ─────────────────────────────────────────────────────
 
@@ -252,7 +232,7 @@ defmodule Sheetwork.Scheduling do
 
     case routine do
       nil -> []
-      r -> r |> source_tasks() |> root_tasks() |> sorted_tasks()
+      r -> source_tasks(r)
     end
   end
 end

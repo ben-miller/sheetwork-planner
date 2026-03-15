@@ -3,7 +3,7 @@ defmodule SheetworkWeb.FileWatcherChannel do
 
   @impl true
   def join("file_watcher:updates", _params, socket) do
-    Phoenix.PubSub.subscribe(Sheetwork.PubSub, "worksheets:changed")
+    Phoenix.PubSub.subscribe(Sheetwork.PubSub, "pdf:invalidated")
     Phoenix.PubSub.subscribe(Sheetwork.PubSub, "weeks:imported")
     {:ok, socket}
   end
