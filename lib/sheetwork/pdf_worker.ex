@@ -130,7 +130,11 @@ defmodule Sheetwork.PdfWorker do
   @impl true
   def handle_info(%{path: path}, state) do
     :ets.delete_all_objects(@table)
-    Phoenix.PubSub.broadcast(Sheetwork.PubSub, "pdf:invalidated", %{path: path})
+    # For .yml changes, ImportWatcher owns the "pdf:invalidated" broadcast
+    # (after re-importing DB data). For other files (.typ, .ex), notify immediately.
+    unless String.ends_with?(path, ".yml") do
+      Phoenix.PubSub.broadcast(Sheetwork.PubSub, "pdf:invalidated", %{path: path})
+    end
     {:noreply, state}
   end
 

@@ -34,6 +34,35 @@ defmodule Sheetwork.Importer do
   # ── Public API ───────────────────────────────────────────────────────────────
 
   @doc """
+  Parse a weekly YAML file into an in-memory struct tree.
+
+  Returns `{:ok, %Week{}}` with fully populated associations (no DB ids).
+  """
+  def parse_weekly(path, opts \\ []) do
+    root_dir = Keyword.get(opts, :root_dir, Path.dirname(path))
+    base = YamlElixir.read_from_file!(path)
+    data = case base["base"] do
+      nil -> base
+      rel -> Map.merge(YamlElixir.read_from_file!(Path.join(root_dir, rel)), base)
+    end
+    parse_weekly_map(data)
+  rescue
+    e -> {:error, e}
+  end
+
+  @doc """
+  Import a weekly YAML file into the database.
+
+  Calls `parse_weekly/2` then persists all records atomically via `Ecto.Multi`.
+  Returns `{:ok, %Week{id: ...}}` with DB ids set.
+  """
+  def import_weekly(path, opts \\ []) do
+    with {:ok, week} <- parse_weekly(path, opts) do
+      persist_week(week)
+    end
+  end
+
+  @doc """
   Build an in-memory `%Week{}` struct tree from a pre-merged data map.
   """
   def parse_weekly_map(data) when is_map(data) do
