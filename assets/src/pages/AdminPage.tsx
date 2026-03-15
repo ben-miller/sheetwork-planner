@@ -8,6 +8,16 @@ import WeekLayout from '../components/WeekLayout'
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
+const IMPLICIT_DAY_TAGS: Record<number, string[]> = {
+  1: ['mon', 'weekday'],
+  2: ['tue', 'weekday'],
+  3: ['wed', 'weekday'],
+  4: ['thu', 'weekday'],
+  5: ['fri', 'weekday'],
+  6: ['sat', 'weekend'],
+  7: ['sun', 'weekend'],
+}
+
 function nextMonday(): string {
   const d = new Date()
   const day = d.getDay()
@@ -137,17 +147,28 @@ function SlotTargetsView({ data }: { data: Record<string, unknown> }) {
   )
 }
 
+function TagChip({ label, implicit }: { label: string; implicit?: boolean }) {
+  return (
+    <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md border text-xs font-libertinus-sans ${implicit ? 'bg-base-200 border-base-300 text-base-content/30' : 'bg-base-200 border-base-300 text-base-content/70'}`}>
+      {label}
+    </span>
+  )
+}
+
 function DayTagsView({ tags }: { tags: Record<string, string[]> }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-2">
       {DAY_NAMES.map((name, i) => {
-        const dayTags = tags?.[String(i + 1)] ?? []
+        const dow = i + 1
+        const implicit = IMPLICIT_DAY_TAGS[dow]
+        const custom = (tags?.[String(dow)] ?? []).filter(t => !implicit.includes(t))
         return (
-          <div key={i} className="flex gap-3 text-sm">
-            <span className="w-20 text-base-content/60 font-libertinus-sans shrink-0">{name}</span>
-            <span className="text-base-content/70">
-              {dayTags.length ? dayTags.join(', ') : <span className="text-base-content/30">—</span>}
-            </span>
+          <div key={i} className="flex gap-3 items-center">
+            <span className="w-20 text-sm text-base-content/60 font-libertinus-sans shrink-0">{name}</span>
+            <div className="flex flex-wrap gap-1">
+              {implicit.map(t => <TagChip key={t} label={t} implicit />)}
+              {custom.map(t => <TagChip key={t} label={t} />)}
+            </div>
           </div>
         )
       })}
@@ -446,14 +467,19 @@ export default function AdminPage() {
                 <div className="flex flex-col gap-4">
                   {DAY_NAMES.map((name, i) => {
                     const dow = i + 1
-                    const values = draftDayTags[String(dow)] ?? []
+                    const implicit = IMPLICIT_DAY_TAGS[dow]
+                    const custom = (draftDayTags[String(dow)] ?? []).filter(t => !implicit.includes(t))
+                    const customOptions = allTags.filter(t => !implicit.includes(t))
                     return (
                       <div key={dow} className="flex items-start gap-4">
                         <span className="text-sm font-libertinus-sans w-20 pt-1 text-base-content/60">{name}</span>
-                        <TagPicker label="" values={values} options={allTags}
-                          onChange={(tags: string[]) =>
-                            setDraftDayTags(prev => ({ ...prev, [String(dow)]: tags }))
-                          } />
+                        <div className="flex flex-wrap gap-1 items-center">
+                          {implicit.map(t => <TagChip key={t} label={t} implicit />)}
+                          <TagPicker label="" values={custom} options={customOptions}
+                            onChange={(tags: string[]) =>
+                              setDraftDayTags(prev => ({ ...prev, [String(dow)]: tags }))
+                            } />
+                        </div>
                       </div>
                     )
                   })}

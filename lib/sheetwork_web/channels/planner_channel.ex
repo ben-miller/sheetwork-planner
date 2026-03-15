@@ -5,8 +5,18 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.Importer
-  alias Sheetwork.Schema.{Task, Tag, Week, Quote}
+  alias Sheetwork.Schema.{Day, Task, Tag, Week, Quote}
   alias SheetworkWeb.WeekSerializer
+
+  @implicit_tags %{
+    1 => ~w[mon weekday],
+    2 => ~w[tue weekday],
+    3 => ~w[wed weekday],
+    4 => ~w[thu weekday],
+    5 => ~w[fri weekday],
+    6 => ~w[sat weekend],
+    7 => ~w[sun weekend]
+  }
 
   @impl true
   def join("planner:" <> start_date, _params, socket) do
@@ -36,10 +46,15 @@ defmodule SheetworkWeb.PlannerChannel do
   # Payload: %{"day_id" => id, "tags" => ["class", "night-out"]}
 
   def handle_in("update_day_tags", %{"day_id" => day_id, "tags" => tag_names}, socket) do
+    day = Repo.get!(Day, day_id)
+    implicit = Map.get(@implicit_tags, day.day_of_week, [])
+    custom = Enum.reject(tag_names, &(&1 in implicit))
+    all_tag_names = implicit ++ custom
+
     Repo.transaction(fn ->
       # Upsert tags
       now = DateTime.utc_now() |> DateTime.truncate(:second)
-      tag_rows = Enum.map(tag_names, fn name ->
+      tag_rows = Enum.map(all_tag_names, fn name ->
         label = name |> String.split("-") |> Enum.map(&String.capitalize/1) |> Enum.join(" ")
         %{name: name, label: label, inserted_at: now, updated_at: now}
       end)
@@ -51,12 +66,12 @@ defmodule SheetworkWeb.PlannerChannel do
         )
       end
 
-      tags = Repo.all(from t in Tag, where: t.name in ^tag_names)
+      tags = Repo.all(from t in Tag, where: t.name in ^all_tag_names)
       tag_map = Map.new(tags, &{&1.name, &1})
 
       Repo.delete_all(from dt in "day_tags", where: dt.day_id == ^day_id)
 
-      new_rows = Enum.map(tag_names, &%{day_id: day_id, tag_id: tag_map[&1].id})
+      new_rows = Enum.map(all_tag_names, &%{day_id: day_id, tag_id: tag_map[&1].id})
       if new_rows != [], do: Repo.insert_all("day_tags", new_rows)
     end)
 

@@ -61,11 +61,23 @@ defmodule SheetworkWeb.Api.ConfigController do
     json(conn, %{ok: true})
   end
 
+  @implicit_tags %{
+    1 => ~w[mon weekday],
+    2 => ~w[tue weekday],
+    3 => ~w[wed weekday],
+    4 => ~w[thu weekday],
+    5 => ~w[fri weekday],
+    6 => ~w[sat weekend],
+    7 => ~w[sun weekend]
+  }
+
   def update(conn, %{"default_day_tags" => incoming}) do
     rows =
       Enum.flat_map(incoming, fn {dow_str, tags} ->
         dow = String.to_integer(dow_str)
-        Enum.map(tags, &%{day_of_week: dow, tag_name: &1})
+        implicit = Map.get(@implicit_tags, dow, [])
+        Enum.reject(tags, &(&1 in implicit))
+        |> Enum.map(&%{day_of_week: dow, tag_name: &1})
       end)
 
     Repo.transaction(fn ->
