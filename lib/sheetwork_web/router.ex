@@ -28,6 +28,10 @@ defmodule SheetworkWeb.Router do
     get  "/tags", ConfigController, :tags
     get  "/default-quote", ConfigController, :show_quote
     put  "/default-quote", ConfigController, :update_quote
+    get  "/slot-registry", ConfigController, :show_slot_registry
+    put  "/slot-registry", ConfigController, :update_slot_registry
+    get  "/default-slot-targets", ConfigController, :show_default_slot_targets
+    put  "/default-slot-targets", ConfigController, :update_default_slot_targets
   end
 
   scope "/admin", SheetworkWeb do

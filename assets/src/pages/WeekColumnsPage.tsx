@@ -408,7 +408,7 @@ export default function WeekColumnsPage() {
 
   useEffect(() => {
     if (!week) return
-    setCols(buildCols(week, nextWeek, week.config.slot_registry ?? {}))
+    setCols(buildCols(week, nextWeek, week.slot_registry ?? {}))
   }, [week, nextWeek])
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))

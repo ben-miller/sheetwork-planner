@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.ConfigController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag, SlotRegistry, DefaultSlotTargets}
 
   def show(conn, _params) do
     rows = Repo.all(from d in DefaultDayTag, order_by: [d.day_of_week, d.tag_name])
@@ -33,6 +33,32 @@ defmodule SheetworkWeb.Api.ConfigController do
   def tags(conn, _params) do
     names = Repo.all(from t in Tag, order_by: t.name, select: t.name)
     json(conn, %{tags: names})
+  end
+
+  def show_slot_registry(conn, _params) do
+    row = Repo.one(SlotRegistry) || %SlotRegistry{data: %{}}
+    json(conn, %{slot_registry: row.data})
+  end
+
+  def update_slot_registry(conn, %{"slot_registry" => data}) do
+    Repo.transaction(fn ->
+      Repo.delete_all(SlotRegistry)
+      Repo.insert!(%SlotRegistry{data: data})
+    end)
+    json(conn, %{ok: true})
+  end
+
+  def show_default_slot_targets(conn, _params) do
+    row = Repo.one(DefaultSlotTargets) || %DefaultSlotTargets{data: %{}}
+    json(conn, %{default_slot_targets: row.data})
+  end
+
+  def update_default_slot_targets(conn, %{"default_slot_targets" => data}) do
+    Repo.transaction(fn ->
+      Repo.delete_all(DefaultSlotTargets)
+      Repo.insert!(%DefaultSlotTargets{data: data})
+    end)
+    json(conn, %{ok: true})
   end
 
   def update(conn, %{"default_day_tags" => incoming}) do

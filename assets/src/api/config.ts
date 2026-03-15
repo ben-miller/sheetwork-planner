@@ -40,3 +40,35 @@ export async function saveDefaultDayTags(tags: DefaultDayTags): Promise<void> {
   })
   if (!res.ok) throw new Error(`${res.status}`)
 }
+
+export async function fetchSlotRegistry(): Promise<Record<string, unknown>> {
+  const res = await fetch(`${BASE}/slot-registry`)
+  if (!res.ok) throw new Error(`${res.status}`)
+  const data = await res.json() as { slot_registry: Record<string, unknown> }
+  return data.slot_registry
+}
+
+export async function saveSlotRegistry(registry: Record<string, unknown>): Promise<void> {
+  const res = await fetch(`${BASE}/slot-registry`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slot_registry: registry }),
+  })
+  if (!res.ok) throw new Error(`${res.status}`)
+}
+
+export async function fetchDefaultSlotTargets(): Promise<Record<string, unknown>> {
+  const res = await fetch(`${BASE}/default-slot-targets`)
+  if (!res.ok) throw new Error(`${res.status}`)
+  const data = await res.json() as { default_slot_targets: Record<string, unknown> }
+  return data.default_slot_targets
+}
+
+export async function saveDefaultSlotTargets(targets: Record<string, unknown>): Promise<void> {
+  const res = await fetch(`${BASE}/default-slot-targets`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ default_slot_targets: targets }),
+  })
+  if (!res.ok) throw new Error(`${res.status}`)
+}

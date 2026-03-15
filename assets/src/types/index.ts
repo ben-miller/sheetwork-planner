@@ -79,7 +79,9 @@ export interface Week {
   start_date: string
   end_date: string
   quote: { text: string; author: string | null } | null
-  config: { slot_targets: Record<string, SlotTypeCfg>; slot_registry: Record<string, SlotRegistryCfg> }
+  config: Record<string, unknown>
+  slot_registry: Record<string, SlotRegistryCfg>
+  slot_targets: Record<string, SlotTypeCfg>
   days: Day[]
   week_slots: WeekSlot[]
   scheduled_counts: Record<string, number>

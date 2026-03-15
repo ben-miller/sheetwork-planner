@@ -5,7 +5,7 @@ defmodule SheetworkWeb.WeekSerializer do
 
   alias Sheetwork.Repo
   alias Sheetwork.Scheduling
-  alias Sheetwork.Schema.Week
+  alias Sheetwork.Schema.{Week, SlotRegistry, DefaultSlotTargets}
 
   # ── Data loading ─────────────────────────────────────────────────────────────
 
@@ -51,7 +51,10 @@ defmodule SheetworkWeb.WeekSerializer do
     resolved_week = week |> normalize_week() |> Scheduling.resolve_week()
     days = Enum.map(resolved_week.days, & &1.day)
 
-    slot_types = get_in(week.config, ["slot_targets"]) || %{}
+    # slot_targets: per-week override takes precedence over DB default
+    slot_registry = (Repo.one(SlotRegistry) || %SlotRegistry{data: %{}}).data
+    default_targets = (Repo.one(DefaultSlotTargets) || %DefaultSlotTargets{data: %{}}).data
+    slot_types = get_in(week.config, ["slot_targets"]) || default_targets
 
     {scheduled_counts, scheduled_items, untagged_items} =
       compute_scheduled_data(days, slot_types)
@@ -63,6 +66,8 @@ defmodule SheetworkWeb.WeekSerializer do
       start_date: Date.to_iso8601(week.start_date),
       end_date: Date.to_iso8601(week.end_date),
       config: week.config,
+      slot_registry: slot_registry,
+      slot_targets: slot_types,
       quote: case week.quote do
         nil -> nil
         q -> %{text: q.text, author: q.author}

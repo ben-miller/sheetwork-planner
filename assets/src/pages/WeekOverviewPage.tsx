@@ -145,7 +145,7 @@ function InboxPanel({ inbox, slotTypes }: { inbox: WeekSlot; slotTypes: Record<s
 // ── Week slots panel ──────────────────────────────────────────────────────────
 
 function WeekSlotsPanel({ week }: { week: Week }) {
-  const slotTypes = week.config.slot_targets ?? {}
+  const slotTypes = week.slot_targets ?? {}
   const byType = Object.fromEntries(week.week_slots.map(s => [s.slot_type, s]))
   const inbox = byType['inbox']
 
@@ -299,7 +299,7 @@ function DailySchedulePanel({ week }: { week: Week }) {
       <div className="overflow-x-auto pb-2">
         <div className="grid grid-cols-7 gap-2" style={{ minWidth: '56rem' }}>
           {week.days.map(day => (
-            <DayCard key={day.id} day={day} slotTypes={week.config.slot_targets} />
+            <DayCard key={day.id} day={day} slotTypes={week.slot_targets} />
           ))}
         </div>
       </div>

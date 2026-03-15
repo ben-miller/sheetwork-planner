@@ -2,7 +2,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   use SheetworkWeb, :live_view
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{Week, Task}
+  alias Sheetwork.Schema.{Week, Task, SlotRegistry, DefaultSlotTargets}
   alias Sheetwork.Doc.Builder
 
   @topic "weeks:imported"
@@ -541,8 +541,9 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   # ── Daily insertions panel ────────────────────────────────────────────────────
 
   defp daily_insertions_panel(%{week: week} = assigns) do
-    slot_types = get_in(week.config, ["slot_targets"]) || %{}
-    slot_registry = get_in(week.config, ["slot_registry"]) || %{}
+    slot_registry = (Repo.one(SlotRegistry) || %SlotRegistry{data: %{}}).data
+    default_targets = (Repo.one(DefaultSlotTargets) || %DefaultSlotTargets{data: %{}}).data
+    slot_types = get_in(week.config, ["slot_targets"]) || default_targets
     assigns = assign(assigns, slot_types: slot_types, slot_registry: slot_registry)
 
     ~H"""
