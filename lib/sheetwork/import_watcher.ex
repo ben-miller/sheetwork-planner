@@ -83,7 +83,7 @@ defmodule Sheetwork.ImportWatcher do
       stale =
         try do
           db_times =
-            Repo.all(from w in Week, select: {w.start_date, w.inserted_at})
+            Repo.all(from w in Week, select: {w.start_date, w.updated_at})
             |> Map.new(fn {d, t} -> {d, DateTime.to_unix(t)} end)
 
           Enum.filter(instances, fn path ->

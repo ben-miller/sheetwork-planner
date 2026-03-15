@@ -100,7 +100,7 @@ defmodule Sheetwork.Doc.Builder do
   # ── Week resolution ───────────────────────────────────────────────────────────
 
   defp resolve_from_week(%Week{} = week) do
-    resolved = week |> normalize_week() |> Scheduling.resolve_week()
+    resolved = resolve_week(week)
 
     dates = Enum.map(resolved.days, & &1.day.date)
     col_labels = Enum.map(dates, &format_weekday_long/1)
@@ -265,7 +265,22 @@ defmodule Sheetwork.Doc.Builder do
   # Flattens container.tasks into the virtual tasks field on each routine/insertion/slot
   # so Scheduling receives plain structs with no Ecto container indirection.
 
-  defp normalize_week(week) do
+  @doc """
+  Normalize a preloaded `%Week{}` and resolve it into a `%ResolvedWeek{}`.
+
+  Convenience entry point for IEx exploration and any caller that has a loaded
+  Week struct and wants the fully-resolved scheduling output in one call:
+
+      week = SheetworkWeb.WeekSerializer.load_week("2026-03-09")
+      rw = Sheetwork.Doc.Builder.resolve_week(week)
+      rw.days |> hd() |> IO.inspect(pretty: true, limit: :infinity)
+  """
+  def resolve_week(%Week{} = week) do
+    week |> normalize_week() |> Scheduling.resolve_week()
+  end
+
+  @doc "Normalize a preloaded `%Week{}` for use with `Sheetwork.Scheduling.resolve_week/1`."
+  def normalize_week(week) do
     days = Enum.map(week.days, fn day ->
       routines = Enum.map(day.schedule.routines, &with_root_tasks/1)
       insertions = Enum.map(day.insertions, &with_root_tasks/1)
