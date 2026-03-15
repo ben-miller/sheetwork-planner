@@ -31,7 +31,7 @@ defmodule Sheetwork.Doc.BuilderTest do
         "quote" => %{"text" => "A quote.", "author" => "Someone"},
         "days" => %{
           "mon" => %{"tags" => ["class"]},
-          "tue" => ["gym-day"]
+          "tue" => ["special"]
         },
         "core_habits" => [
           %{"text" => "Morning run", "except" => ["easy-day"]},
@@ -45,7 +45,7 @@ defmodule Sheetwork.Doc.BuilderTest do
               "name" => "Daily",
               "items" => [
                 "Wake up",
-                %{"text" => "Gym", "only" => ["gym-day"]},
+                %{"text" => "Gym", "only" => ["special"]},
                 %{"insert" => "errands", "important" => true}
               ]
             }
@@ -97,7 +97,7 @@ defmodule Sheetwork.Doc.BuilderTest do
       assert monday["date_short"] == "Mon, Feb 9"
     end
 
-    test "gym item filtered out for monday (no gym-day tag)", %{doc: doc} do
+    test "gym item filtered out for monday (no special tag)", %{doc: doc} do
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
       refute Enum.any?(items, fn

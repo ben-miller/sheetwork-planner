@@ -64,8 +64,7 @@ defmodule Sheetwork.Scheduling do
   """
   def resolve_day(%Day{} = day, reflection_prompts \\ []) do
     applied_tags =
-      day.insertions
-      |> Enum.flat_map(&source_tasks/1)
+      ((day.insertions |> Enum.flat_map(&source_tasks/1)) ++ source_tasks(day.day_tags_container))
       |> Enum.flat_map(& &1.applies)
       |> MapSet.new()
 

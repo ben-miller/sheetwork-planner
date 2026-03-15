@@ -4,6 +4,7 @@ import { fetchCurrentWeek } from './api/weeks'
 import WeekOverviewPage from './pages/WeekOverviewPage'
 import WeekWorksheetPage from './pages/WeekWorksheetPage'
 import WeekColumnsPage from './pages/WeekColumnsPage'
+import AgendaPage from './pages/AgendaPage'
 import AdminPage from './pages/AdminPage'
 
 function CurrentWeekRedirect() {
@@ -37,6 +38,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<CurrentWeekRedirect />} />
         <Route path="/week/:startDate/overview" element={<WeekOverviewPage />} />
+        <Route path="/week/:startDate/agenda" element={<AgendaPage />} />
         <Route path="/week/:startDate/planner" element={<WeekColumnsPage />} />
         <Route path="/week/:startDate/worksheet" element={<WeekWorksheetPage />} />
         <Route path="/week/:startDate/columns" element={<Navigate to="../planner" replace />} />

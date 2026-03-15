@@ -21,6 +21,7 @@ defmodule SheetworkWeb.WeekSerializer do
       week_slots: [container: [tasks: :children]],
       days: [
         :tags,
+        day_tags_container: [tasks: :children],
         insertions: [container: [tasks: :children]],
         schedule: [
           routines: [container: [tasks: :children]]
@@ -37,6 +38,7 @@ defmodule SheetworkWeb.WeekSerializer do
       week_slots: [container: [tasks: :children]],
       days: [
         :tags,
+        day_tags_container: [tasks: :children],
         insertions: [container: [tasks: :children]],
         schedule: [
           routines: [container: [tasks: :children]]
@@ -96,7 +98,9 @@ defmodule SheetworkWeb.WeekSerializer do
       insertions: Enum.map(day.insertions, &insertion_json/1),
       resolved_routines: Enum.map(rd.routines, &routine_json/1),
       slot_order: rd.slot_order,
-      agenda_items: rd.agenda_items
+      agenda_items: rd.agenda_items,
+      day_tags_container_id: day.day_tags_container_id,
+      day_tasks: (day.day_tags_container.tasks || []) |> Enum.map(&task_json/1)
     }
   end
 
@@ -161,7 +165,8 @@ defmodule SheetworkWeb.WeekSerializer do
     days = Enum.map(week.days, fn day ->
       routines = Enum.map(day.schedule.routines, &with_root_tasks/1)
       insertions = Enum.map(day.insertions, &with_root_tasks/1)
-      %{day | schedule: %{day.schedule | routines: routines}, insertions: insertions}
+      day_tags_container = with_root_tasks(day.day_tags_container)
+      %{day | schedule: %{day.schedule | routines: routines}, insertions: insertions, day_tags_container: day_tags_container}
     end)
 
     week_slots = (week.week_slots || []) |> Enum.map(&with_root_tasks/1)

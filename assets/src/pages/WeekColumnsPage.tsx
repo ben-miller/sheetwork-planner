@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
 import { joinPlannerChannel, dndDebug, type PlannerPush } from '../api/planner_channel'
 import { fetchAllTags } from '../api/config'
@@ -65,7 +65,14 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
 
   const dayCols: DayCol[] = week.days.map(day => {
     const insertionsByName = Object.fromEntries(day.insertions.map(ins => [ins.name, ins]))
-    const slots: Slot[] = day.slot_order
+    const allDaySlot: Slot = {
+      id: `day_tags:${day.id}`,
+      containerId: day.day_tags_container_id,
+      label: 'Day Tags',
+      items: sortedItems(day.day_tasks ?? [], `day_tags:${day.id}`),
+      offers: slotRegistry['day_tags']?.offers ?? ['day-tag'],
+    }
+    const slots: Slot[] = [allDaySlot, ...day.slot_order
       .filter(name => slotRegistry[name] && insertionsByName[name]?.container_id)
       .map(name => ({
         id: `${name}:${day.id}`,
@@ -73,7 +80,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
         label: slotRegistry[name].label ?? name,
         items: sortedItems(insertionsByName[name]?.tasks ?? [], `${name}:${day.id}`),
         offers: slotRegistry[name].offers ?? [],
-      }))
+      }))]
     const d = new Date(day.date + 'T00:00:00')
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`
     return { id: `day-${day.id}`, dayId: day.id, header: DAY_NAMES[day.day_of_week - 1], subHeader, slots, tags: day.tags, agendaItems: day.agenda_items }
@@ -94,7 +101,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
 
 function Column({ label, subLabel, badge, onLabelClick, children }: { label: string; subLabel?: string; badge?: ReactNode; onLabelClick?: () => void; children: ReactNode }) {
   return (
-    <div className="relative flex flex-col border border-base-300 rounded-lg flex-1">
+    <div className="relative flex flex-col border border-base-300 rounded-lg flex-1 min-w-0">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-base-300 shrink-0">
         <span
           className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline ${onLabelClick ? 'cursor-pointer hover:text-base-content/70' : ''}`}
@@ -181,6 +188,8 @@ function AddTaskInput({ onAdd, onDone, onEscape, initialValue }: {
   )
 }
 
+// ── Agenda column ─────────────────────────────────────────────────────────────
+
 // ── Slot section ──────────────────────────────────────────────────────────────
 
 function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, onAddTask, onHoverItem, onEditItem }: {
@@ -216,7 +225,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
           <div className="flex flex-col gap-1">
             {slot.items.map(item => (
               <div key={item.id} onMouseEnter={() => onHoverItem(item.id)} onMouseLeave={() => onHoverItem(null)} onClick={() => onEditItem(item)}>
-                <SortableTaskItem id={item.id} text={item.text} important={item.important} disabled={isExcluded} hideBorder={!showEmpty} />
+                <SortableTaskItem id={item.id} text={item.text} important={item.important} disabled={isExcluded} />
               </div>
             ))}
             {phantom && <DropPlaceholder text={phantom.text} />}
@@ -253,7 +262,10 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
   const hasRequires = reqTags.length > 0
   const hasConstraints = hasRequires || prefTags.length > 0
 
-  const visibleSlots = col.slots.filter(s => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId)
+  const dayTagsSlot = col.slots.find(s => s.id.startsWith('day_tags:'))
+  const otherSlots = col.slots.filter(s => !s.id.startsWith('day_tags:'))
+  const visibleSlots = otherSlots.filter(s => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId)
+
   return (
     <Column
       label={col.header}
@@ -261,18 +273,21 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
       onLabelClick={col.dayId !== null ? () => onEditDayTags(col) : undefined}
     >
       <div>
+        {dayTagsSlot && (showEmpty || dayTagsSlot.items.length > 0) && (
+          <div className="mb-1">
+            <DroppableSlot slot={dayTagsSlot} phantom={null} isHighlighted={false} isExcluded={false} showEmpty={showEmpty} onAddTask={onAddTask} onHoverItem={onHoverItem} onEditItem={onEditItem} />
+          </div>
+        )}
         {visibleSlots.map((slot, i) => {
           const phantom = activeItem && slot.id === dragSourceSlotId && !slot.items.some(it => it.id === activeItem.id)
             ? activeItem : null
           const hasTasks = slot.items.length > 0 || phantom != null
           const prevSlot = i > 0 ? visibleSlots[i - 1] : null
           const prevHasTasks = prevSlot ? prevSlot.items.length > 0 || prevSlot.id === dragSourceSlotId : false
-                    const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-3' : 'mt-1'
+          const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-3' : 'mt-1'
           const reqOk = satisfies(slot.offers, reqTags)
           const prefOk = preferred(slot.offers, prefTags)
-          const isHighlighted = activeItem !== null && hasConstraints && (
-            hasRequires ? reqOk : prefOk
-          )
+          const isHighlighted = activeItem !== null && hasConstraints && (hasRequires ? reqOk : prefOk)
           const isExcluded = activeItem !== null && reqTags.length > 0 && !reqOk && slot.id !== dragSourceSlotId
           return (
             <div key={slot.id} className={mt}>
@@ -317,11 +332,10 @@ export default function WeekColumnsPage() {
   const activeItemRef = useRef<SlotItem | null>(null)
   const setActiveItem = (item: SlotItem | null) => { activeItemRef.current = item; _setActiveItem(item) }
 
+  const [showEmpty, setShowEmpty] = useState(true)
   const [dragSourceSlotId, _setDragSourceSlotId] = useState<string | null>(null)
   const dragSourceSlotIdRef = useRef<string | null>(null)
   const setDragSourceSlotId = (id: string | null) => { dragSourceSlotIdRef.current = id; _setDragSourceSlotId(id) }
-  const [showEmpty, setShowEmpty] = useState(true)
-
 
   const [editingItem, setEditingItem] = useState<SlotItem | null>(null)
   const [editingDayCol, setEditingDayCol] = useState<DayCol | null>(null)
@@ -341,7 +355,7 @@ export default function WeekColumnsPage() {
 
   useEffect(() => {
     if (!startDate) return
-    const { push, leave } = joinPlannerChannel(startDate)
+    const { push, leave } = joinPlannerChannel(startDate, (week) => qc.setQueryData(['weeks', startDate], week))
     pushRef.current = push
     return () => { leave(); pushRef.current = null }
   }, [startDate])
@@ -387,16 +401,17 @@ export default function WeekColumnsPage() {
   function addTask(slotId: string, text: string) {
     const slot = colsRef.current.flatMap(c => c.slots).find(s => s.id === slotId)
     const containerId = slot?.containerId ?? 0
+    const requires = slot?.offers.includes('day-tag') ? ['day-tag'] : []
     // Optimistic update with a temporary id
     setCols(prev => prev.map(col => ({
       ...col,
       slots: col.slots.map(s => {
         if (s.id !== slotId) return s
-        const newItem: SlotItem = { id: `tmp-${Date.now()}-${Math.random()}`, taskId: 0, containerId, text, satisfies: [], applies: [], requires: [], prefers: [] }
+        const newItem: SlotItem = { id: `tmp-${Date.now()}-${Math.random()}`, taskId: 0, containerId, text, satisfies: [], applies: [], requires, prefers: [] }
         return { ...s, items: [...s.items, newItem] }
       }),
     })))
-    if (containerId) pushRef.current?.('add_task', { container_id: containerId, text })
+    if (containerId) pushRef.current?.('add_task', { container_id: containerId, text, requires })
   }
 
   const { data: week, isLoading, isError } = useQuery({
@@ -534,8 +549,8 @@ export default function WeekColumnsPage() {
     pushRef.current?.('move_task', { task_id: currentItem.taskId, dst_container_id: finalSlot.containerId, position: newIdx + 1 })
   }
 
-  return (
-    <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => { setActiveItem(null); setDragSourceSlotId(null) }}>
+  const inner = (
+    <>
       <WeekLayout actions={
         <button
           onClick={() => setShowEmpty(v => !v)}
@@ -601,6 +616,10 @@ export default function WeekColumnsPage() {
           </div>
         )
       })()}
-    </DndContext>
+    </>
   )
+
+  return showEmpty
+    ? <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => { setActiveItem(null); setDragSourceSlotId(null) }}>{inner}</DndContext>
+    : inner
 }

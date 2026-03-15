@@ -158,7 +158,7 @@ defmodule Sheetwork.SchedulingTest do
     end
 
     test "routine filtered out when day tags don't match only_tags" do
-      r = make_routine(%{name: "Gym", only_tags: ["gym-day"], position: 1})
+      r = make_routine(%{name: "Gym", only_tags: ["special"], position: 1})
       day = make_day(%{tag_names: ["mon"], schedule: %DailySchedule{id: nil, routines: [r]}})
       rd = Scheduling.resolve_day(day)
       assert rd.routines == []
@@ -182,7 +182,7 @@ defmodule Sheetwork.SchedulingTest do
     end
 
     test "task filtered out by tag mismatch" do
-      t = make_task(%{text: "Gym", only_tags: ["gym-day"], order_key: "0001"})
+      t = make_task(%{text: "Gym", only_tags: ["special"], order_key: "0001"})
       r = make_routine(%{name: "Morning", position: 1, tasks: [t]})
       day = make_day(%{tag_names: ["mon"], schedule: %DailySchedule{id: nil, routines: [r]}})
       rd = Scheduling.resolve_day(day)

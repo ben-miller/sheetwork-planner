@@ -13,7 +13,7 @@ daily_checklist_section:
   items:
     - Wake up
     - text: Gym
-      only: [gym-day]
+      only: [special]
     - insert: errands
       important: true
 

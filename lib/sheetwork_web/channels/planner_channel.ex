@@ -116,7 +116,8 @@ defmodule SheetworkWeb.PlannerChannel do
   # ── add_task ──────────────────────────────────────────────────────────────────
   # Payload: %{"container_id" => id, "text" => string}
 
-  def handle_in("add_task", %{"container_id" => container_id, "text" => text}, socket) do
+  def handle_in("add_task", %{"container_id" => container_id, "text" => text} = params, socket) do
+    requires = Map.get(params, "requires", [])
     max_key = Repo.one(from t in Task, where: t.container_id == ^container_id and is_nil(t.parent_id), select: max(t.order_key))
     next_pos = if max_key, do: String.to_integer(max_key) + 1, else: 1
     order_key = Importer.order_key(next_pos)
@@ -128,7 +129,7 @@ defmodule SheetworkWeb.PlannerChannel do
       order_key: order_key,
       satisfies: [],
       applies: [],
-      requires: [],
+      requires: requires,
       prefers: [],
       only_tags: [],
       except_tags: [],

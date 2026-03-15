@@ -626,7 +626,8 @@ defmodule Sheetwork.Importer do
 
   defp persist_day(%Day{} = day, week_id, tag_map) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    {_, [saved_day]} = Repo.insert_all(Day, [%{date: day.date, day_of_week: day.day_of_week, week_id: week_id, inserted_at: now, updated_at: now}],
+    {:ok, day_tags_container} = Repo.insert(%Container{kind: "day_tags"})
+    {_, [saved_day]} = Repo.insert_all(Day, [%{date: day.date, day_of_week: day.day_of_week, week_id: week_id, day_tags_container_id: day_tags_container.id, inserted_at: now, updated_at: now}],
       on_conflict: {:replace, [:week_id, :day_of_week, :updated_at]},
       conflict_target: [:date],
       returning: true

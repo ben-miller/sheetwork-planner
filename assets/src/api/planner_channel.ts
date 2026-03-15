@@ -1,11 +1,15 @@
 import { Socket, Channel } from 'phoenix'
+import type { Week } from '../types'
 
 export type PlannerPush = (event: string, payload: object) => void
 
 let _debug = false
 export const dndDebug = () => _debug
 
-export function joinPlannerChannel(startDate: string): { push: PlannerPush; leave: () => void } {
+export function joinPlannerChannel(
+  startDate: string,
+  onWeekUpdated?: (week: Week) => void
+): { push: PlannerPush; leave: () => void } {
   const socket = new Socket('/socket')
   socket.connect()
   const channel: Channel = socket.channel(`planner:${startDate}`)
@@ -13,6 +17,8 @@ export function joinPlannerChannel(startDate: string): { push: PlannerPush; leav
     .receive('ok', ({ debug }: { debug: boolean }) => { _debug = debug })
     .receive('error', (err) => console.error('planner channel join error', err))
     .receive('timeout', () => console.error('planner channel join timeout'))
+
+  channel.on('week_updated', ({ week }: { week: Week }) => onWeekUpdated?.(week))
 
   const push: PlannerPush = (event, payload) => {
     channel.push(event, payload)
