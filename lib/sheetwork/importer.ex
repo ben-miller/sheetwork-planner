@@ -105,11 +105,7 @@ defmodule Sheetwork.Importer do
   @config_keys ~w[blanklist_width reflection_item_height week_date_range]
 
   defp extract_template_config(data) do
-    base = Map.take(data, @config_keys)
-    # slot_registry is now global (DB table) — not stored per-week
-    # slot_targets is only stored when it's a genuine per-week override
-    slot_types = data["slot_targets"] || %{}
-    if slot_types == %{}, do: base, else: Map.put(base, "slot_targets", slot_types)
+    Map.take(data, @config_keys)
   end
 
   # ── Week slots ───────────────────────────────────────────────────────────────

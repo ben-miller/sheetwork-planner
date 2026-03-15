@@ -10,7 +10,7 @@ defmodule Sheetwork.WeekFactory do
   import Ecto.Query
 
   alias Sheetwork.{Importer, Repo}
-  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, DefaultSlotTargets, Tag, WeekSlot}
 
   @doc """
   Create a new week starting on `start_date` (must be a Monday).
@@ -39,14 +39,6 @@ defmodule Sheetwork.WeekFactory do
     end_date = Date.add(start_date, 6)
 
     base_data = YamlElixir.read_from_file!(base_path)
-    slots_path = Path.join(Path.dirname(base_path), "slots.yml")
-
-    base_data =
-      if File.exists?(slots_path) do
-        Importer.deep_merge_maps(base_data, YamlElixir.read_from_file!(slots_path))
-      else
-        base_data
-      end
 
     data = Map.put(base_data, "week_date_range", %{
       "start" => Date.to_iso8601(start_date),
@@ -87,7 +79,10 @@ defmodule Sheetwork.WeekFactory do
         _ -> nil
       end
 
-    {:ok, %{week | days: days, quote: quote}}
+    default_targets = (Repo.one(DefaultSlotTargets) || %DefaultSlotTargets{data: %{}}).data
+    week_slots = build_week_slots_from_db(default_targets)
+
+    {:ok, %{week | days: days, quote: quote, week_slots: week_slots}}
   rescue
     e -> {:error, e}
   end
@@ -95,6 +90,15 @@ defmodule Sheetwork.WeekFactory do
   defp load_default_day_tags do
     Repo.all(from d in DefaultDayTag, select: {d.day_of_week, d.tag_name})
     |> Enum.group_by(fn {dow, _} -> dow end, fn {_, tag} -> tag end)
+  end
+
+  defp build_week_slots_from_db(slot_targets) do
+    slot_targets
+    |> Enum.filter(fn {_name, cfg} -> Map.get(cfg, "scope") == "week" end)
+    |> Enum.with_index(1)
+    |> Enum.map(fn {{slot_type, _cfg}, pos} ->
+      %WeekSlot{slot_type: slot_type, position: pos, tasks: []}
+    end)
   end
 
   defp title_case(slug) do
