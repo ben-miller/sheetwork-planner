@@ -1,14 +1,14 @@
 defmodule Sheetwork.Importer do
   @moduledoc """
-  YAML → in-memory struct tree, and optionally → DB.
+  Data map → in-memory struct tree, and optionally → DB.
 
   ## API
 
-      # Build in-memory struct tree (no DB). Used by Doc.Builder.from_yaml_file and live preview.
-      {:ok, week} = Sheetwork.Importer.parse_weekly(path, root_dir: ws_root)
+      # Build in-memory struct tree from a data map (no DB).
+      {:ok, week} = Sheetwork.Importer.parse_weekly_map(data)
 
-      # Persist to DB. Calls parse_weekly internally then inserts via Ecto.Multi.
-      {:ok, week} = Sheetwork.Importer.import_weekly(path, root_dir: ws_root)
+      # Persist a data map to DB.
+      {:ok, week} = Sheetwork.Importer.import_weekly_map(data)
 
   Returned `%Week{}` structs contain full preloaded associations in both cases.
   DB-persisted structs additionally carry integer IDs.
@@ -34,22 +34,7 @@ defmodule Sheetwork.Importer do
   # ── Public API ───────────────────────────────────────────────────────────────
 
   @doc """
-  Parse a weekly YAML file into an in-memory struct tree.
-
-  Returns `{:ok, %Week{}}` with fully populated associations (no DB ids).
-  """
-  def parse_weekly(path, opts \\ []) do
-    root_dir = Keyword.get(opts, :root_dir, Path.dirname(path))
-    data = load_and_merge(path, root_dir)
-    parse_weekly_map(data)
-  rescue
-    e -> {:error, e}
-  end
-
-  @doc """
   Build an in-memory `%Week{}` struct tree from a pre-merged data map.
-
-  Useful when data is already loaded (e.g. by `Builder.from_data/1` for testing).
   """
   def parse_weekly_map(data) when is_map(data) do
     {:ok, build_week_struct(data)}
@@ -58,22 +43,7 @@ defmodule Sheetwork.Importer do
   end
 
   @doc """
-  Import a weekly YAML file into the database.
-
-  Calls `parse_weekly/2` then persists all records atomically via `Ecto.Multi`.
-  Returns `{:ok, %Week{id: ...}}` with DB ids set.
-  """
-  def import_weekly(path, opts \\ []) do
-    with {:ok, week} <- parse_weekly(path, opts) do
-      persist_week(week)
-    end
-  end
-
-  @doc """
-  Import a pre-merged data map into the database.
-
-  Like `import_weekly/2` but accepts a map instead of a file path.
-  Useful for tests.
+  Persist a data map as a week in the database.
   """
   def import_weekly_map(data) when is_map(data) do
     with {:ok, week} <- parse_weekly_map(data) do
@@ -81,33 +51,10 @@ defmodule Sheetwork.Importer do
     end
   end
 
-  # ── YAML loading ─────────────────────────────────────────────────────────────
-
   # Made public for WeekFactory
   def build_week_struct_from_data(data), do: build_week_struct(data)
   def persist_week_struct(week), do: persist_week(week)
   def deep_merge_maps(base, override), do: deep_merge(base, override)
-
-  defp load_and_merge(path, root_dir) do
-    data = YamlElixir.read_from_file!(path)
-
-    case data["base"] do
-      nil ->
-        data
-
-      base_rel ->
-        base_path = Path.join(root_dir, base_rel)
-        base_data = YamlElixir.read_from_file!(base_path)
-        slots_path = Path.join(Path.dirname(base_path), "slots.yml")
-        base_data =
-          if File.exists?(slots_path) do
-            deep_merge(base_data, YamlElixir.read_from_file!(slots_path))
-          else
-            base_data
-          end
-        deep_merge(base_data, data)
-    end
-  end
 
   defp deep_merge(base, override) do
     Map.merge(base, override, fn _key, base_val, override_val ->

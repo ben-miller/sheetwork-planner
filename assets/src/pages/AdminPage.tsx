@@ -187,6 +187,7 @@ export default function AdminPage() {
   const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchAllTags })
   const sorted = [...(weeks ?? [])].sort((a, b) => b.start_date.localeCompare(a.start_date))
   const [newDate, setNewDate] = useState(nextMonday)
+  const weekExists = (weeks ?? []).some(w => w.start_date === newDate)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -228,12 +229,13 @@ export default function AdminPage() {
             />
             <button
               onClick={handleCreate}
-              disabled={creating}
+              disabled={creating || weekExists}
               className="px-3 py-1.5 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-50"
             >
               {creating ? 'Creating…' : 'Create Week'}
             </button>
-            {createError && <span className="text-error text-sm">{createError}</span>}
+            {weekExists && <span className="text-base-content/40 text-sm">already exists</span>}
+            {!weekExists && createError && <span className="text-error text-sm">{createError}</span>}
           </div>
           <div className="flex flex-col gap-1">
             {sorted.map(w => (

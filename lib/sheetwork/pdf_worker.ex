@@ -158,7 +158,7 @@ defmodule Sheetwork.PdfWorker do
   defp file_cached?(path, %DateTime{} = cached_at) do
     case File.stat(path, time: :posix) do
       {:ok, %{mtime: mtime}} -> mtime <= DateTime.to_unix(cached_at)
-      {:error, _} -> false
+      {:error, _} -> true  # no file means nothing can invalidate the cache
     end
   end
 

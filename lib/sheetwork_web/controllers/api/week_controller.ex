@@ -33,13 +33,28 @@ defmodule SheetworkWeb.Api.WeekController do
 
   def create(conn, %{"start_date" => start_date_str}) do
     with {:ok, start_date} <- Date.from_iso8601(start_date_str),
+         :ok <- check_not_exists(start_date),
          {:ok, week} <- Sheetwork.WeekFactory.create(start_date) do
+      Task.start(fn -> render_week_pdf(week) end)
       json(conn, %{week: %{start_date: Date.to_iso8601(week.start_date), end_date: Date.to_iso8601(week.end_date)}})
     else
       {:error, :not_a_monday} -> conn |> put_status(422) |> json(%{error: "start_date must be a Monday"})
+      {:error, :already_exists} -> conn |> put_status(409) |> json(%{error: "Week already exists"})
       {:error, :invalid_format} -> conn |> put_status(400) |> json(%{error: "Invalid date format"})
       {:error, reason} -> conn |> put_status(500) |> json(%{error: inspect(reason)})
     end
+  end
+
+  defp check_not_exists(start_date) do
+    if Repo.get_by(Week, start_date: start_date), do: {:error, :already_exists}, else: :ok
+  end
+
+  defp render_week_pdf(%Week{id: week_id, start_date: start_date}) do
+    name = "week-#{Date.to_iso8601(start_date)}"
+    doc = Sheetwork.Doc.Builder.from_week(week_id)
+    Sheetwork.PdfWorker.render("weekly", name, doc)
+  rescue
+    e -> require(Logger); Logger.error("[WeekController] PDF pre-render failed: #{Exception.message(e)}")
   end
 
   def update_quote(conn, %{"start_date" => start_date_str, "text" => text} = params) do

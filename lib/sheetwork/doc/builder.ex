@@ -7,11 +7,9 @@ defmodule Sheetwork.Doc.Builder do
   YAML and DB-loaded data. All business logic (tag filtering, insert expansion,
   date formatting) lives in `from_week/1`.
 
-  ## Two render paths, one resolution function
+  ## Render path
 
-      YAML ──► Importer.parse_weekly ──► %Week{} ─┐
-                                                   ├──► from_week ──► %Doc{} ──► Pdf.render
-      DB ──── Repo.preload(Week, deep) ────────────┘
+      DB ──► Repo.preload(Week, deep) ──► from_week ──► %Doc{} ──► Pdf.render
   """
 
   alias Sheetwork.Doc

@@ -13,6 +13,31 @@ defmodule SheetworkWeb.PdfController do
     |> send_resp(200, pdf)
   end
 
+  def show(conn, %{"category" => "weekly", "name" => name}) do
+    client_etag = List.first(get_req_header(conn, "if-none-match"))
+
+    {pdf, etag} =
+      case Sheetwork.PdfWorker.cached("weekly", name) do
+        {pdf, etag} ->
+          {pdf, etag}
+
+        nil ->
+          with [_, date_str] <- Regex.run(~r/week-(\d{4}-\d{2}-\d{2})/, name),
+               {:ok, date} <- Date.from_iso8601(date_str),
+               %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date) do
+            Sheetwork.PdfWorker.render("weekly", name, Sheetwork.Doc.Builder.from_week(week_id))
+          else
+            _ -> {nil, nil}
+          end
+      end
+
+    if is_binary(pdf) do
+      serve_pdf(conn, name, pdf, etag, client_etag)
+    else
+      conn |> send_resp(404, "not found") |> halt()
+    end
+  end
+
   def show(conn, %{"category" => category, "name" => name}) do
     ws = Application.fetch_env!(:sheetwork, :worksheets_path)
     path = Path.join([ws, "worksheets", category, "#{name}.yml"])
@@ -22,49 +47,32 @@ defmodule SheetworkWeb.PdfController do
     else
       client_etag = List.first(get_req_header(conn, "if-none-match"))
 
-      # ETS lookup — outside GenServer, no render needed if cached
       {pdf, etag} =
         case Sheetwork.PdfWorker.cached(category, name) do
-          {pdf, etag} ->
-            {pdf, etag}
-
-          nil ->
-            doc = build_doc(category, name, path, ws)
-            Sheetwork.PdfWorker.render(category, name, doc)
+          {pdf, etag} -> {pdf, etag}
+          nil -> Sheetwork.PdfWorker.render(category, name, Sheetwork.Doc.Builder.from_yaml_file(path, root_dir: ws))
         end
 
-      cond do
-        not is_binary(pdf) ->
-          send_resp(conn, 500, "render failed: #{inspect(pdf)}")
-
-        client_etag && client_etag == etag ->
-          send_resp(conn, 304, "")
-
-        true ->
-          conn
-          |> put_resp_content_type("application/pdf")
-          |> put_resp_header("content-disposition", ~s(inline; filename="#{name}.pdf"))
-          |> put_resp_header("cache-control", "private, no-cache")
-          |> maybe_put_etag(etag)
-          |> send_resp(200, pdf)
-      end
+      serve_pdf(conn, name, pdf, etag, client_etag)
     end
   end
 
-  # For weekly worksheets, load from DB so insertion tasks are included.
-  # Falls back to YAML-only if the week hasn't been imported yet.
-  defp build_doc("weekly", name, path, ws) do
-    with [_, date_str] <- Regex.run(~r/week-(\d{4}-\d{2}-\d{2})/, name),
-         {:ok, date} <- Date.from_iso8601(date_str),
-         %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date) do
-      Sheetwork.Doc.Builder.from_week(week_id)
-    else
-      _ -> Sheetwork.Doc.Builder.from_yaml_file(path, root_dir: ws)
-    end
-  end
+  defp serve_pdf(conn, name, pdf, etag, client_etag) do
+    cond do
+      not is_binary(pdf) ->
+        send_resp(conn, 500, "render failed: #{inspect(pdf)}")
 
-  defp build_doc(_category, _name, path, ws) do
-    Sheetwork.Doc.Builder.from_yaml_file(path, root_dir: ws)
+      client_etag && client_etag == etag ->
+        send_resp(conn, 304, "")
+
+      true ->
+        conn
+        |> put_resp_content_type("application/pdf")
+        |> put_resp_header("content-disposition", ~s(inline; filename="#{name}.pdf"))
+        |> put_resp_header("cache-control", "private, no-cache")
+        |> maybe_put_etag(etag)
+        |> send_resp(200, pdf)
+    end
   end
 
   defp maybe_put_etag(conn, nil), do: conn
