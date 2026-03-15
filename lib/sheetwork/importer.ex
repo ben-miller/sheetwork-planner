@@ -129,13 +129,14 @@ defmodule Sheetwork.Importer do
       |> Enum.map(fn {item, pos} ->
         case item do
           text when is_binary(text) ->
-            %Task{kind: :item, order_key: order_key(pos), text: text, tags: [], short_name: nil}
+            %Task{kind: :item, order_key: order_key(pos), text: text, satisfies: [], short_name: nil}
 
           %{} = m ->
             text = m["text"] || m["name"]
-            tags = parse_tag_names(Map.get(m, "tags"))
-            short = m["short"] || List.first(tags)
-            %Task{kind: :item, order_key: order_key(pos), text: text, short_name: short, tags: tags,
+            satisfies = parse_tag_names(Map.get(m, "satisfies") || Map.get(m, "tags"))
+            short = m["short"] || List.first(satisfies)
+            %Task{kind: :item, order_key: order_key(pos), text: text, short_name: short,
+                  satisfies: satisfies, applies: List.wrap(m["applies"]),
                   requires: List.wrap(m["requires"]), prefers: List.wrap(m["prefers"])}
         end
       end)
@@ -725,7 +726,8 @@ defmodule Sheetwork.Importer do
           core_task:    task.core_task || false,
           highlight:    task.highlight || false,
           slot_name:    task.slot_name,
-          tags:         task.tags || [],
+          satisfies:    task.satisfies || [],
+          applies:      task.applies || [],
           requires:     task.requires || [],
           prefers:      task.prefers || [],
           short_name:   task.short_name,

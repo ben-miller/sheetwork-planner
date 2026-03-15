@@ -44,9 +44,9 @@ function TaskList({ tasks }: { tasks: Task[] }) {
           <div className="flex items-baseline gap-1.5">
             <span className="text-base-content/25 shrink-0">·</span>
             <span className={task.important ? 'font-semibold' : ''}>{task.text}</span>
-            {task.tags?.length > 0 && (
+            {task.satisfies?.length > 0 && (
               <span className="inline-flex flex-wrap gap-1">
-                {task.tags.map(t => (
+                {task.satisfies.map(t => (
                   <span key={t} className="badge badge-xs badge-ghost font-mono">{t}</span>
                 ))}
               </span>

@@ -19,7 +19,7 @@ import WeekLayout from '../components/WeekLayout'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; tags: string[]; requires: string[]; prefers: string[] }
+type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; satisfies: string[]; applies: string[]; requires: string[]; prefers: string[] }
 type Slot = { id: string; containerId: number; label: string; items: SlotItem[]; offers: string[] }
 type AgendaItem = { text: string; bold: boolean }
 type DayCol = { id: string; dayId: number | null; header: string; subHeader?: string; slots: Slot[]; tags: string[]; agendaItems: AgendaItem[] }
@@ -41,10 +41,10 @@ const IMPLICIT_DAY_TAGS: Record<number, string[]> = {
 const INLAID_BOX = 'rounded-lg border border-base-300/70 bg-base-200/50 shadow-inner'
 const INLAID_LABEL = 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center leading-none px-2'
 
-function sortedItems(tasks: { id: number; container_id: number; order_key: string; text: string | null; important?: boolean; tags?: string[]; requires?: string[]; prefers?: string[] }[], prefix: string): SlotItem[] {
+function sortedItems(tasks: { id: number; container_id: number; order_key: string; text: string | null; important?: boolean; satisfies?: string[]; applies?: string[]; requires?: string[]; prefers?: string[] }[], prefix: string): SlotItem[] {
   return [...tasks]
     .sort((a, b) => a.order_key.localeCompare(b.order_key))
-    .map(t => ({ id: `${prefix}:${t.order_key}`, taskId: t.id, containerId: t.container_id, text: t.text ?? '', important: t.important, tags: t.tags ?? [], requires: t.requires ?? [], prefers: t.prefers ?? [] }))
+    .map(t => ({ id: `${prefix}:${t.order_key}`, taskId: t.id, containerId: t.container_id, text: t.text ?? '', important: t.important, satisfies: t.satisfies ?? [], applies: t.applies ?? [], requires: t.requires ?? [], prefers: t.prefers ?? [] }))
 }
 
 // ── Slot matching ──────────────────────────────────────────────────────────────
@@ -114,12 +114,13 @@ function Column({ label, subLabel, badge, onLabelClick, children }: { label: str
 
 // ── Task edit modal ───────────────────────────────────────────────────────────
 
-function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions }: {
+function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions, allTagOptions }: {
   item: SlotItem
   onSave: (updated: SlotItem) => void
   onClose: () => void
   offerOptions: string[]
   tagOptions: string[]
+  allTagOptions: string[]
 }) {
   const [draft, setDraft] = useState(item)
   const textRef = useRef<HTMLTextAreaElement>(null)
@@ -138,7 +139,8 @@ function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions }: {
           className="font-libertinus text-lg leading-snug bg-transparent outline-none resize-none border-b border-base-300 focus:border-base-content/40 pb-0.5 w-full"
           rows={1}
         />
-        <TagPicker label="Tags" values={draft.tags} options={tagOptions} onChange={v => setDraft(d => ({ ...d, tags: v }))} />
+        <TagPicker label="Satisfies" values={draft.satisfies} options={tagOptions} onChange={v => setDraft(d => ({ ...d, satisfies: v }))} />
+        <TagPicker label="Applies" values={draft.applies} options={allTagOptions} onChange={v => setDraft(d => ({ ...d, applies: v }))} />
         <TagPicker label="Requires" values={draft.requires} options={offerOptions} onChange={v => setDraft(d => ({ ...d, requires: v }))} />
         <TagPicker label="Prefers" values={draft.prefers} options={offerOptions} onChange={v => setDraft(d => ({ ...d, prefers: v }))} />
         <div className="flex justify-end pt-1">
@@ -370,7 +372,7 @@ export default function WeekColumnsPage() {
         items: slot.items.map(it => it.id === updated.id ? updated : it),
       })),
     })))
-    pushRef.current?.('update_task', { task_id: updated.taskId, text: updated.text, tags: updated.tags, requires: updated.requires, prefers: updated.prefers })
+    pushRef.current?.('update_task', { task_id: updated.taskId, text: updated.text, satisfies: updated.satisfies, applies: updated.applies, requires: updated.requires, prefers: updated.prefers })
   }
 
   function deleteTask(itemId: string) {
@@ -390,7 +392,7 @@ export default function WeekColumnsPage() {
       ...col,
       slots: col.slots.map(s => {
         if (s.id !== slotId) return s
-        const newItem: SlotItem = { id: `tmp-${Date.now()}-${Math.random()}`, taskId: 0, containerId, text, tags: [], requires: [], prefers: [] }
+        const newItem: SlotItem = { id: `tmp-${Date.now()}-${Math.random()}`, taskId: 0, containerId, text, satisfies: [], applies: [], requires: [], prefers: [] }
         return { ...s, items: [...s.items, newItem] }
       }),
     })))
@@ -557,7 +559,7 @@ export default function WeekColumnsPage() {
       </DragOverlay>
       {editingItem && (() => {
         const offerOptions = [...new Set(cols.flatMap(col => col.slots.flatMap(s => s.offers)).filter(o => o !== '*'))].sort()
-        const tagOptions = [...new Set(cols.flatMap(col => col.slots.flatMap(s => s.items.flatMap(i => i.tags))))].sort()
+        const tagOptions = [...new Set(cols.flatMap(col => col.slots.flatMap(s => s.items.flatMap(i => i.satisfies))))].sort()
         return (
           <TaskEditModal
             item={editingItem}
@@ -565,6 +567,7 @@ export default function WeekColumnsPage() {
             onClose={() => setEditingItem(null)}
             offerOptions={offerOptions}
             tagOptions={tagOptions}
+            allTagOptions={allTags}
           />
         )
       })()}

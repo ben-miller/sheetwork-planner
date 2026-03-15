@@ -9,7 +9,8 @@ export interface Task {
   appointment: boolean
   core_task: boolean
   highlight: boolean
-  tags: string[]
+  satisfies: string[]
+  applies: string[]
   requires: string[]
   prefers: string[]
   short_name: string | null

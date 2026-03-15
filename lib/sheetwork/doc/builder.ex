@@ -221,7 +221,7 @@ defmodule Sheetwork.Doc.Builder do
         Enum.map(slot.tasks, fn task ->
           base = %{"text" => task.text}
           base = if task.short_name, do: Map.put(base, "short", task.short_name), else: base
-          base = if task.tags != [], do: Map.put(base, "tags", Enum.map(task.tags, &%{"name" => &1})), else: base
+          base = if task.satisfies != [], do: Map.put(base, "tags", Enum.map(task.satisfies, &%{"name" => &1})), else: base
           base
         end)
 

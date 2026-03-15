@@ -19,7 +19,8 @@ defmodule Sheetwork.SchedulingTest do
       only_tags: [],
       except_tags: [],
       only_insert: [],
-      tags: [],
+      satisfies: [],
+      applies: [],
       children: [],
       slot_name: nil,
       short_name: nil

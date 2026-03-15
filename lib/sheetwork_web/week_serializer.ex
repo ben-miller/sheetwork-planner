@@ -142,7 +142,8 @@ defmodule SheetworkWeb.WeekSerializer do
       appointment: task.appointment,
       core_task: task.core_task,
       highlight: task.highlight,
-      tags: task.tags || [],
+      satisfies: task.satisfies || [],
+      applies: task.applies || [],
       requires: task.requires || [],
       prefers: task.prefers || [],
       short_name: task.short_name,
@@ -210,7 +211,7 @@ defmodule SheetworkWeb.WeekSerializer do
             []
           else
             Enum.filter(all_tasks, fn task ->
-              Enum.any?(tags, &(&1 in (task.tags || [])))
+              Enum.any?(tags, &(&1 in (task.satisfies || [])))
             end)
           end
 
@@ -229,7 +230,7 @@ defmodule SheetworkWeb.WeekSerializer do
         Enum.flat_map(day.insertions, fn ins ->
           Enum.filter(ins.tasks || [], fn task ->
             not task.appointment and
-              not Enum.any?(task.tags || [], &MapSet.member?(slot_tag_names, &1))
+              not Enum.any?(task.satisfies || [], &MapSet.member?(slot_tag_names, &1))
           end)
         end)
       end)

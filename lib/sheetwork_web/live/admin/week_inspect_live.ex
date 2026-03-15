@@ -326,7 +326,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
                   <span class="text-base-content/30 shrink-0">·</span>
                   <%= item.text %>
                   <span
-                    :for={tag <- Enum.filter(item.tags || [], fn t -> not MapSet.member?(@slot_tag_names, t) end)}
+                    :for={tag <- Enum.filter(item.satisfies || [], fn t -> not MapSet.member?(@slot_tag_names, t) end)}
                     class="badge badge-xs badge-warning font-mono"
                   ><%= tag %></span>
                 </div>
@@ -443,9 +443,9 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
               <span class="text-base-content/30 shrink-0">·</span>
               <span>
                 <%= task.text %>
-                <span :if={task.tags && task.tags != []} class="inline-flex gap-1 ml-1">
+                <span :if={task.satisfies && task.satisfies != []} class="inline-flex gap-1 ml-1">
                   <span
-                    :for={tag <- task.tags}
+                    :for={tag <- task.satisfies}
                     class="badge badge-xs badge-ghost font-mono"
                   ><%= tag %></span>
                 </span>
@@ -499,7 +499,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             []
           else
             Enum.filter(all_tasks, fn task ->
-              Enum.any?(tags, &(&1 in (task.tags || [])))
+              Enum.any?(tags, &(&1 in (task.satisfies || [])))
             end)
           end
         {name, matched}
@@ -517,7 +517,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         Enum.flat_map(day.insertions, fn ins ->
           Enum.filter(insertion_tasks(ins), fn task ->
             not task.appointment and
-              not Enum.any?(task.tags || [], &MapSet.member?(slot_tag_names, &1))
+              not Enum.any?(task.satisfies || [], &MapSet.member?(slot_tag_names, &1))
           end)
         end)
       end)

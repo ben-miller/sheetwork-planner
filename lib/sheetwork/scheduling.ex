@@ -63,7 +63,13 @@ defmodule Sheetwork.Scheduling do
   - Filters reflection_prompts by day tags
   """
   def resolve_day(%Day{} = day, reflection_prompts \\ []) do
-    day_tag_set = MapSet.new(day.tags, & &1.name)
+    applied_tags =
+      day.insertions
+      |> Enum.flat_map(&source_tasks/1)
+      |> Enum.flat_map(& &1.applies)
+      |> MapSet.new()
+
+    day_tag_set = day.tags |> MapSet.new(& &1.name) |> MapSet.union(applied_tags)
 
     filtered_routines =
       day.schedule.routines
