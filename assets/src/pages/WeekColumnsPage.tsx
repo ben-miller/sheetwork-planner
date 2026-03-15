@@ -15,6 +15,7 @@ import {
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
 import { TaskCard, SortableTaskItem, DropPlaceholder } from '../components/TaskDnd'
 import { TagPicker } from '../components/TagPicker'
+import { DayTagsModal, IMPLICIT_DAY_TAGS } from '../components/DayTagsModal'
 import WeekLayout from '../components/WeekLayout'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -28,15 +29,6 @@ type DayCol = { id: string; dayId: number | null; header: string; subHeader?: st
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
-const IMPLICIT_DAY_TAGS: Record<number, string[]> = {
-  1: ['mon', 'weekday'],
-  2: ['tue', 'weekday'],
-  3: ['wed', 'weekday'],
-  4: ['thu', 'weekday'],
-  5: ['fri', 'weekday'],
-  6: ['sat', 'weekend'],
-  7: ['sun', 'weekend'],
-}
 
 const INLAID_BOX = 'rounded-lg border border-base-300/70 bg-base-200/50 shadow-inner'
 const INLAID_LABEL = 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center leading-none px-2'
@@ -588,32 +580,18 @@ export default function WeekColumnsPage() {
       })()}
       {editingDayCol && editingDayCol.dayId && (() => {
         const dow = week?.days.find(d => d.id === editingDayCol.dayId)?.day_of_week ?? 0
-        const implicit = IMPLICIT_DAY_TAGS[dow] ?? []
-        const custom = editingDayCol.tags.filter(t => !implicit.includes(t))
-        const customOptions = allTags.filter(t => !implicit.includes(t))
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center">
-            <div className="absolute inset-0 bg-base-content/20" onMouseDown={() => setEditingDayCol(null)} />
-            <div className="relative bg-base-100 rounded-2xl shadow-2xl border border-base-300 w-80 p-5 flex flex-col gap-2">
-              <div className="font-libertinus-sans font-semibold text-base">{editingDayCol.header}</div>
-              {implicit.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {implicit.map(t => (
-                    <span key={t} className="inline-flex items-center px-1.5 py-0.5 rounded-md border text-xs font-libertinus-sans bg-base-200 border-base-300 text-base-content/30">{t}</span>
-                  ))}
-                </div>
-              )}
-              <TagPicker
-                label="Tags"
-                values={custom}
-                options={customOptions}
-                onChange={tags => {
-                  saveDayTags(editingDayCol.dayId!, tags, implicit)
-                  setEditingDayCol(prev => prev ? { ...prev, tags: [...implicit, ...tags] } : null)
-                }}
-              />
-            </div>
-          </div>
+          <DayTagsModal
+            header={editingDayCol.header}
+            dow={dow}
+            tags={editingDayCol.tags}
+            allTags={allTags}
+            onSave={(customTags, implicit) => {
+              saveDayTags(editingDayCol.dayId!, customTags, implicit)
+              setEditingDayCol(prev => prev ? { ...prev, tags: [...implicit, ...customTags] } : null)
+            }}
+            onClose={() => setEditingDayCol(null)}
+          />
         )
       })()}
     </>
