@@ -353,6 +353,89 @@ defmodule Sheetwork.SchedulingTest do
     end
   end
 
+  # ── Template-injected routines ────────────────────────────────────────────────
+  # WeekSerializer adapts template Task structs into %Routine{} before calling
+  # resolve_day, so Scheduling stays pure. These tests verify that the scheduling
+  # logic works correctly with injected template routines.
+
+  describe "resolve_day/2 with template-injected routines" do
+    test "template routine injected into schedule is resolved correctly" do
+      template_routine = make_routine(%{
+        name: "Morning",
+        position: 0,
+        tasks: [make_task(%{text: "Wake up", order_key: "0001"})]
+      })
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [template_routine]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert length(rd.routines) == 1
+      [resolved] = rd.routines
+      assert resolved.name == "Morning"
+      assert length(resolved.tasks) == 1
+      assert hd(resolved.tasks).text == "Wake up"
+    end
+
+    test "template routine excluded by only_tags when tag absent" do
+      template_routine = make_routine(%{
+        name: "Gym Block",
+        position: 0,
+        only_tags: ["gym"],
+        tasks: [make_task(%{text: "Lift", order_key: "0001"})]
+      })
+      day = make_day(%{tag_names: ["mon"], schedule: %DailySchedule{id: nil, routines: [template_routine]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert rd.routines == []
+    end
+
+    test "template routine included when only_tags match" do
+      template_routine = make_routine(%{
+        name: "Gym Block",
+        position: 0,
+        only_tags: ["gym"],
+        tasks: [make_task(%{text: "Lift", order_key: "0001"})]
+      })
+      day = make_day(%{tag_names: ["gym", "mon"], schedule: %DailySchedule{id: nil, routines: [template_routine]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert length(rd.routines) == 1
+    end
+
+    test "template routine excluded by except_tags" do
+      template_routine = make_routine(%{
+        name: "Evening",
+        position: 0,
+        except_tags: ["night-out"],
+        tasks: []
+      })
+      day = make_day(%{tag_names: ["night-out"], schedule: %DailySchedule{id: nil, routines: [template_routine]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert rd.routines == []
+    end
+
+    test "multiple template routines sorted by position" do
+      r1 = make_routine(%{name: "Evening", position: 1, tasks: []})
+      r0 = make_routine(%{name: "Morning", position: 0, tasks: []})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [r1, r0]}})
+
+      rd = Scheduling.resolve_day(day)
+      names = Enum.map(rd.routines, & &1.name)
+      assert names == ["Morning", "Evening"]
+    end
+
+    test "Core Habits template routine excluded from resolved_routines" do
+      core = make_routine(%{name: "Core Habits", position: 0, tasks: [make_task(%{text: "Run", order_key: "0001"})]})
+      morning = make_routine(%{name: "Morning", position: 1, tasks: []})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [core, morning]}})
+
+      rd = Scheduling.resolve_day(day)
+      names = Enum.map(rd.routines, & &1.name)
+      refute "Core Habits" in names
+      assert "Morning" in names
+    end
+  end
+
   # ── resolve_week/1 ────────────────────────────────────────────────────────────
 
   describe "resolve_week/1" do

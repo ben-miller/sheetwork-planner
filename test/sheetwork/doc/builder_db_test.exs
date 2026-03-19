@@ -6,7 +6,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
   alias Sheetwork.Doc.Builder
   alias Sheetwork.Importer
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.Task
+  alias Sheetwork.Schema.{Container, Task, RoutineTemplate}
 
   # Insert tasks directly into an insertion container (simulating channel mutations).
   defp seed_insertion_tasks(saved, day_of_week, insertion_name, tasks) do
@@ -26,6 +26,36 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end)
   end
 
+  # Seed a routine template so Builder.from_week uses it for days without DB routines.
+  defp seed_template(routines) do
+    {:ok, container} = Repo.insert(%Container{kind: "routine_template", name: "routine_template"})
+    Repo.delete_all(RoutineTemplate)
+    {:ok, _} = Repo.insert(%RoutineTemplate{container_id: container.id})
+
+    Enum.with_index(routines, 0)
+    |> Enum.each(fn {{kind, name, children, opts}, pos} ->
+      {:ok, routine_task} = Repo.insert(%Task{
+        kind: kind,
+        text: name,
+        container_id: container.id,
+        order_key: String.pad_leading(Integer.to_string(pos), 4, "0"),
+        only_tags: Keyword.get(opts, :only_tags, []),
+        except_tags: Keyword.get(opts, :except_tags, []),
+        separator: Keyword.get(opts, :separator)
+      })
+
+      Enum.with_index(children, 0)
+      |> Enum.each(fn {{child_kind, child_attrs}, cpos} ->
+        Repo.insert!(struct(Task, Map.merge(
+          %{kind: child_kind, container_id: container.id, parent_id: routine_task.id,
+            order_key: String.pad_leading(Integer.to_string(cpos), 4, "0"),
+            only_tags: [], except_tags: []},
+          child_attrs
+        )))
+      end)
+    end)
+  end
+
   @base_data %{
     "template" => "weekly",
     "paper" => "a5",
@@ -36,28 +66,27 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     "daily_checklist_section" => %{
       "layout" => "flow",
       "num_cols" => 3,
-      "routines" => [
-        %{
-          "name" => "Morning",
-          "items" => [
-            "Wake up",
-            %{"insert" => "errands", "important" => true}
-          ]
-        },
-        %{
-          "hint_block" => "Ideas",
-          "hints" => ["Read", "Walk"]
-        }
-      ]
+      "routines" => []
     },
     "days" => %{},
     "reflection_items" => ["What went well?"]
   }
 
-  # Regression: DB-loaded structs have virtual `tasks: []` on routines/insertions/week_slots.
-  # The task data lives in `container.tasks`. If the accessor functions don't check
-  # `tasks != []` before falling through to `container.tasks`, they return empty lists.
   describe "from_week/1 with DB-loaded week (container.tasks path)" do
+    setup do
+      seed_template([
+        {:routine, "Morning", [
+          {:item, %{text: "Wake up"}},
+          {:slot, %{slot_name: "errands", important: true}}
+        ], []},
+        {:hint_block, "Ideas", [
+          {:hint, %{text: "Read"}},
+          {:hint, %{text: "Walk"}}
+        ], []}
+      ])
+      :ok
+    end
+
     test "routine tasks are resolved correctly from DB" do
       {:ok, saved} = Importer.import_weekly_map(@base_data)
 
@@ -65,7 +94,6 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
 
-      # Morning routine header + Wake up item should appear
       assert Enum.any?(items, fn item -> item == "--- Morning ---" end),
              "routine name separator missing from checklist"
 
@@ -84,7 +112,6 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
 
-      # The slot task has important: true, so all expanded items become %{"text" => ..., "important" => true}
       assert Enum.any?(items, fn
         %{"text" => "Post office", "important" => true} -> true
         _ -> false
@@ -147,7 +174,12 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "in-memory and DB paths produce identical routine items for monday" do
-      {:ok, in_memory_week} = Importer.parse_weekly_map(@base_data)
+      in_memory_data = put_in(@base_data, ["daily_checklist_section", "routines"], [
+        %{"name" => "Morning", "items" => ["Wake up", %{"insert" => "errands", "important" => true}]},
+        %{"hint_block" => "Ideas", "hints" => ["Read", "Walk"]}
+      ])
+
+      {:ok, in_memory_week} = Importer.parse_weekly_map(in_memory_data)
       {:ok, saved} = Importer.import_weekly_map(@base_data)
 
       doc_memory = Builder.from_week(in_memory_week)
@@ -156,8 +188,6 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       monday_memory = hd(doc_memory.data["days"])
       monday_db = hd(doc_db.data["days"])
 
-      # Insertion items are DB-owned (empty on first import), so we compare only routine items.
-      # Both paths should have identical routine separators and tasks.
       routine_items = fn items ->
         Enum.filter(items, fn
           str when is_binary(str) -> true

@@ -4,7 +4,7 @@ defmodule SheetworkWeb.PlannerChannelTest do
   import Ecto.Query
 
   alias Sheetwork.{Importer, Repo}
-  alias Sheetwork.Schema.Task
+  alias Sheetwork.Schema.{Container, Task, RoutineTemplate}
 
   @base_data %{
     "template" => "weekly",
@@ -25,7 +25,16 @@ defmodule SheetworkWeb.PlannerChannelTest do
     "reflection_items" => []
   }
 
+  defp seed_errands_template do
+    {:ok, container} = Repo.insert(%Container{kind: "routine_template", name: "routine_template"})
+    Repo.delete_all(RoutineTemplate)
+    {:ok, _} = Repo.insert(%RoutineTemplate{container_id: container.id})
+    {:ok, rt} = Repo.insert(%Task{kind: :routine, text: "Morning", container_id: container.id, order_key: "0000", only_tags: [], except_tags: []})
+    Repo.insert!(%Task{kind: :slot, slot_name: "errands", container_id: container.id, parent_id: rt.id, order_key: "0000", only_tags: [], except_tags: []})
+  end
+
   defp setup_week(_ctx) do
+    seed_errands_template()
     {:ok, saved} = Importer.import_weekly_map(@base_data)
 
     # Seed an inbox task directly (simulating prior user action)

@@ -14,7 +14,7 @@ defmodule Sheetwork.Doc.Builder do
 
   alias Sheetwork.Doc
   alias Sheetwork.Repo
-  alias Sheetwork.Scheduling
+  alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Scheduling.ResolvedDay
   alias Sheetwork.Schema.{Week, Task, Quote}
 
@@ -275,15 +275,25 @@ defmodule Sheetwork.Doc.Builder do
       rw.days |> hd() |> IO.inspect(pretty: true, limit: :infinity)
   """
   def resolve_week(%Week{} = week) do
-    week |> normalize_week() |> Scheduling.resolve_week()
+    # Only hit the DB for template routines when this is a persisted week.
+    # In-memory weeks (from parse_weekly_map / from_data) have id: nil and
+    # carry YAML-parsed routines already; no DB query needed.
+    template_routines = if week.id, do: TemplateRoutines.load(), else: []
+    week |> normalize_week(template_routines) |> Scheduling.resolve_week()
   end
 
   @doc "Normalize a preloaded `%Week{}` for use with `Sheetwork.Scheduling.resolve_week/1`."
-  def normalize_week(week) do
+  def normalize_week(week, template_routines \\ []) do
     days = Enum.map(week.days, fn day ->
-      routines = Enum.map(day.schedule.routines, &with_root_tasks/1)
+      routines =
+        case day.schedule do
+          %{routines: [_ | _] = rs} -> Enum.map(rs, &with_root_tasks/1)
+          _ -> template_routines
+        end
+
+      schedule = day.schedule || %{routines: []}
       insertions = Enum.map(day.insertions, &with_root_tasks/1)
-      %{day | schedule: %{day.schedule | routines: routines}, insertions: insertions}
+      %{day | schedule: %{schedule | routines: routines}, insertions: insertions}
     end)
 
     reflection_prompts =

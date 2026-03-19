@@ -4,7 +4,7 @@ defmodule SheetworkWeb.WeekSerializer do
   """
 
   alias Sheetwork.Repo
-  alias Sheetwork.Scheduling
+  alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Schema.{Week, SlotRegistry, DefaultSlotTargets}
 
   # ── Data loading ─────────────────────────────────────────────────────────────
@@ -50,7 +50,8 @@ defmodule SheetworkWeb.WeekSerializer do
   # ── Serialization ─────────────────────────────────────────────────────────────
 
   def week_json(week) do
-    resolved_week = week |> normalize_week() |> Scheduling.resolve_week()
+    template_routines = TemplateRoutines.load()
+    resolved_week = week |> normalize_week(template_routines) |> Scheduling.resolve_week()
     days = Enum.map(resolved_week.days, & &1.day)
 
     # slot_targets: per-week override takes precedence over DB default
@@ -121,6 +122,7 @@ defmodule SheetworkWeb.WeekSerializer do
       name: routine.name,
       kind: routine.kind,
       position: routine.position,
+      separator: Map.get(routine, :separator),
       only_tags: routine.only_tags,
       except_tags: routine.except_tags,
       tasks: (routine.tasks || []) |> Enum.map(&task_json/1)
@@ -153,6 +155,7 @@ defmodule SheetworkWeb.WeekSerializer do
       prefers: task.prefers || [],
       short_name: task.short_name,
       slot_name: task.slot_name,
+      separator: task.separator,
       only_tags: task.only_tags || [],
       except_tags: task.except_tags || [],
       container_id: task.container_id,
@@ -162,17 +165,32 @@ defmodule SheetworkWeb.WeekSerializer do
 
   # ── Normalization (Ecto boundary) ─────────────────────────────────────────────
 
-  defp normalize_week(week) do
+  defp normalize_week(week, template_routines) do
     days = Enum.map(week.days, fn day ->
-      routines = Enum.map(day.schedule.routines, &with_root_tasks/1)
+      routines =
+        if has_db_routines?(day) do
+          Enum.map(day.schedule.routines, &with_root_tasks/1)
+        else
+          template_routines
+        end
+
+      schedule = day.schedule || %{routines: []}
       insertions = Enum.map(day.insertions, &with_root_tasks/1)
       day_tags_container = with_root_tasks(day.day_tags_container)
-      %{day | schedule: %{day.schedule | routines: routines}, insertions: insertions, day_tags_container: day_tags_container}
+      %{day | schedule: %{schedule | routines: routines}, insertions: insertions, day_tags_container: day_tags_container}
     end)
 
     week_slots = (week.week_slots || []) |> Enum.map(&with_root_tasks/1)
 
     %{week | days: days, week_slots: week_slots}
+  end
+
+  defp has_db_routines?(day) do
+    case day.schedule do
+      nil -> false
+      %Ecto.Association.NotLoaded{} -> false
+      schedule -> schedule.routines != []
+    end
   end
 
   defp with_root_tasks(%{tasks: tasks} = s) when is_list(tasks) and tasks != [] do

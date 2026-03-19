@@ -20,7 +20,7 @@ defmodule Sheetwork.Importer do
   WeekSlots carry a virtual `tasks:` list.
   """
 
-  alias Sheetwork.Repo
+  alias Sheetwork.{Repo, TemplateRoutines}
   alias Sheetwork.Schema.{
     Week, Day, DailySchedule, Routine, Container, Task,
     Insertion, Tag, Quote, ReflectionPrompt, WeekSlot
@@ -252,7 +252,7 @@ defmodule Sheetwork.Importer do
     end)
   end
 
-  # ── Schedule / routines / tasks ───────────────────────────────────────────────
+  # ── Schedule / routines / tasks (in-memory only — not persisted to DB) ────────
 
   defp build_schedule(data, tag_map) do
     routines =
@@ -505,17 +505,6 @@ defmodule Sheetwork.Importer do
   defp parse_date(val) when is_binary(val), do: Date.from_iso8601!(val)
   defp parse_date(val), do: Date.from_iso8601!(to_string(val))
 
-  defp collect_routine_slot_names(routine) do
-    (routine.tasks || [])
-    |> Enum.flat_map(&collect_slot_names_from_task/1)
-  end
-
-  defp collect_slot_names_from_task(%{kind: :slot, slot_name: name}) when is_binary(name), do: [name]
-  defp collect_slot_names_from_task(%{kind: :item, children: children}) when is_list(children) do
-    Enum.flat_map(children, &collect_slot_names_from_task/1)
-  end
-  defp collect_slot_names_from_task(_), do: []
-
   # ── DB persistence ───────────────────────────────────────────────────────────
 
   defp persist_week(%Week{} = week) do
@@ -690,25 +679,12 @@ defmodule Sheetwork.Importer do
         updated
       end
 
-    {:ok, saved_schedule} = Repo.insert(%DailySchedule{day_id: saved_day.id})
-
-    routines =
-      Enum.map(day.schedule.routines, fn routine ->
-        persist_routine(routine, saved_schedule.id)
-      end)
-
-    # Ensure insertion records exist for every slot referenced in the routines.
-    # Use the in-memory routines (before DB persist) since they have tasks populated.
-    slot_names =
-      day.schedule.routines
-      |> Enum.flat_map(&collect_routine_slot_names/1)
-      |> Enum.uniq()
-
-    Enum.each(slot_names, fn name ->
+    # Ensure insertion containers exist for every slot in the global routine template.
+    Enum.each(TemplateRoutines.slot_names(), fn name ->
       persist_insertion(%Insertion{name: name, display_name: nil, tasks: []}, saved_day.id)
     end)
 
-    %{saved_day | schedule: %{saved_schedule | routines: routines}}
+    saved_day
   end
 
   defp persist_reflection_prompt(%ReflectionPrompt{} = prompt, week_id, _tag_map) do
@@ -742,26 +718,6 @@ defmodule Sheetwork.Importer do
 
         saved_ins
     end
-  end
-
-  defp persist_routine(%Routine{} = routine, schedule_id) do
-    {:ok, container} = Repo.insert(%Container{kind: "routine", name: routine.name})
-
-    {:ok, saved_routine} =
-      Repo.insert(%Routine{
-        position:          routine.position,
-        name:              routine.name,
-        kind:              routine.kind,
-        separator:         routine.separator,
-        only_tags:         routine.only_tags,
-        except_tags:       routine.except_tags,
-        daily_schedule_id: schedule_id,
-        container_id:      container.id
-      })
-
-    tasks = persist_tasks(routine.tasks || [], container.id, nil)
-
-    %{saved_routine | tasks: tasks}
   end
 
   # Insert tasks recursively. Children share the same container_id, get parent_id set.

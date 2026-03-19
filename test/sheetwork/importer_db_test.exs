@@ -4,8 +4,8 @@ defmodule Sheetwork.ImporterDbTest do
 
   import Ecto.Query
 
-  alias Sheetwork.{Importer, Repo}
-  alias Sheetwork.Schema.Task
+  alias Sheetwork.{Importer, Repo, TemplateRoutines}
+  alias Sheetwork.Schema.{Container, Task, RoutineTemplate}
 
   @base_data %{
     "template" => "weekly",
@@ -17,20 +17,32 @@ defmodule Sheetwork.ImporterDbTest do
     "daily_checklist_section" => %{
       "layout" => "flow",
       "num_cols" => 3,
-      "routines" => [
-        %{"name" => "Morning", "items" => ["Wake up", "Brush teeth", %{"insert" => "errands"}]}
-      ]
+      "routines" => []
     },
     "days" => %{},
     "reflection_items" => []
   }
 
-  # Navigate to Monday's Morning routine container via the saved week.
-  defp monday_morning_container(saved) do
-    week = Repo.preload(saved, days: [schedule: [routines: :container]])
-    monday = Enum.find(week.days, &(&1.day_of_week == 1))
-    morning = Enum.find(monday.schedule.routines, &(&1.name == "Morning"))
-    morning.container
+  # Seed a minimal routine template with an errands slot so insertion containers
+  # get pre-created on import.
+  defp seed_template_with_errands do
+    {:ok, container} = Repo.insert(%Container{kind: "routine_template", name: "routine_template"})
+    Repo.delete_all(RoutineTemplate)
+    {:ok, template} = Repo.insert(%RoutineTemplate{container_id: container.id})
+
+    # Routine task
+    {:ok, routine_task} = Repo.insert(%Task{
+      kind: :routine, text: "Morning", container_id: container.id,
+      order_key: "0000", only_tags: [], except_tags: []
+    })
+
+    # Slot task child → triggers errands insertion pre-creation
+    Repo.insert!(%Task{
+      kind: :slot, slot_name: "errands", container_id: container.id,
+      parent_id: routine_task.id, order_key: "0000", only_tags: [], except_tags: []
+    })
+
+    template
   end
 
   defp monday_errands_container(saved) do
@@ -41,69 +53,58 @@ defmodule Sheetwork.ImporterDbTest do
   end
 
   describe "import_weekly_map/1 — container creation" do
-    test "creates a container row for each routine" do
+    test "creates a container row for each insertion referenced by the template" do
+      seed_template_with_errands()
       {:ok, saved} = Importer.import_weekly_map(@base_data)
-      container = monday_morning_container(saved)
-      assert container.kind == "routine"
-      assert container.name == "Morning"
-    end
 
-    test "creates a container row for each insertion" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
       container = monday_errands_container(saved)
       assert container.kind == "insertion"
       assert container.name == "errands"
     end
 
-    test "routine container owns the routine's tasks" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
-      container = monday_morning_container(saved)
-      tasks = Repo.all(from t in Task, where: t.container_id == ^container.id, order_by: t.order_key)
-
-      texts = tasks |> Enum.map(& &1.text) |> Enum.reject(&is_nil/1)
-      assert "Wake up" in texts
-      assert "Brush teeth" in texts
-    end
-
     test "insertion container is created but starts empty (tasks are DB-owned)" do
+      seed_template_with_errands()
       {:ok, saved} = Importer.import_weekly_map(@base_data)
+
       container = monday_errands_container(saved)
       tasks = Repo.all(from t in Task, where: t.container_id == ^container.id)
 
       assert tasks == []
     end
+
+    test "slot_names/0 returns slot names from the template" do
+      seed_template_with_errands()
+      assert "errands" in TemplateRoutines.slot_names()
+    end
   end
 
   describe "task move operation" do
-    test "a task can be moved from a routine container to an insertion container" do
+    test "a task can be moved between insertion containers" do
+      seed_template_with_errands()
       {:ok, saved} = Importer.import_weekly_map(@base_data)
 
-      routine_container = monday_morning_container(saved)
-      insertion_container = monday_errands_container(saved)
+      week = Repo.preload(saved, days: [insertions: :container])
+      monday = Enum.find(week.days, &(&1.day_of_week == 1))
+      errands = Enum.find(monday.insertions, &(&1.name == "errands"))
 
-      task = Repo.one!(from t in Task, where: t.container_id == ^routine_container.id and t.text == "Wake up")
+      # Seed a second insertion container on monday
+      {:ok, other_container} = Repo.insert(%Container{kind: "insertion", name: "appointments"})
 
-      # move it
+      {:ok, task} = Repo.insert(%Task{
+        text: "Mail slip",
+        kind: :item,
+        order_key: "000001",
+        container_id: errands.container_id,
+        only_tags: [], except_tags: []
+      })
+
       {:ok, moved} =
         task
-        |> Ecto.Changeset.change(container_id: insertion_container.id)
+        |> Ecto.Changeset.change(container_id: other_container.id)
         |> Repo.update()
 
-      assert moved.container_id == insertion_container.id
-
-      # now in insertion container
-      insertion_task_ids =
-        Repo.all(from t in Task, where: t.container_id == ^insertion_container.id)
-        |> Enum.map(& &1.id)
-
-      assert task.id in insertion_task_ids
-
-      # no longer in routine container
-      routine_task_ids =
-        Repo.all(from t in Task, where: t.container_id == ^routine_container.id)
-        |> Enum.map(& &1.id)
-
-      refute task.id in routine_task_ids
+      assert moved.container_id == other_container.id
+      assert Repo.all(from t in Task, where: t.container_id == ^errands.container_id) == []
     end
   end
 end
