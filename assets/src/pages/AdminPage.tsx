@@ -117,10 +117,16 @@ function SlotRegistryView({ data }: { data: Record<string, unknown> }) {
     <div className="flex flex-col gap-0.5">
       {entries.map(([key, cfg]) => {
         const c = cfg as Record<string, unknown>
+        const offers = (c.offers as string[] | undefined) ?? []
         return (
-          <div key={key} className="flex gap-3 text-sm">
+          <div key={key} className="flex gap-3 text-sm items-baseline">
             <span className="font-mono text-base-content/60 w-36 shrink-0">{key}</span>
-            <span>{String(c.label ?? '')}</span>
+            <span className="w-36 shrink-0">{String(c.label ?? '')}</span>
+            {offers.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {offers.map(o => <TagChip key={o} label={o} />)}
+              </div>
+            )}
           </div>
         )
       })}
