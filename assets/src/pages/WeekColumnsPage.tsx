@@ -353,7 +353,7 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
   const hasRequires = !!reqExpr?.trim()
   const hasConstraints = hasRequires || prefTags.length > 0
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = new Date().toLocaleDateString('en-CA')
   const isPast = !!col.date && col.date < today
   const isToday = col.date === today
 
