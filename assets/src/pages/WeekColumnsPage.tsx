@@ -72,7 +72,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
         containerId: insertionsByName[name].container_id,
         label: slotRegistry[name].label ?? name,
         items: sortedItems(insertionsByName[name]?.tasks ?? [], `${name}:${day.id}`),
-        offers: [...(slotRegistry[name].offers ?? []), ...day.day_offers],
+        offers: [...(slotRegistry[name].offers ?? []), ...(IMPLICIT_DAY_TAGS[day.day_of_week] ?? []), ...day.day_offers],
       }))]
     const d = new Date(day.date + 'T00:00:00')
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`
