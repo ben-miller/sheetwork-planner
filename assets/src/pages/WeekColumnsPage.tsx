@@ -434,6 +434,7 @@ export default function WeekColumnsPage() {
   const hoveredItemId = useRef<string | null>(null)
   const colsRef = useRef<DayCol[]>([])
   const pushRef = useRef<PlannerPush | null>(null)
+  const nextStartDateRef = useRef<string | null>(null)
   const qc = useQueryClient()
 
   // Keep colsRef in sync so drag handlers always have current state
@@ -447,7 +448,10 @@ export default function WeekColumnsPage() {
 
   useEffect(() => {
     if (!startDate) return
-    const { push, leave } = joinPlannerChannel(startDate, (week) => qc.setQueryData(['weeks', startDate], week))
+    const { push, leave } = joinPlannerChannel(startDate, (week) => {
+      qc.setQueryData(['weeks', startDate], week)
+      if (nextStartDateRef.current) qc.invalidateQueries({ queryKey: ['weeks', nextStartDateRef.current] })
+    })
     pushRef.current = push
     return () => { leave(); pushRef.current = null }
   }, [startDate])
@@ -519,6 +523,7 @@ export default function WeekColumnsPage() {
   const sortedWeeks = [...(allWeeks ?? [])].sort((a, b) => a.start_date.localeCompare(b.start_date))
   const idx = sortedWeeks.findIndex(w => w.start_date === startDate)
   const nextStartDate = idx !== -1 && idx < sortedWeeks.length - 1 ? sortedWeeks[idx + 1].start_date : null
+  nextStartDateRef.current = nextStartDate
 
   const { data: nextWeek } = useQuery({
     queryKey: ['weeks', nextStartDate],
