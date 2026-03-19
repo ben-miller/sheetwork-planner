@@ -16,6 +16,7 @@ import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-ki
 import { TaskCard, SortableTaskItem, DropPlaceholder } from '../components/TaskDnd'
 import { TagPicker } from '../components/TagPicker'
 import { DayTagsModal, IMPLICIT_DAY_TAGS } from '../components/DayTagsModal'
+import { Modal } from '../components/Modal'
 import WeekLayout from '../components/WeekLayout'
 import { evaluateRequires, tryEvaluateRequires } from '../lib/requiresExpr'
 
@@ -223,30 +224,28 @@ function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions, allTag
     try { evaluateRequires(draft.requires, []) } catch (e) { requiresError = (e as Error).message }
   }
 
+  const dismiss = () => { if (!requiresError) { onSave(draft); onClose() } }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-base-content/20" onMouseDown={() => { if (!requiresError) { onSave(draft); onClose() } }} />
-      <div className="relative bg-base-100 rounded-2xl shadow-2xl border border-base-300 w-96 p-5 flex flex-col gap-4">
-        <textarea
-          ref={textRef}
-          value={draft.text ?? ''}
-          onChange={e => setDraft(d => ({ ...d, text: e.target.value }))}
-          onKeyDown={e => { if (e.key === 'Escape' && !requiresError) { onSave(draft); onClose() } }}
-          className="font-libertinus text-lg leading-snug bg-transparent outline-none resize-none border-b border-base-300 focus:border-base-content/40 pb-0.5 w-full"
-          rows={1}
-        />
-        <TagPicker label="Satisfies" values={draft.satisfies} options={tagOptions} onChange={v => setDraft(d => ({ ...d, satisfies: v }))} />
-        <TagPicker label="Applies" values={draft.applies} options={allTagOptions} onChange={v => setDraft(d => ({ ...d, applies: v }))} />
-        <div>
-          <div className="text-[10px] font-libertinus-sans small-caps font-normal text-base-content/40 mb-1.5">Requires</div>
-          <RequiresInput value={draft.requires} options={offerOptions} error={requiresError} onChange={v => setDraft(d => ({ ...d, requires: v }))} />
-        </div>
-        <TagPicker label="Prefers" values={draft.prefers} options={offerOptions} onChange={v => setDraft(d => ({ ...d, prefers: v }))} />
-        <div className="flex justify-end pt-1">
-          <button onClick={() => { if (!requiresError) { onSave(draft); onClose() } }} disabled={!!requiresError} className="px-3 py-1 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
-        </div>
+    <Modal width="w-96" gap="gap-4" canDismiss={!requiresError} onClose={dismiss}>
+      <textarea
+        ref={textRef}
+        value={draft.text ?? ''}
+        onChange={e => setDraft(d => ({ ...d, text: e.target.value }))}
+        className="font-libertinus text-lg leading-snug bg-transparent outline-none resize-none border-b border-base-300 focus:border-base-content/40 pb-0.5 w-full"
+        rows={1}
+      />
+      <TagPicker label="Satisfies" values={draft.satisfies} options={tagOptions} onChange={v => setDraft(d => ({ ...d, satisfies: v }))} />
+      <TagPicker label="Applies" values={draft.applies} options={allTagOptions} onChange={v => setDraft(d => ({ ...d, applies: v }))} />
+      <div>
+        <div className="text-[10px] font-libertinus-sans small-caps font-normal text-base-content/40 mb-1.5">Requires</div>
+        <RequiresInput value={draft.requires} options={offerOptions} error={requiresError} onChange={v => setDraft(d => ({ ...d, requires: v }))} />
       </div>
-    </div>
+      <TagPicker label="Prefers" values={draft.prefers} options={offerOptions} onChange={v => setDraft(d => ({ ...d, prefers: v }))} />
+      <div className="flex justify-end pt-1">
+        <button onClick={dismiss} disabled={!!requiresError} className="px-3 py-1 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
+      </div>
+    </Modal>
   )
 }
 
@@ -667,7 +666,8 @@ export default function WeekColumnsPage() {
         {activeItem && <TaskCard text={activeItem.text} important={activeItem.important} ghost />}
       </DragOverlay>
       {(() => {
-        const offerOptions = [...new Set(cols.flatMap(col => col.slots.flatMap(s => s.offers)).filter(o => o !== '*'))].sort()
+        const slotOfferOptions = [...new Set(cols.flatMap(col => col.slots.flatMap(s => s.offers)).filter(o => o !== '*'))].sort()
+        const dayOfferOptions = [...new Set(cols.flatMap(col => col.dayOffers).filter(o => o !== '*'))].sort()
         const tagOptions = [...new Set(cols.flatMap(col => col.slots.flatMap(s => s.items.flatMap(i => i.satisfies))))].sort()
         return (
           <>
@@ -676,7 +676,7 @@ export default function WeekColumnsPage() {
                 item={editingItem}
                 onSave={updated => { updateItem(updated); setEditingItem(null) }}
                 onClose={() => setEditingItem(null)}
-                offerOptions={offerOptions}
+                offerOptions={slotOfferOptions}
                 tagOptions={tagOptions}
                 allTagOptions={allTags}
               />
@@ -689,7 +689,7 @@ export default function WeekColumnsPage() {
                   dow={dow}
                   tags={editingDayCol.tags}
                   offers={editingDayCol.dayOffers}
-                  offerOptions={offerOptions}
+                  offerOptions={dayOfferOptions}
                   allTags={allTags}
                   onSave={(customTags, implicit, offers) => {
                     saveDayTags(editingDayCol.dayId!, customTags, implicit, offers)
