@@ -23,7 +23,7 @@ import WeekLayout from '../components/WeekLayout'
 type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; satisfies: string[]; applies: string[]; requires: string[]; prefers: string[] }
 type Slot = { id: string; containerId: number; label: string; items: SlotItem[]; offers: string[] }
 type AgendaItem = { text: string; bold: boolean }
-type DayCol = { id: string; dayId: number | null; header: string; subHeader?: string; slots: Slot[]; tags: string[]; agendaItems: AgendaItem[] }
+type DayCol = { id: string; dayId: number | null; header: string; subHeader?: string; date?: string; slots: Slot[]; tags: string[]; agendaItems: AgendaItem[] }
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 
@@ -75,7 +75,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
       }))]
     const d = new Date(day.date + 'T00:00:00')
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`
-    return { id: `day-${day.id}`, dayId: day.id, header: DAY_NAMES[day.day_of_week - 1], subHeader, slots, tags: day.tags, agendaItems: day.agenda_items }
+    return { id: `day-${day.id}`, dayId: day.id, header: DAY_NAMES[day.day_of_week - 1], subHeader, date: day.date, slots, tags: day.tags, agendaItems: day.agenda_items }
   })
 
   const nextContainerId = nextInbox?.container_id ?? 0
@@ -91,10 +91,10 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
 
 // ── Column shell ──────────────────────────────────────────────────────────────
 
-function Column({ label, subLabel, badge, onLabelClick, children }: { label: string; subLabel?: string; badge?: ReactNode; onLabelClick?: () => void; children: ReactNode }) {
+function Column({ label, subLabel, badge, onLabelClick, dim, isToday, children }: { label: string; subLabel?: string; badge?: ReactNode; onLabelClick?: () => void; dim?: boolean; isToday?: boolean; children: ReactNode }) {
   return (
-    <div className="relative flex flex-col border border-base-300 rounded-lg flex-1 min-w-0">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-base-300 shrink-0">
+    <div className={`relative flex flex-col border rounded-lg flex-1 min-w-0 transition-opacity ${isToday ? 'border-base-content/40' : 'border-base-300'} ${dim ? 'opacity-40' : ''}`}>
+      <div className={`flex items-center gap-2 px-3 py-2 border-b shrink-0 ${isToday ? 'border-base-content/40' : 'border-base-300'}`}>
         <span
           className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline ${onLabelClick ? 'cursor-pointer hover:text-base-content/70' : ''}`}
           onClick={onLabelClick}
@@ -254,6 +254,10 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
   const hasRequires = reqTags.length > 0
   const hasConstraints = hasRequires || prefTags.length > 0
 
+  const today = new Date().toISOString().slice(0, 10)
+  const isPast = !!col.date && col.date < today
+  const isToday = col.date === today
+
   const visibleSlots = col.slots.filter(s => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId)
 
   return (
@@ -261,6 +265,8 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
       label={col.header}
       subLabel={col.subHeader}
       onLabelClick={col.dayId !== null ? () => onEditDayTags(col) : undefined}
+      dim={isPast}
+      isToday={isToday}
     >
       <div>
         {visibleSlots.map((slot, i) => {
