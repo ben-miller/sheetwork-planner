@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { Plus } from 'lucide-react'
 
-export function TagPicker({ label, values, options, onChange }: {
+export function TagPicker({ label, values, options, implicit = [], onChange }: {
   label: string
   values: string[]
   options: string[]
+  implicit?: string[]
   onChange: (v: string[]) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -42,6 +43,9 @@ export function TagPicker({ label, values, options, onChange }: {
     <div ref={containerRef}>
       <div className="text-[10px] font-libertinus-sans small-caps font-normal text-base-content/40 mb-1.5">{label}</div>
       <div className="flex flex-wrap gap-1 items-center">
+        {implicit.map(v => (
+          <span key={v} className="inline-flex items-center px-1.5 py-0.5 rounded-md border text-xs font-libertinus-sans bg-base-200 border-base-300 text-base-content/30">{v}</span>
+        ))}
         {values.map(v => (
           <span key={v} className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-base-200 border border-base-300 text-xs font-libertinus-sans">
             {v}

@@ -50,6 +50,7 @@ export interface Day {
   agenda_items: Array<{ text: string; bold: boolean }>
   day_tags_container_id: number
   day_tasks: Task[]
+  day_offers: string[]
 }
 
 export interface WeekSlot {

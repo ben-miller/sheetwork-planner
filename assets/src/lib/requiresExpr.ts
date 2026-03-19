@@ -39,7 +39,9 @@ export function evaluateRequires(expr: string | null | undefined, offers: string
   }
   const parseAtom = (): boolean => {
     if (peek() === '(') { consume(); const v = parseOr(); consume(); return v }
-    return offers.includes(consume() ?? '')
+    const tok = consume()
+    if (tok === undefined) throw new Error('Unexpected end of expression')
+    return offers.includes(tok)
   }
 
   const result = parseOr()
