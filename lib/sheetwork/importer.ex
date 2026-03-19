@@ -540,7 +540,7 @@ defmodule Sheetwork.Importer do
         end
 
         repo.delete_all(from ds in DailySchedule, where: ds.day_id in ^day_ids)
-        repo.delete_all(from dt in "day_tags", where: dt.day_id in ^day_ids)
+        # day_tags are UI-owned — never deleted on re-import
       end
 
       # Delete week-level YAML-owned data (quote, reflection_prompts)
@@ -655,19 +655,34 @@ defmodule Sheetwork.Importer do
 
   defp persist_day(%Day{} = day, week_id, tag_map) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    {:ok, day_tags_container} = Repo.insert(%Container{kind: "day_tags"})
-    {_, [saved_day]} = Repo.insert_all(Day, [%{date: day.date, day_of_week: day.day_of_week, week_id: week_id, day_tags_container_id: day_tags_container.id, inserted_at: now, updated_at: now}],
-      on_conflict: {:replace, [:week_id, :day_of_week, :updated_at]},
-      conflict_target: [:date],
-      returning: true
-    )
+    existing_day = Repo.get_by(Day, date: day.date)
 
-    day_tag_rows =
-      Enum.map(day.tags, fn tag ->
-        %{day_id: saved_day.id, tag_id: tag_map[tag.name].id}
-      end)
+    saved_day =
+      if is_nil(existing_day) do
+        # Brand new day: create its day_tags container and seed default tags
+        {:ok, day_tags_container} = Repo.insert(%Container{kind: "day_tags"})
 
-    Repo.insert_all("day_tags", day_tag_rows)
+        {_, [inserted]} =
+          Repo.insert_all(
+            Day,
+            [%{date: day.date, day_of_week: day.day_of_week, week_id: week_id,
+               day_tags_container_id: day_tags_container.id, inserted_at: now, updated_at: now}],
+            returning: true
+          )
+
+        day_tag_rows = Enum.map(day.tags, fn tag ->
+          %{day_id: inserted.id, tag_id: tag_map[tag.name].id}
+        end)
+        if day_tag_rows != [], do: Repo.insert_all("day_tags", day_tag_rows)
+
+        inserted
+      else
+        # Existing day: update only YAML-owned fields, leave day_tags untouched
+        {:ok, updated} =
+          Repo.update(Ecto.Changeset.change(existing_day,
+            week_id: week_id, day_of_week: day.day_of_week, updated_at: now))
+        updated
+      end
 
     {:ok, saved_schedule} = Repo.insert(%DailySchedule{day_id: saved_day.id})
 

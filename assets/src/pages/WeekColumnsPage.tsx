@@ -254,9 +254,7 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
   const hasRequires = reqTags.length > 0
   const hasConstraints = hasRequires || prefTags.length > 0
 
-  const dayTagsSlot = col.slots.find(s => s.id.startsWith('day_tags:'))
-  const otherSlots = col.slots.filter(s => !s.id.startsWith('day_tags:'))
-  const visibleSlots = otherSlots.filter(s => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId)
+  const visibleSlots = col.slots.filter(s => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId)
 
   return (
     <Column
@@ -265,24 +263,21 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
       onLabelClick={col.dayId !== null ? () => onEditDayTags(col) : undefined}
     >
       <div>
-        {dayTagsSlot && (showEmpty || dayTagsSlot.items.length > 0) && (
-          <div className="mb-1">
-            <DroppableSlot slot={dayTagsSlot} phantom={null} isHighlighted={false} isExcluded={false} showEmpty={showEmpty} onAddTask={onAddTask} onHoverItem={onHoverItem} onEditItem={onEditItem} />
-          </div>
-        )}
         {visibleSlots.map((slot, i) => {
           const phantom = activeItem && slot.id === dragSourceSlotId && !slot.items.some(it => it.id === activeItem.id)
             ? activeItem : null
           const hasTasks = slot.items.length > 0 || phantom != null
           const prevSlot = i > 0 ? visibleSlots[i - 1] : null
           const prevHasTasks = prevSlot ? prevSlot.items.length > 0 || prevSlot.id === dragSourceSlotId : false
-          const mt = i === 0 ? '' : (hasTasks || prevHasTasks) ? 'mt-3' : 'mt-1'
+          const isDayTags = slot.id.startsWith('day_tags:')
+          const mt = i === 0 ? '' : isDayTags ? '' : (hasTasks || prevHasTasks) ? 'mt-3' : 'mt-1'
+          const mb = isDayTags ? 'mb-1' : ''
           const reqOk = satisfies(slot.offers, reqTags)
           const prefOk = preferred(slot.offers, prefTags)
           const isHighlighted = activeItem !== null && hasConstraints && (hasRequires ? reqOk : prefOk)
           const isExcluded = activeItem !== null && reqTags.length > 0 && !reqOk && slot.id !== dragSourceSlotId
           return (
-            <div key={slot.id} className={mt}>
+            <div key={slot.id} className={[mt, mb].filter(Boolean).join(' ')}>
               <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isExcluded={isExcluded} showEmpty={showEmpty} onAddTask={onAddTask} onHoverItem={onHoverItem} onEditItem={onEditItem} />
             </div>
           )
