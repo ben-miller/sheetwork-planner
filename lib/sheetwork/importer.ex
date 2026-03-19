@@ -166,7 +166,7 @@ defmodule Sheetwork.Importer do
             short = m["short"] || List.first(satisfies)
             %Task{kind: :item, order_key: order_key(pos), text: text, short_name: short,
                   satisfies: satisfies, applies: List.wrap(m["applies"]),
-                  requires: List.wrap(m["requires"]), prefers: List.wrap(m["prefers"])}
+                  requires: normalize_requires(m["requires"]), prefers: List.wrap(m["prefers"])}
         end
       end)
 
@@ -475,6 +475,12 @@ defmodule Sheetwork.Importer do
     end)
   end
 
+  # Normalize requires: nil → nil, list → OR-joined string, string → string (passthrough).
+  defp normalize_requires(nil), do: nil
+  defp normalize_requires([]), do: nil
+  defp normalize_requires(list) when is_list(list), do: Enum.join(list, " OR ")
+  defp normalize_requires(str) when is_binary(str), do: str
+
   # Lexicographic order key from 1-based position integer.
   # Zero-padded 6-digit decimal string: pos 1 → "000001", pos 99 → "000099".
   # Always lexicographically sortable. Sufficient for any realistic list size.
@@ -773,7 +779,7 @@ defmodule Sheetwork.Importer do
           slot_name:    task.slot_name,
           satisfies:    task.satisfies || [],
           applies:      task.applies || [],
-          requires:     task.requires || [],
+          requires:     normalize_requires(task.requires),
           prefers:      task.prefers || [],
           short_name:   task.short_name,
           only_insert:  task.only_insert || [],

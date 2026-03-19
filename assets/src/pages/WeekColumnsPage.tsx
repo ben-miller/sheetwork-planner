@@ -17,10 +17,11 @@ import { TaskCard, SortableTaskItem, DropPlaceholder } from '../components/TaskD
 import { TagPicker } from '../components/TagPicker'
 import { DayTagsModal, IMPLICIT_DAY_TAGS } from '../components/DayTagsModal'
 import WeekLayout from '../components/WeekLayout'
+import { evaluateRequires, tryEvaluateRequires } from '../lib/requiresExpr'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; satisfies: string[]; applies: string[]; requires: string[]; prefers: string[] }
+type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; satisfies: string[]; applies: string[]; requires: string | null; prefers: string[] }
 type Slot = { id: string; containerId: number; label: string; items: SlotItem[]; offers: string[] }
 type AgendaItem = { text: string; bold: boolean }
 type DayCol = { id: string; dayId: number | null; header: string; subHeader?: string; date?: string; slots: Slot[]; tags: string[]; agendaItems: AgendaItem[] }
@@ -33,16 +34,15 @@ const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 const INLAID_BOX = 'rounded-lg border border-base-300/70 bg-base-200/50 shadow-inner'
 const INLAID_LABEL = 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center leading-none px-2'
 
-function sortedItems(tasks: { id: number; container_id: number; order_key: string; text: string | null; important?: boolean; satisfies?: string[]; applies?: string[]; requires?: string[]; prefers?: string[] }[], prefix: string): SlotItem[] {
+function sortedItems(tasks: { id: number; container_id: number; order_key: string; text: string | null; important?: boolean; satisfies?: string[]; applies?: string[]; requires?: string | null; prefers?: string[] }[], prefix: string): SlotItem[] {
   return [...tasks]
     .sort((a, b) => a.order_key.localeCompare(b.order_key))
-    .map(t => ({ id: `${prefix}:${t.order_key}`, taskId: t.id, containerId: t.container_id, text: t.text ?? '', important: t.important, satisfies: t.satisfies ?? [], applies: t.applies ?? [], requires: t.requires ?? [], prefers: t.prefers ?? [] }))
+    .map(t => ({ id: `${prefix}:${t.order_key}`, taskId: t.id, containerId: t.container_id, text: t.text ?? '', important: t.important, satisfies: t.satisfies ?? [], applies: t.applies ?? [], requires: t.requires ?? null, prefers: t.prefers ?? [] }))
 }
 
 // ── Slot matching ──────────────────────────────────────────────────────────────
 
-function satisfies(offers: string[], needed: string[]) { return needed.length === 0 || offers.includes('*') || needed.some(r => offers.includes(r)) }
-function preferred(offers: string[], wanted: string[]) { return wanted.length > 0 && (offers.includes('*') || wanted.some(p => offers.includes(p))) }
+function prefersMatch(offers: string[], wanted: string[]) { return wanted.length > 0 && (offers.includes('*') || wanted.some(p => offers.includes(p))) }
 
 function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<string, SlotRegistryCfg>): DayCol[] {
   const inbox = week.week_slots.find(s => s.slot_type === 'inbox')
@@ -71,7 +71,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
         containerId: insertionsByName[name].container_id,
         label: slotRegistry[name].label ?? name,
         items: sortedItems(insertionsByName[name]?.tasks ?? [], `${name}:${day.id}`),
-        offers: slotRegistry[name].offers ?? [],
+        offers: [...(slotRegistry[name].offers ?? []), ...day.tags],
       }))]
     const d = new Date(day.date + 'T00:00:00')
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`
@@ -126,6 +126,11 @@ function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions, allTag
 
   useEffect(() => { textRef.current?.focus(); textRef.current?.select() }, [])
 
+  let requiresError: string | null = null
+  if (draft.requires?.trim()) {
+    try { evaluateRequires(draft.requires, []) } catch (e) { requiresError = (e as Error).message }
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-base-content/20" onMouseDown={() => { onSave(draft); onClose() }} />
@@ -140,7 +145,16 @@ function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions, allTag
         />
         <TagPicker label="Satisfies" values={draft.satisfies} options={tagOptions} onChange={v => setDraft(d => ({ ...d, satisfies: v }))} />
         <TagPicker label="Applies" values={draft.applies} options={allTagOptions} onChange={v => setDraft(d => ({ ...d, applies: v }))} />
-        <TagPicker label="Requires" values={draft.requires} options={offerOptions} onChange={v => setDraft(d => ({ ...d, requires: v }))} />
+        <div>
+          <div className="text-[10px] font-libertinus-sans small-caps font-normal text-base-content/40 mb-1.5">Requires</div>
+          <input
+            className={`w-full text-xs font-libertinus-sans bg-base-200 border rounded px-2 py-1 outline-none placeholder:text-base-content/25 ${requiresError ? 'border-error' : 'border-base-300'}`}
+            value={draft.requires ?? ''}
+            onChange={e => setDraft(d => ({ ...d, requires: e.target.value || null }))}
+            placeholder="e.g. morning AND in-kichijoji"
+          />
+          {requiresError && <div className="text-[10px] text-error mt-1">{requiresError}</div>}
+        </div>
         <TagPicker label="Prefers" values={draft.prefers} options={offerOptions} onChange={v => setDraft(d => ({ ...d, prefers: v }))} />
         <div className="flex justify-end pt-1">
           <button onClick={() => { onSave(draft); onClose() }} className="px-3 py-1 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium">Save</button>
@@ -249,9 +263,9 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
   onEditItem: (item: SlotItem) => void
   onEditDayTags: (col: DayCol) => void
 }) {
-  const reqTags = activeItem?.requires ?? []
+  const reqExpr = activeItem?.requires ?? null
   const prefTags = activeItem?.prefers ?? []
-  const hasRequires = reqTags.length > 0
+  const hasRequires = !!reqExpr?.trim()
   const hasConstraints = hasRequires || prefTags.length > 0
 
   const today = new Date().toISOString().slice(0, 10)
@@ -278,10 +292,10 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
           const isDayTags = slot.id.startsWith('day_tags:')
           const mt = i === 0 ? '' : isDayTags ? '' : (hasTasks || prevHasTasks) ? 'mt-3' : 'mt-1'
           const mb = isDayTags ? 'mb-1' : ''
-          const reqOk = satisfies(slot.offers, reqTags)
-          const prefOk = preferred(slot.offers, prefTags)
+          const reqOk = tryEvaluateRequires(reqExpr, slot.offers)
+          const prefOk = prefersMatch(slot.offers, prefTags)
           const isHighlighted = activeItem !== null && hasConstraints && (hasRequires ? reqOk : prefOk)
-          const isExcluded = activeItem !== null && reqTags.length > 0 && !reqOk && slot.id !== dragSourceSlotId
+          const isExcluded = activeItem !== null && hasRequires && !reqOk && slot.id !== dragSourceSlotId
           return (
             <div key={slot.id} className={[mt, mb].filter(Boolean).join(' ')}>
               <DroppableSlot slot={slot} phantom={phantom} isHighlighted={isHighlighted} isExcluded={isExcluded} showEmpty={showEmpty} onAddTask={onAddTask} onHoverItem={onHoverItem} onEditItem={onEditItem} />
@@ -394,7 +408,7 @@ export default function WeekColumnsPage() {
   function addTask(slotId: string, text: string) {
     const slot = colsRef.current.flatMap(c => c.slots).find(s => s.id === slotId)
     const containerId = slot?.containerId ?? 0
-    const requires = slot?.offers.includes('day-tag') ? ['day-tag'] : []
+    const requires: string | null = slot?.offers.includes('day-tag') ? 'day-tag' : null
     // Optimistic update with a temporary id
     setCols(prev => prev.map(col => ({
       ...col,
@@ -467,7 +481,7 @@ export default function WeekColumnsPage() {
 
     const dst = findSlotById(overId) ?? findSlotForItem(overId)
     if (!dst || src.slot.id === dst.slot.id) return
-    if (activeItemRef.current && !satisfies(dst.slot.offers, activeItemRef.current.requires)) return
+    if (activeItemRef.current && !tryEvaluateRequires(activeItemRef.current.requires, dst.slot.offers)) return
 
     const item = src.slot.items.find(it => it.id === activeId)!
     const overIndex = dst.slot.items.findIndex(it => it.id === overId)
@@ -526,7 +540,7 @@ export default function WeekColumnsPage() {
 
     // Within-slot reorder — only possible if over is non-null
     if (!over) { log('within-slot drop with no over, skipping'); return }
-    if (!satisfies(finalSlot.offers, currentItem.requires)) return
+    if (!tryEvaluateRequires(currentItem.requires, finalSlot.offers)) return
     const overIdx = finalSlot.items.findIndex(it => it.id === overId)
     const endIdx = finalSlot.items.length - 1
     const newIdx = overIdx >= 0 ? overIdx : endIdx

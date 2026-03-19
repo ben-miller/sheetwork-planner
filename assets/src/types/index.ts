@@ -11,7 +11,7 @@ export interface Task {
   highlight: boolean
   satisfies: string[]
   applies: string[]
-  requires: string[]
+  requires: string | null
   prefers: string[]
   short_name: string | null
   slot_name: string | null

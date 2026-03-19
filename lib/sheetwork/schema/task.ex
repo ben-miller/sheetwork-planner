@@ -20,7 +20,7 @@ defmodule Sheetwork.Schema.Task do
 
     field :satisfies, {:array, :string}, default: []
     field :applies,   {:array, :string}, default: []
-    field :requires,  {:array, :string}, default: []
+    field :requires,  :string
     field :prefers,   {:array, :string}, default: []
     field :short_name, :string
     field :slot_name,  :string
