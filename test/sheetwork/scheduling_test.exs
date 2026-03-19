@@ -307,6 +307,36 @@ defmodule Sheetwork.SchedulingTest do
       rd = Scheduling.resolve_day(day)
       assert rd.agenda_items == []
     end
+
+    test "only_insert task excluded from agenda when insertion is empty" do
+      t = make_task(%{text: "Cook", highlight: true, only_insert: ["cook_dinner"], order_key: "0001"})
+      r = make_routine(%{name: "Evening", position: 1, tasks: [t]})
+      empty_ins = make_insertion(%{name: "cook_dinner", tasks: []})
+      day = make_day(%{insertions: [empty_ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert rd.agenda_items == []
+    end
+
+    test "only_insert task included in agenda when insertion has items" do
+      t = make_task(%{text: "Cook", highlight: true, only_insert: ["cook_dinner"], order_key: "0001"})
+      r = make_routine(%{name: "Evening", position: 1, tasks: [t]})
+      ins = make_insertion(%{name: "cook_dinner", tasks: [make_task(%{text: "Pasta", order_key: "0001"})]})
+      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert [%{text: "Cook", bold: true}] = rd.agenda_items
+    end
+
+    test "only_insert does not remove slot from slot_order — slot always available for drop" do
+      slot = make_task(%{kind: :slot, slot_name: "cook_dinner", only_insert: ["cook_dinner"], order_key: "0001", text: nil})
+      r = make_routine(%{name: "Evening", position: 1, tasks: [slot]})
+      empty_ins = make_insertion(%{name: "cook_dinner", tasks: []})
+      day = make_day(%{insertions: [empty_ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert rd.slot_order == ["cook_dinner"]
+    end
   end
 
   # ── Slot order ────────────────────────────────────────────────────────────────

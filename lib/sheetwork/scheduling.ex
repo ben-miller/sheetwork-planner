@@ -76,17 +76,19 @@ defmodule Sheetwork.Scheduling do
       |> Enum.reject(&(&1.name in ["Core Habits", "Reflection"]))
       |> Enum.filter(&matches_tags?(&1, day_tag_set))
 
-    # Compute agenda_items and slot_order from unfiltered-by-only_insert raw tasks
-    # (only_insert doesn't affect agenda visibility — a slot task shows in the agenda
-    # whenever the insertion exists, regardless of whether other items pass only_insert).
-    {agenda_items, slot_order} =
+    tag_filtered_tasks =
       Enum.flat_map(filtered_routines, fn routine ->
         source_tasks(routine) |> Enum.filter(&matches_tags?(&1, day_tag_set))
       end)
-      |> Enum.reduce({[], []}, fn task, {agenda_acc, slots_acc} ->
-        {agenda_acc ++ compute_agenda_item(task, day.insertions),
-         slots_acc ++ collect_slot_names(task)}
-      end)
+
+    # slot_order: always show the slot, regardless of only_insert
+    slot_order = Enum.flat_map(tag_filtered_tasks, &collect_slot_names/1)
+
+    # agenda_items: only_insert gates visibility — don't show unless insertion has items
+    agenda_items =
+      tag_filtered_tasks
+      |> Enum.filter(&matches_only_insert?(&1, day.insertions))
+      |> Enum.flat_map(&compute_agenda_item(&1, day.insertions))
 
     # Expand routines: filter by only_insert, expand :slot tasks
     resolved_routines =
