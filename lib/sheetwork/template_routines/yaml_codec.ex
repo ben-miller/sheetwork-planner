@@ -17,6 +17,16 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
   end
 
   @doc """
+  Serialize a Core Habits task to the weekly.yml core_habits: format.
+  """
+  def serialize_core_habits(%Task{} = task) do
+    children = safe_children(task.children) |> Enum.sort_by(& &1.order_key)
+    item_lines = Enum.flat_map(children, &encode_item(&1, "  "))
+    lines = ["core_habits:"] ++ item_lines
+    Enum.join(lines, "\n") <> "\n"
+  end
+
+  @doc """
   Parse a YAML string into a data map.
   Returns {:ok, map} or {:error, reason}.
   """

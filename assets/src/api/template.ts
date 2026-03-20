@@ -26,9 +26,8 @@ async function fetchJson<T>(url: string): Promise<T> {
   return res.json() as Promise<T>
 }
 
-export async function fetchTemplate(): Promise<RoutineRow[]> {
-  const data = await fetchJson<{ routines: RoutineRow[] }>(`${BASE}/template`)
-  return data.routines
+export async function fetchTemplate(): Promise<{ routines: RoutineRow[]; core_task: RoutineRow | null }> {
+  return fetchJson<{ routines: RoutineRow[]; core_task: RoutineRow | null }>(`${BASE}/template`)
 }
 
 export async function updateRoutine(id: number, yaml: string): Promise<RoutineRow> {

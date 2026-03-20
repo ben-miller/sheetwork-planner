@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { Eye, EyeOff, ScanEye } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -103,6 +103,49 @@ function ItemLine({ item, dayTags, depth = 0, filtered = false }: { item: Routin
   )
 }
 
+// ── Shared card body ───────────────────────────────────────────────────────────
+
+function RoutineCardBody({
+  routine,
+  dayTags,
+  itemsMode,
+  dragHandle,
+  onEdit,
+}: {
+  routine: RoutineRow
+  dayTags: string[]
+  itemsMode: 'hidden' | 'filtered' | 'all'
+  dragHandle: ReactNode
+  onEdit: (r: RoutineRow) => void
+}) {
+  const visible = isVisible(routine, dayTags)
+  return (
+    <div
+      className={`rounded border border-base-300 bg-base-100 mb-1 transition-opacity ${
+        visible ? '' : 'opacity-30'
+      }`}
+    >
+      <div className="flex items-center gap-1 px-2 py-1">
+        {dragHandle}
+        <button
+          className="flex-1 text-left font-libertinus-sans font-bold text-sm leading-tight hover:text-base-content/70 transition-colors truncate"
+          onClick={() => onEdit(routine)}
+        >
+          {routine.name}
+        </button>
+      </div>
+
+      {itemsMode !== 'hidden' && routine.items.length > 0 && (
+        <div className="px-2 pb-1.5 flex flex-col gap-0.5">
+          {routine.items.map((item, i) => (
+            <ItemLine key={i} item={item} dayTags={dayTags} filtered={itemsMode === 'filtered'} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Sortable routine card ──────────────────────────────────────────────────────
 
 function SortableRoutineCard({
@@ -120,9 +163,7 @@ function SortableRoutineCard({
     id: routine.id,
   })
 
-  const visible = isVisible(routine, dayTags)
-
-  if (itemsMode === 'filtered' && !visible) return null
+  if (itemsMode === 'filtered' && !isVisible(routine, dayTags)) return null
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -130,38 +171,39 @@ function SortableRoutineCard({
     opacity: isDragging ? 0.3 : 1,
   }
 
+  const dragHandle = (
+    <span
+      className="text-base-content/30 cursor-grab active:cursor-grabbing select-none shrink-0 text-xs"
+      {...attributes}
+      {...listeners}
+    >
+      ⠿
+    </span>
+  )
+
   return (
     <div ref={setNodeRef} style={style}>
-      <div
-        className={`rounded border border-base-300 bg-base-100 mb-1 transition-opacity ${
-          visible ? '' : 'opacity-30'
-        }`}
-      >
-        <div className="flex items-center gap-1 px-2 py-1">
-          <span
-            className="text-base-content/30 cursor-grab active:cursor-grabbing select-none shrink-0 text-xs"
-            {...attributes}
-            {...listeners}
-          >
-            ⠿
-          </span>
-          <button
-            className="flex-1 text-left font-libertinus-sans font-bold text-sm leading-tight hover:text-base-content/70 transition-colors truncate"
-            onClick={() => onEdit(routine)}
-          >
-            {routine.name}
-          </button>
-        </div>
-
-        {itemsMode !== 'hidden' && routine.items.length > 0 && (
-          <div className="px-2 pb-1.5 flex flex-col gap-0.5">
-            {routine.items.map((item, i) => (
-              <ItemLine key={i} item={item} dayTags={dayTags} filtered={itemsMode === 'filtered'} />
-            ))}
-          </div>
-        )}
-      </div>
+      <RoutineCardBody routine={routine} dayTags={dayTags} itemsMode={itemsMode} dragHandle={dragHandle} onEdit={onEdit} />
     </div>
+  )
+}
+
+// ── Core Habits card (non-draggable) ──────────────────────────────────────────
+
+function CoreHabitsCard({
+  routine,
+  dayTags,
+  itemsMode,
+  onEdit,
+}: {
+  routine: RoutineRow
+  dayTags: string[]
+  itemsMode: 'hidden' | 'filtered' | 'all'
+  onEdit: (r: RoutineRow) => void
+}) {
+  const placeholder = <span className="select-none shrink-0 text-xs opacity-0">⠿</span>
+  return (
+    <RoutineCardBody routine={routine} dayTags={dayTags} itemsMode={itemsMode} dragHandle={placeholder} onEdit={onEdit} />
   )
 }
 
@@ -202,10 +244,12 @@ export default function TemplatePage() {
 
   const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchAllTags })
 
-  const { data: routines = [], isLoading } = useQuery({
+  const { data: templateData, isLoading } = useQuery({
     queryKey: ['template'],
     queryFn: fetchTemplate,
   })
+  const routines = templateData?.routines ?? []
+  const coreTask = templateData?.core_task ?? null
 
   const [editingDay, setEditingDay] = useState<Day | null>(null)
   const [localOrder, setLocalOrder] = useState<number[] | null>(null)
@@ -259,9 +303,13 @@ export default function TemplatePage() {
     setSaveError(null)
     try {
       const updated = await updateRoutine(editingRoutine.id, editYaml)
-      queryClient.setQueryData(['template'], (old: RoutineRow[] | undefined) =>
-        (old ?? []).map(r => r.id === updated.id ? updated : r)
-      )
+      queryClient.setQueryData(['template'], (old: { routines: RoutineRow[]; core_task: RoutineRow | null } | undefined) => {
+        if (!old) return old
+        if (updated.id === old.core_task?.id) {
+          return { ...old, core_task: updated }
+        }
+        return { ...old, routines: old.routines.map(r => r.id === updated.id ? updated : r) }
+      })
       await queryClient.invalidateQueries({ queryKey: ['weeks', startDate] })
       setEditingRoutine(null)
     } catch (err) {
@@ -313,6 +361,15 @@ export default function TemplatePage() {
                   {isLoading ? (
                     <div className="font-libertinus text-sm text-base-content/30 text-center mt-4">Loading…</div>
                   ) : (
+                    <>
+                    {coreTask && (
+                      <CoreHabitsCard
+                        routine={coreTask}
+                        dayTags={dayTags}
+                        itemsMode={itemsMode === 'all' ? 'all' : 'hidden'}
+                        onEdit={handleEdit}
+                      />
+                    )}
                     <SortableContext items={orderedIds} strategy={verticalListSortingStrategy}>
                       {orderedRoutines.map(routine => (
                         <SortableRoutineCard
@@ -324,6 +381,7 @@ export default function TemplatePage() {
                         />
                       ))}
                     </SortableContext>
+                    </>
                   )}
                 </DayColumn>
               )

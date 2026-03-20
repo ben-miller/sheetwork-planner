@@ -12,11 +12,12 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   def index(conn, _params) do
     case load_template() do
       nil ->
-        json(conn, %{routines: []})
+        json(conn, %{routines: [], core_task: nil})
 
-      {_template, container_id, root_tasks} ->
+      {_template, container_id, root_tasks, core_habits_task} ->
         routines = Enum.map(root_tasks, &serialize_routine(&1, container_id))
-        json(conn, %{routines: routines})
+        core_task = core_habits_task && serialize_core_habits_routine(core_habits_task)
+        json(conn, %{routines: routines, core_task: core_task})
     end
   end
 
@@ -26,12 +27,18 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     with {:ok, task} <- fetch_template_task(id_str),
          {:ok, map} <- YamlCodec.parse(yaml),
          :ok <- validate_routine_map(map),
-         routine <- Importer.build_daily_routine(map, %{}),
+         routine <- Importer.build_daily_routine(normalize_routine_map(map), %{}),
          {:ok, updated_task} <- apply_routine_update(task, routine) do
       updated_task = Repo.preload(updated_task, [children: :children], force: true)
       container_id = updated_task.container_id
       Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
-      json(conn, serialize_routine(updated_task, container_id))
+      serialized =
+        if updated_task.text == "Core Habits" do
+          serialize_core_habits_routine(updated_task)
+        else
+          serialize_routine(updated_task, container_id)
+        end
+      json(conn, serialized)
     else
       {:error, :not_found} ->
         conn |> put_status(404) |> json(%{error: "Routine not found"})
@@ -80,13 +87,18 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         template = Repo.preload(template, container: [tasks: [children: :children]])
         container_id = template.container_id
 
-        root_tasks =
+        all_roots =
           template.container.tasks
           |> Enum.filter(&is_nil(&1.parent_id))
+
+        core_habits_task = Enum.find(all_roots, &(&1.text == "Core Habits"))
+
+        root_tasks =
+          all_roots
           |> Enum.reject(&(&1.text in ["Core Habits", "Reflection"]))
           |> Enum.sort_by(& &1.order_key)
 
-        {template, container_id, root_tasks}
+        {template, container_id, root_tasks, core_habits_task}
     end
   end
 
@@ -152,11 +164,39 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   end
 
   defp validate_routine_map(map) do
-    if Map.has_key?(map, "routine") or Map.has_key?(map, "hint_block") or Map.has_key?(map, "name") do
+    if Map.has_key?(map, "routine") or Map.has_key?(map, "hint_block") or
+         Map.has_key?(map, "name") or Map.has_key?(map, "core_habits") do
       :ok
     else
-      {:error, "YAML must start with 'routine:' or 'hint_block:'"}
+      {:error, "YAML must start with 'routine:', 'hint_block:', or 'core_habits:'"}
     end
+  end
+
+  # When the YAML uses the core_habits: list format, normalize it to the
+  # standard routine map so build_daily_routine can process it unchanged.
+  defp normalize_routine_map(%{"core_habits" => items} = _map) do
+    %{"routine" => "Core Habits", "items" => List.wrap(items)}
+  end
+
+  defp normalize_routine_map(map), do: map
+
+  defp serialize_core_habits_routine(%Task{} = task) do
+    yaml = YamlCodec.serialize_core_habits(task)
+
+    items =
+      (task.children || [])
+      |> Enum.sort_by(& &1.order_key)
+      |> Enum.map(&serialize_item_preview/1)
+
+    %{
+      id: task.id,
+      name: task.text,
+      kind: task.kind,
+      only_tags: task.only_tags,
+      except_tags: task.except_tags,
+      yaml: yaml,
+      items: items
+    }
   end
 
   defp serialize_routine(%Task{} = task, _container_id) do
