@@ -12,11 +12,11 @@ import {
 import { fetchWeek } from '../api/weeks'
 import { fetchAllTags } from '../api/config'
 import { joinPlannerChannel, type PlannerPush } from '../api/planner_channel'
-import { fetchTemplate, updateRoutine, repositionRoutine, type RoutineRow, type RoutineItem } from '../api/template'
-import { RoutineCard, SortableRoutineCard } from '../components/TaskDnd'
+import { fetchTemplate, updateRoutine, repositionRoutine, createRoutine, deleteRoutine, type RoutineRow, type RoutineItem } from '../api/template'
+import { RoutineCard, SortableRoutineCard, AddTaskInput, INLAID_BOX, INLAID_LABEL } from '../components/TaskDnd'
 import { DayColumn } from '../components/DayColumn'
 import { DayTagsModal } from '../components/DayTagsModal'
-import { Modal } from '../components/Modal'
+import { Modal, useConfirm } from '../components/Modal'
 import WeekLayout from '../components/WeekLayout'
 import type { Week, Day } from '../types'
 
@@ -150,11 +150,13 @@ export default function TemplatePage() {
   const [editingDay, setEditingDay] = useState<Day | null>(null)
   const [localOrder, setLocalOrder] = useState<number[] | null>(null)
   const [itemsMode, setItemsMode] = useState<'hidden' | 'filtered' | 'all'>('hidden')
+  const [addingColumn, setAddingColumn] = useState<number | null>(null)
   const [editingRoutine, setEditingRoutine] = useState<RoutineRow | null>(null)
   const [editYaml, setEditYaml] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [activeId, setActiveId] = useState<number | null>(null)
+  const { confirm, modal: confirmModal } = useConfirm()
 
   const orderedIds = localOrder ?? routines.map(r => r.id)
   const routineMap = Object.fromEntries(routines.map(r => [r.id, r]))
@@ -192,6 +194,15 @@ export default function TemplatePage() {
     setEditYaml(routine.yaml)
     setSaveError(null)
   }, [])
+
+  const handleCreate = useCallback(async (name: string) => {
+    setAddingColumn(null)
+    const newRoutine = await createRoutine(name)
+    queryClient.setQueryData(['template'], (old: { routines: RoutineRow[]; core_task: RoutineRow | null } | undefined) =>
+      old ? { ...old, routines: [...old.routines, newRoutine] } : old
+    )
+    handleEdit(newRoutine)
+  }, [queryClient, handleEdit])
 
   const handleSave = useCallback(async () => {
     if (!editingRoutine) return
@@ -284,6 +295,19 @@ export default function TemplatePage() {
                         )
                       })}
                     </SortableContext>
+                    {addingColumn === i
+                      ? <AddTaskInput
+                          onAdd={handleCreate}
+                          onDone={() => setAddingColumn(null)}
+                          onEscape={() => setAddingColumn(null)}
+                          initialValue=""
+                          placeholder="New routine…"
+                        />
+                      : <div
+                          onClick={() => setAddingColumn(i)}
+                          className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:bg-base-300/60 hover:text-base-content/70`}
+                        >+</div>
+                    }
                     </>
                   )}
                 </DayColumn>
@@ -331,7 +355,20 @@ export default function TemplatePage() {
           {saveError && (
             <div className="font-libertinus text-sm text-error bg-error/10 rounded px-2 py-1">{saveError}</div>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-between gap-2">
+            <button
+              className="font-libertinus-sans px-3 py-1 text-sm rounded border border-error/40 text-error hover:bg-error/10 transition-colors"
+              onClick={() => confirm(async () => {
+                await deleteRoutine(editingRoutine!.id)
+                queryClient.setQueryData(['template'], (old: { routines: RoutineRow[]; core_task: RoutineRow | null } | undefined) =>
+                  old ? { ...old, routines: old.routines.filter(r => r.id !== editingRoutine!.id) } : old
+                )
+                setEditingRoutine(null)
+              })}
+            >
+              Delete
+            </button>
+            <div className="flex gap-2">
             <button
               className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
               onClick={() => setEditingRoutine(null)}
@@ -345,9 +382,11 @@ export default function TemplatePage() {
             >
               {saving ? 'Saving…' : 'Save'}
             </button>
+            </div>
           </div>
         </Modal>
       )}
+      {confirmModal}
     </WeekLayout>
   )
 }

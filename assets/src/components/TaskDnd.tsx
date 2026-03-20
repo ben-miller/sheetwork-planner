@@ -1,8 +1,40 @@
-import { type ReactNode } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 
 const hoverRing = 'hover:border-orange-400/70 hover:shadow-[0_0_0_2px_rgba(251,146,60,0.25)]'
+
+export const INLAID_BOX = 'rounded-lg border border-base-300/70 bg-base-200/50 shadow-inner'
+export const INLAID_LABEL = 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center leading-none px-2'
+
+export function AddTaskInput({ onAdd, onDone, onEscape, initialValue, placeholder = 'New task…' }: {
+  onAdd: (text: string) => void
+  onDone: (remaining: string) => void
+  onEscape: (draft: string) => void
+  initialValue: string
+  placeholder?: string
+}) {
+  const [text, setText] = useState(initialValue)
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => { ref.current?.focus() }, [])
+
+  return (
+    <div className="font-libertinus text-base leading-tight px-2 py-1 rounded-lg border border-base-300 bg-base-100">
+      <input
+        ref={ref}
+        value={text}
+        onChange={e => setText(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter') { if (text.trim()) onAdd(text.trim()); setText('') }
+          if (e.key === 'Escape') { onEscape(text) }
+        }}
+        onBlur={() => { if (text.trim()) onAdd(text.trim()); onDone('') }}
+        placeholder={placeholder}
+        className="w-full bg-transparent outline-none placeholder:text-base-content/30"
+      />
+    </div>
+  )
+}
 
 export function DropPlaceholder({ text }: { text: string }) {
   return (

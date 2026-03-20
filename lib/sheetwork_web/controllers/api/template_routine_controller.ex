@@ -21,6 +21,57 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     end
   end
 
+  # POST /api/template/routines
+  # Payload: %{"name" => "..."}
+  def create(conn, %{"name" => name}) when is_binary(name) and name != "" do
+    case Repo.one(RoutineTemplate) do
+      nil ->
+        conn |> put_status(422) |> json(%{error: "No template configured"})
+
+      template ->
+        max_key =
+          Repo.one(
+            from t in Task,
+            where: t.container_id == ^template.container_id and is_nil(t.parent_id),
+            select: max(t.order_key)
+          ) || "0"
+
+        order_key = next_order_key(max_key)
+
+        {:ok, task} =
+          %Task{}
+          |> Ecto.Changeset.change(
+            text: name,
+            kind: :routine,
+            container_id: template.container_id,
+            order_key: order_key,
+            only_tags: [],
+            except_tags: []
+          )
+          |> Repo.insert()
+
+        task = Repo.preload(task, [children: :children], force: true)
+        Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
+        conn |> put_status(201) |> json(serialize_routine(task, template.container_id))
+    end
+  end
+
+  # DELETE /api/template/routines/:id
+  def delete(conn, %{"id" => id_str}) do
+    with {:ok, task} <- fetch_template_task(id_str),
+         {:ok, _} <- delete_routine_task(task) do
+      Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
+      json(conn, %{ok: true})
+    else
+      {:error, :not_found} ->
+        conn |> put_status(404) |> json(%{error: "Routine not found"})
+      {:error, :not_in_template} ->
+        conn |> put_status(403) |> json(%{error: "Task is not in the routine template"})
+      {:error, reason} ->
+        conn |> put_status(422) |> json(%{error: inspect(reason)})
+    end
+  end
+
   # PUT /api/template/routines/:id
   # Payload: %{"yaml" => "..."}
   def update(conn, %{"id" => id_str, "yaml" => yaml}) do
@@ -174,6 +225,23 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
 
   # When the YAML uses the core_habits: list format, normalize it to the
   # standard routine map so build_daily_routine can process it unchanged.
+  # Increment the last order_key to append after all existing roots.
+  defp delete_routine_task(%Task{} = task) do
+    Repo.transaction(fn ->
+      child_ids = Repo.all(from t in Task, where: t.parent_id == ^task.id, select: t.id)
+      if child_ids != [] do
+        Repo.delete_all(from t in Task, where: t.parent_id in ^child_ids)
+        Repo.delete_all(from t in Task, where: t.id in ^child_ids)
+      end
+      Repo.delete!(task)
+    end)
+  end
+
+  defp next_order_key(max_key) do
+    n = String.to_integer(max_key)
+    String.pad_leading(Integer.to_string(n + 1), 6, "0")
+  end
+
   defp normalize_routine_map(%{"core_habits" => items} = _map) do
     %{"routine" => "Core Habits", "items" => List.wrap(items)}
   end

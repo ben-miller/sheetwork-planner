@@ -13,7 +13,7 @@ import {
   type DragStartEvent, type DragOverEvent, type DragEndEvent, type CollisionDetection,
 } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
-import { TaskCard, SortableTaskItem, DropPlaceholder } from '../components/TaskDnd'
+import { TaskCard, SortableTaskItem, DropPlaceholder, AddTaskInput, INLAID_BOX, INLAID_LABEL } from '../components/TaskDnd'
 import { TagPicker } from '../components/TagPicker'
 import { DayTagsModal, IMPLICIT_DAY_TAGS } from '../components/DayTagsModal'
 import { Modal } from '../components/Modal'
@@ -32,8 +32,6 @@ type DayCol = { id: string; dayId: number | null; header: string; subHeader?: st
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 
-const INLAID_BOX = 'rounded-lg border border-base-300/70 bg-base-200/50 shadow-inner'
-const INLAID_LABEL = 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center leading-none px-2'
 
 function sortedItems(tasks: { id: number; container_id: number; order_key: string; text: string | null; important?: boolean; satisfies?: string[]; applies?: string[]; requires?: string | null; prefers?: string[] }[], prefix: string): SlotItem[] {
   return [...tasks]
@@ -246,36 +244,6 @@ function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions, allTag
         <button onClick={dismiss} disabled={!!requiresError} className="px-3 py-1 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
       </div>
     </Modal>
-  )
-}
-
-// ── Add task input ────────────────────────────────────────────────────────────
-
-function AddTaskInput({ onAdd, onDone, onEscape, initialValue }: {
-  onAdd: (text: string) => void
-  onDone: (remaining: string) => void
-  onEscape: (draft: string) => void
-  initialValue: string
-}) {
-  const [text, setText] = useState(initialValue)
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => { ref.current?.focus() }, [])
-
-  return (
-    <div className="font-libertinus text-base leading-tight px-2 py-1 rounded-lg border border-base-300 bg-base-100">
-      <input
-        ref={ref}
-        value={text}
-        onChange={e => setText(e.target.value)}
-        onKeyDown={e => {
-          if (e.key === 'Enter') { if (text.trim()) onAdd(text.trim()); setText('') }
-          if (e.key === 'Escape') { onEscape(text); }
-        }}
-        onBlur={() => { if (text.trim()) onAdd(text.trim()); onDone('') }}
-        placeholder="New task…"
-        className="w-full bg-transparent outline-none placeholder:text-base-content/30"
-      />
-    </div>
   )
 }
 

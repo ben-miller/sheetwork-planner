@@ -12,7 +12,7 @@ export function DayColumn({
   children: ReactNode
 }) {
   return (
-    <div className="relative flex flex-col border border-base-300 rounded-lg flex-1 min-w-0">
+    <div className="group relative flex flex-col border border-base-300 rounded-lg flex-1 min-w-0">
       <div className="flex items-center gap-2 px-3 py-2 border-b border-base-300 shrink-0">
         <span
           className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline ${onLabelClick ? 'cursor-pointer hover:text-base-content/70' : ''}`}

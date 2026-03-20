@@ -43,6 +43,27 @@ export async function updateRoutine(id: number, yaml: string): Promise<RoutineRo
   return res.json() as Promise<RoutineRow>
 }
 
+export async function deleteRoutine(id: number): Promise<void> {
+  const res = await fetch(`${BASE}/template/routines/${id}`, { method: 'DELETE' })
+  if (!res.ok) {
+    const data = await res.json() as { error?: string }
+    throw new Error(data.error ?? `${res.status}`)
+  }
+}
+
+export async function createRoutine(name: string): Promise<RoutineRow> {
+  const res = await fetch(`${BASE}/template/routines`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+  if (!res.ok) {
+    const data = await res.json() as { error?: string }
+    throw new Error(data.error ?? `${res.status}`)
+  }
+  return res.json() as Promise<RoutineRow>
+}
+
 export async function repositionRoutine(id: number, position: number): Promise<void> {
   const res = await fetch(`${BASE}/template/routines/${id}/position`, {
     method: 'PUT',

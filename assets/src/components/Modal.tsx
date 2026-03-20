@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 export function Modal({ header, width = 'w-80', gap = 'gap-2', canDismiss = true, onClose, children }: {
   header?: string
@@ -23,4 +23,44 @@ export function Modal({ header, width = 'w-80', gap = 'gap-2', canDismiss = true
       </div>
     </div>
   )
+}
+
+export function ConfirmModal({ message, confirmLabel = 'Delete', onConfirm, onCancel }: {
+  message: string
+  confirmLabel?: string
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  return (
+    <Modal onClose={onCancel} width="w-sm max-w-sm">
+      <p className="font-libertinus text-base">{message}</p>
+      <div className="flex justify-end gap-2 pt-1">
+        <button
+          className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+        <button
+          className="font-libertinus-sans px-3 py-1 text-sm rounded bg-error text-error-content hover:opacity-80 transition-opacity"
+          onClick={onConfirm}
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+export function useConfirm() {
+  const [pending, setPending] = useState<(() => void) | null>(null)
+  const confirm = (action: () => void) => setPending(() => action)
+  const modal = pending
+    ? <ConfirmModal
+        message="Are you sure? This cannot be undone."
+        onConfirm={() => { pending(); setPending(null) }}
+        onCancel={() => setPending(null)}
+      />
+    : null
+  return { confirm, modal }
 }
