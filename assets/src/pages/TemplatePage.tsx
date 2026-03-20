@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { Eye, EyeOff, ScanEye } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,13 +7,13 @@ import {
   type DragEndEvent, type DragStartEvent,
 } from '@dnd-kit/core'
 import {
-  SortableContext, verticalListSortingStrategy, arrayMove, useSortable,
+  SortableContext, verticalListSortingStrategy, arrayMove,
 } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
 import { fetchWeek } from '../api/weeks'
 import { fetchAllTags } from '../api/config'
 import { joinPlannerChannel, type PlannerPush } from '../api/planner_channel'
 import { fetchTemplate, updateRoutine, repositionRoutine, type RoutineRow, type RoutineItem } from '../api/template'
+import { RoutineCard, SortableRoutineCard } from '../components/TaskDnd'
 import { DayColumn } from '../components/DayColumn'
 import { DayTagsModal } from '../components/DayTagsModal'
 import { Modal } from '../components/Modal'
@@ -103,119 +103,15 @@ function ItemLine({ item, dayTags, depth = 0, filtered = false }: { item: Routin
   )
 }
 
-// ── Shared card body ───────────────────────────────────────────────────────────
+// ── Routine item list (shared between draggable + core habits cards) ───────────
 
-function RoutineCardBody({
-  routine,
-  dayTags,
-  itemsMode,
-  dragHandle,
-  onEdit,
-}: {
-  routine: RoutineRow
-  dayTags: string[]
-  itemsMode: 'hidden' | 'filtered' | 'all'
-  dragHandle: ReactNode
-  onEdit: (r: RoutineRow) => void
-}) {
-  const visible = isVisible(routine, dayTags)
+function RoutineItems({ routine, dayTags, itemsMode }: { routine: RoutineRow; dayTags: string[]; itemsMode: 'hidden' | 'filtered' | 'all' }) {
+  if (itemsMode === 'hidden' || routine.items.length === 0) return null
   return (
-    <div
-      className={`rounded border border-base-300 bg-base-100 mb-1 transition-opacity ${
-        visible ? '' : 'opacity-30'
-      }`}
-    >
-      <div className="flex items-center gap-1 px-2 py-1">
-        {dragHandle}
-        <button
-          className="flex-1 text-left font-libertinus-sans font-bold text-sm leading-tight hover:text-base-content/70 transition-colors truncate"
-          onClick={() => onEdit(routine)}
-        >
-          {routine.name}
-        </button>
-      </div>
-
-      {itemsMode !== 'hidden' && routine.items.length > 0 && (
-        <div className="px-2 pb-1.5 flex flex-col gap-0.5">
-          {routine.items.map((item, i) => (
-            <ItemLine key={i} item={item} dayTags={dayTags} filtered={itemsMode === 'filtered'} />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── Sortable routine card ──────────────────────────────────────────────────────
-
-function SortableRoutineCard({
-  routine,
-  dayTags,
-  itemsMode,
-  onEdit,
-}: {
-  routine: RoutineRow
-  dayTags: string[]
-  itemsMode: 'hidden' | 'filtered' | 'all'
-  onEdit: (r: RoutineRow) => void
-}) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: routine.id,
-  })
-
-  if (itemsMode === 'filtered' && !isVisible(routine, dayTags)) return null
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.3 : 1,
-  }
-
-  const dragHandle = (
-    <span
-      className="text-base-content/30 cursor-grab active:cursor-grabbing select-none shrink-0 text-xs"
-      {...attributes}
-      {...listeners}
-    >
-      ⠿
-    </span>
-  )
-
-  return (
-    <div ref={setNodeRef} style={style}>
-      <RoutineCardBody routine={routine} dayTags={dayTags} itemsMode={itemsMode} dragHandle={dragHandle} onEdit={onEdit} />
-    </div>
-  )
-}
-
-// ── Core Habits card (non-draggable) ──────────────────────────────────────────
-
-function CoreHabitsCard({
-  routine,
-  dayTags,
-  itemsMode,
-  onEdit,
-}: {
-  routine: RoutineRow
-  dayTags: string[]
-  itemsMode: 'hidden' | 'filtered' | 'all'
-  onEdit: (r: RoutineRow) => void
-}) {
-  const placeholder = <span className="select-none shrink-0 text-xs opacity-0">⠿</span>
-  return (
-    <RoutineCardBody routine={routine} dayTags={dayTags} itemsMode={itemsMode} dragHandle={placeholder} onEdit={onEdit} />
-  )
-}
-
-// ── Ghost card for DragOverlay ─────────────────────────────────────────────────
-
-function GhostCard({ routine }: { routine: RoutineRow }) {
-  return (
-    <div className="rounded border border-orange-400/60 bg-base-100 shadow-lg">
-      <div className="flex items-center gap-1 px-2 py-1">
-        <span className="text-base-content/30 text-xs shrink-0">⠿</span>
-        <span className="font-libertinus-sans font-bold text-sm">{routine.name}</span>
-      </div>
+    <div className="px-2 pb-1.5 flex flex-col gap-0.5">
+      {routine.items.map((item, i) => (
+        <ItemLine key={i} item={item} dayTags={dayTags} filtered={itemsMode === 'filtered'} />
+      ))}
     </div>
   )
 }
@@ -363,23 +259,30 @@ export default function TemplatePage() {
                   ) : (
                     <>
                     {coreTask && (
-                      <CoreHabitsCard
-                        routine={coreTask}
-                        dayTags={dayTags}
-                        itemsMode={itemsMode === 'all' ? 'all' : 'hidden'}
-                        onEdit={handleEdit}
-                      />
+                      <RoutineCard
+                        name={coreTask.name}
+                        visible={true}
+                        draggable={false}
+                        onClick={() => handleEdit(coreTask)}
+                      >
+                        <RoutineItems routine={coreTask} dayTags={dayTags} itemsMode={itemsMode === 'all' ? 'all' : 'hidden'} />
+                      </RoutineCard>
                     )}
                     <SortableContext items={orderedIds} strategy={verticalListSortingStrategy}>
-                      {orderedRoutines.map(routine => (
-                        <SortableRoutineCard
-                          key={routine.id}
-                          routine={routine}
-                          dayTags={dayTags}
-                          itemsMode={itemsMode}
-                          onEdit={handleEdit}
-                        />
-                      ))}
+                      {orderedRoutines.map(routine => {
+                        if (itemsMode === 'filtered' && !isVisible(routine, dayTags)) return null
+                        return (
+                          <SortableRoutineCard
+                            key={routine.id}
+                            id={routine.id}
+                            name={routine.name}
+                            visible={isVisible(routine, dayTags)}
+                            onClick={() => handleEdit(routine)}
+                          >
+                            <RoutineItems routine={routine} dayTags={dayTags} itemsMode={itemsMode} />
+                          </SortableRoutineCard>
+                        )
+                      })}
                     </SortableContext>
                     </>
                   )}
@@ -390,7 +293,7 @@ export default function TemplatePage() {
 
         <DragOverlay>
           {activeId != null && routineMap[activeId] ? (
-            <GhostCard routine={routineMap[activeId]} />
+            <RoutineCard name={routineMap[activeId].name} visible={true} draggable />
           ) : null}
         </DragOverlay>
       </DndContext>
