@@ -12,12 +12,14 @@ export function WeekDayColumn({
   header,
   subHeader,
   date,
+  dimmed,
   onLabelClick,
   children,
 }: {
   header: string
   subHeader?: string
   date?: string
+  dimmed?: boolean
   onLabelClick?: () => void
   children: ReactNode
 }) {
@@ -27,7 +29,7 @@ export function WeekDayColumn({
     <div
       className={`group relative flex flex-col border rounded-lg flex-1 min-w-0
         ${isToday ? 'border-base-content/40' : 'border-base-300'}
-        ${isPast ? 'opacity-40' : ''}`}
+        ${(dimmed ?? isPast) ? 'opacity-40' : ''}`}
     >
       <div
         className={`flex items-center gap-2 px-3 py-2 border-b shrink-0

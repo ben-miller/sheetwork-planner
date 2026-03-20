@@ -33,14 +33,14 @@ defmodule Sheetwork.TemplateRoutines.SnapshotsTest do
   # ── upsert_today_snapshot/0 ───────────────────────────────────────────────────
 
   describe "upsert_today_snapshot/0" do
-    test "creates a snapshot row for today" do
+    test "creates a snapshot row for tomorrow" do
       seed_template_with(fn container ->
         insert_routine(container, "Morning", 1)
         insert_routine(container, "Evening", 2)
       end)
 
       assert {:ok, snap} = Snapshots.upsert_today_snapshot()
-      assert snap.valid_from == Date.utc_today()
+      assert snap.valid_from == Date.utc_today() |> Date.add(1)
       assert is_list(snap.snapshot)
       assert length(snap.snapshot) == 2
       names = Enum.map(snap.snapshot, & &1["name"])
@@ -48,7 +48,7 @@ defmodule Sheetwork.TemplateRoutines.SnapshotsTest do
       assert "Evening" in names
     end
 
-    test "second upsert for same day overwrites the snapshot" do
+    test "second upsert for same day overwrites tomorrow's snapshot" do
       seed_template_with(fn container ->
         insert_routine(container, "Morning", 1)
       end)
@@ -72,7 +72,7 @@ defmodule Sheetwork.TemplateRoutines.SnapshotsTest do
       # Should still be only 1 row for today
       count = Repo.aggregate(RoutineTemplateSnapshot, :count)
       assert count == 1
-      assert snap2.valid_from == Date.utc_today()
+      assert snap2.valid_from == Date.utc_today() |> Date.add(1)
       names = Enum.map(snap2.snapshot, & &1["name"])
       assert "Morning" in names
       assert "Afternoon" in names

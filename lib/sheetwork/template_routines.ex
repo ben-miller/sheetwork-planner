@@ -39,7 +39,7 @@ defmodule Sheetwork.TemplateRoutines do
   Today and future dates always use the live template.
   """
   def load_for_date(%Date{} = date) do
-    if Date.compare(date, Date.utc_today()) == :lt do
+    if Date.compare(date, Date.utc_today()) != :gt do
       case Snapshots.load_for_date(date) do
         nil -> load()
         routines -> routines

@@ -147,6 +147,7 @@ export default function TemplatePage() {
   const routines = templateData?.routines ?? []
   const coreTask = templateData?.core_task ?? null
 
+
   const [editingDay, setEditingDay] = useState<Day | null>(null)
   const [localOrder, setLocalOrder] = useState<number[] | null>(null)
   const [itemsMode, setItemsMode] = useState<'hidden' | 'filtered' | 'all'>('hidden')
@@ -256,7 +257,7 @@ export default function TemplatePage() {
   // Build day columns using week days for dates
   const days = week?.days ?? []
   const today = new Date().toLocaleDateString('en-CA')
-  const pastDates = days.filter(d => d.date < today).map(d => d.date)
+  const pastDates = days.filter(d => d.date <= today).map(d => d.date)
 
   const { data: snapshots = {} } = useQuery({
     queryKey: ['template-snapshots', pastDates],
@@ -280,16 +281,17 @@ export default function TemplatePage() {
                 : ''
               const dayTags = day ? day.tags : DAY_TAGS[i]
               // eslint-disable-next-line react-hooks/rules-of-hooks
-              const { isPast } = useDayStatus(day?.date)
-              const columnRoutines = isPast
-                ? (snapshots[day?.date ?? ''] ?? orderedRoutines)
+              const { isPast, isToday } = useDayStatus(day?.date)
+              const isPastOrToday = isPast || isToday
+              const columnRoutines = isPastOrToday
+                ? (snapshots[day?.date ?? ''] ?? routines)
                 : orderedRoutines
 
               return (
-                <WeekDayColumn key={dayName} header={dayName} subHeader={subHeader} date={day?.date} onLabelClick={day ? () => setEditingDay(day) : undefined}>
+                <WeekDayColumn key={dayName} header={dayName} subHeader={subHeader} date={day?.date} dimmed={isPastOrToday} onLabelClick={day ? () => setEditingDay(day) : undefined}>
                   {isLoading ? (
                     <div className="font-libertinus text-sm text-base-content/30 text-center mt-4">Loading…</div>
-                  ) : isPast ? (
+                  ) : isPastOrToday ? (
                     <>
                     {coreTask && (
                       <RoutineCard

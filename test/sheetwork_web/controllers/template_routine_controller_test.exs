@@ -121,7 +121,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
       assert count >= 1
 
       snap = Repo.one!(from s in RoutineTemplateSnapshot, order_by: [desc: s.inserted_at], limit: 1)
-      assert snap.valid_from == Date.utc_today()
+      assert snap.valid_from == Date.utc_today() |> Date.add(1)
       names = Enum.map(snap.snapshot, & &1["name"])
       assert "Morning Updated" in names
     end
@@ -185,7 +185,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
       assert count >= 1
 
       snap = Repo.one!(from s in RoutineTemplateSnapshot, order_by: [desc: s.inserted_at], limit: 1)
-      assert snap.valid_from == Date.utc_today()
+      assert snap.valid_from == Date.utc_today() |> Date.add(1)
     end
 
     test "returns 404 for unknown id", %{conn: conn} do

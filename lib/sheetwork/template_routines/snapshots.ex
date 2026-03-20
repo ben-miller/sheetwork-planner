@@ -19,7 +19,7 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
   replace it. Called after every template mutation.
   """
   def upsert_today_snapshot do
-    upsert_snapshot_for_date(Date.utc_today())
+    upsert_snapshot_for_date(Date.utc_today() |> Date.add(1))
   end
 
   @doc """
