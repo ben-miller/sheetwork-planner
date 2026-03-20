@@ -12,9 +12,9 @@ import {
 import { fetchWeek } from '../api/weeks'
 import { fetchAllTags } from '../api/config'
 import { joinPlannerChannel, type PlannerPush } from '../api/planner_channel'
-import { fetchTemplate, updateRoutine, repositionRoutine, createRoutine, deleteRoutine, type RoutineRow, type RoutineItem } from '../api/template'
+import { fetchTemplate, fetchTemplateSnapshots, updateRoutine, repositionRoutine, createRoutine, deleteRoutine, type RoutineRow, type RoutineItem } from '../api/template'
 import { RoutineCard, SortableRoutineCard, AddTaskInput, INLAID_BOX, INLAID_LABEL } from '../components/TaskDnd'
-import { DayColumn } from '../components/DayColumn'
+import { WeekDayColumn, useDayStatus } from '../components/WeekDayColumn'
 import { DayTagsModal } from '../components/DayTagsModal'
 import { Modal, useConfirm } from '../components/Modal'
 import WeekLayout from '../components/WeekLayout'
@@ -246,6 +246,14 @@ export default function TemplatePage() {
 
   // Build day columns using week days for dates
   const days = week?.days ?? []
+  const today = new Date().toLocaleDateString('en-CA')
+  const pastDates = days.filter(d => d.date < today).map(d => d.date)
+
+  const { data: snapshots = {} } = useQuery({
+    queryKey: ['template-snapshots', pastDates],
+    queryFn: () => fetchTemplateSnapshots(pastDates),
+    enabled: pastDates.length > 0,
+  })
 
   return (
     <WeekLayout actions={actions}>
@@ -262,11 +270,41 @@ export default function TemplatePage() {
                 ? (() => { const d = new Date(day.date + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}` })()
                 : ''
               const dayTags = day ? day.tags : DAY_TAGS[i]
+              // eslint-disable-next-line react-hooks/rules-of-hooks
+              const { isPast } = useDayStatus(day?.date)
+              const columnRoutines = isPast
+                ? (snapshots[day?.date ?? ''] ?? orderedRoutines)
+                : orderedRoutines
 
               return (
-                <DayColumn key={dayName} header={dayName} subHeader={subHeader} onLabelClick={day ? () => setEditingDay(day) : undefined}>
+                <WeekDayColumn key={dayName} header={dayName} subHeader={subHeader} date={day?.date} onLabelClick={day ? () => setEditingDay(day) : undefined}>
                   {isLoading ? (
                     <div className="font-libertinus text-sm text-base-content/30 text-center mt-4">Loading…</div>
+                  ) : isPast ? (
+                    <>
+                    {coreTask && (
+                      <RoutineCard
+                        name={coreTask.name}
+                        visible={true}
+                        draggable={false}
+                      >
+                        <RoutineItems routine={coreTask} dayTags={dayTags} itemsMode={itemsMode === 'all' ? 'all' : 'hidden'} />
+                      </RoutineCard>
+                    )}
+                    {columnRoutines.map(routine => {
+                      if (itemsMode === 'filtered' && !isVisible(routine, dayTags)) return null
+                      return (
+                        <RoutineCard
+                          key={routine.id}
+                          name={routine.name}
+                          visible={isVisible(routine, dayTags)}
+                          draggable={false}
+                        >
+                          <RoutineItems routine={routine} dayTags={dayTags} itemsMode={itemsMode} />
+                        </RoutineCard>
+                      )
+                    })}
+                    </>
                   ) : (
                     <>
                     {coreTask && (
@@ -310,7 +348,7 @@ export default function TemplatePage() {
                     }
                     </>
                   )}
-                </DayColumn>
+                </WeekDayColumn>
               )
             })}
         </div>

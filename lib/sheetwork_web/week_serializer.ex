@@ -50,8 +50,7 @@ defmodule SheetworkWeb.WeekSerializer do
   # ── Serialization ─────────────────────────────────────────────────────────────
 
   def week_json(week) do
-    template_routines = TemplateRoutines.load()
-    resolved_week = week |> normalize_week(template_routines) |> Scheduling.resolve_week()
+    resolved_week = week |> normalize_week_with_dates() |> Scheduling.resolve_week()
     days = Enum.map(resolved_week.days, & &1.day)
 
     # slot_targets: per-week override takes precedence over DB default
@@ -165,24 +164,37 @@ defmodule SheetworkWeb.WeekSerializer do
 
   # ── Normalization (Ecto boundary) ─────────────────────────────────────────────
 
-  defp normalize_week(week, template_routines) do
-    days = Enum.map(week.days, fn day ->
-      routines =
-        if has_db_routines?(day) do
-          Enum.map(day.schedule.routines, &with_root_tasks/1)
-        else
-          template_routines
-        end
-
-      schedule = day.schedule || %{routines: []}
-      insertions = Enum.map(day.insertions, &with_root_tasks/1)
-      day_tags_container = with_root_tasks(day.day_tags_container)
-      %{day | schedule: %{schedule | routines: routines}, insertions: insertions, day_tags_container: day_tags_container}
+  defp normalize_week_with_dates(week) do
+    {days, _cache} = Enum.map_reduce(week.days, %{}, fn day, cache ->
+      if has_db_routines?(day) do
+        routines = Enum.map(day.schedule.routines, &with_root_tasks/1)
+        schedule = day.schedule || %{routines: []}
+        insertions = Enum.map(day.insertions, &with_root_tasks/1)
+        day_tags_container = with_root_tasks(day.day_tags_container)
+        normalized = %{day | schedule: %{schedule | routines: routines}, insertions: insertions, day_tags_container: day_tags_container}
+        {normalized, cache}
+      else
+        {template, new_cache} = cached_load_for_date(day.date, cache)
+        schedule = day.schedule || %{routines: []}
+        insertions = Enum.map(day.insertions, &with_root_tasks/1)
+        day_tags_container = with_root_tasks(day.day_tags_container)
+        normalized = %{day | schedule: %{schedule | routines: template}, insertions: insertions, day_tags_container: day_tags_container}
+        {normalized, new_cache}
+      end
     end)
 
     week_slots = (week.week_slots || []) |> Enum.map(&with_root_tasks/1)
 
     %{week | days: days, week_slots: week_slots}
+  end
+
+  defp cached_load_for_date(date, cache) do
+    case Map.fetch(cache, date) do
+      {:ok, routines} -> {routines, cache}
+      :error ->
+        routines = TemplateRoutines.load_for_date(date)
+        {routines, Map.put(cache, date, routines)}
+    end
   end
 
   defp has_db_routines?(day) do

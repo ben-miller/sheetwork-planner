@@ -6,7 +6,7 @@ import { fetchAllTags } from '../api/config'
 import { joinPlannerChannel, type PlannerPush } from '../api/planner_channel'
 import { TaskCard } from '../components/TaskDnd'
 import { DayTagsModal, IMPLICIT_DAY_TAGS } from '../components/DayTagsModal'
-import { DayColumn } from '../components/DayColumn'
+import { WeekDayColumn } from '../components/WeekDayColumn'
 import WeekLayout from '../components/WeekLayout'
 import type { Week, Day, Task } from '../types'
 
@@ -30,7 +30,7 @@ function DayAgendaColumn({ week, day, onEditDay }: { week: Week; day: Day; onEdi
     })
 
   return (
-    <DayColumn header={header} subHeader={subHeader} onLabelClick={() => onEditDay(day)}>
+    <WeekDayColumn header={header} subHeader={subHeader} date={day.date} onLabelClick={() => onEditDay(day)}>
       <div>
         {agendaItems.length > 0 && (
           <div>
@@ -58,7 +58,7 @@ function DayAgendaColumn({ week, day, onEditDay }: { week: Week; day: Day; onEdi
           ))}
         </div>
       </div>
-    </DayColumn>
+    </WeekDayColumn>
   )
 }
 

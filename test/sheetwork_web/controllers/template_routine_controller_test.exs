@@ -5,7 +5,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
 
   alias Sheetwork.Repo
   alias Sheetwork.Importer
-  alias Sheetwork.Schema.{Container, Task, RoutineTemplate}
+  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, RoutineTemplateSnapshot}
 
   # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -111,6 +111,21 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
       refute "Wake up" in texts
     end
 
+    test "creates a snapshot after update", %{conn: conn} do
+      {_container, morning, _gym} = seed_template()
+
+      new_yaml = "routine: Morning Updated\nitems:\n  - Coffee\n"
+      put(conn, ~p"/api/template/routines/#{morning.id}", %{yaml: new_yaml})
+
+      count = Repo.aggregate(RoutineTemplateSnapshot, :count)
+      assert count >= 1
+
+      snap = Repo.one!(from s in RoutineTemplateSnapshot, order_by: [desc: s.inserted_at], limit: 1)
+      assert snap.valid_from == Date.utc_today()
+      names = Enum.map(snap.snapshot, & &1["name"])
+      assert "Morning Updated" in names
+    end
+
     test "can change kind from routine to hint_block", %{conn: conn} do
       {_container, morning, _gym} = seed_template()
 
@@ -162,10 +177,119 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
       assert List.last(tasks).text == "Morning"
     end
 
+    test "creates a snapshot after reposition", %{conn: conn} do
+      {_container, _morning, gym} = seed_template()
+      put(conn, ~p"/api/template/routines/#{gym.id}/position", %{position: 1})
+
+      count = Repo.aggregate(RoutineTemplateSnapshot, :count)
+      assert count >= 1
+
+      snap = Repo.one!(from s in RoutineTemplateSnapshot, order_by: [desc: s.inserted_at], limit: 1)
+      assert snap.valid_from == Date.utc_today()
+    end
+
     test "returns 404 for unknown id", %{conn: conn} do
       seed_template()
       conn = put(conn, ~p"/api/template/routines/999999/position", %{position: 1})
       assert json_response(conn, 404)
+    end
+  end
+
+  # ── POST /api/template/routines ───────────────────────────────────────────────
+
+  describe "create" do
+    test "creates a new routine and snapshot", %{conn: conn} do
+      seed_template()
+      conn = post(conn, ~p"/api/template/routines", %{name: "Lunch"})
+      result = json_response(conn, 201)
+      assert result["name"] == "Lunch"
+
+      count = Repo.aggregate(RoutineTemplateSnapshot, :count)
+      assert count >= 1
+    end
+  end
+
+  # ── DELETE /api/template/routines/:id ────────────────────────────────────────
+
+  describe "delete" do
+    test "deletes a routine and creates a snapshot", %{conn: conn} do
+      {_container, morning, _gym} = seed_template()
+      conn = delete(conn, ~p"/api/template/routines/#{morning.id}")
+      assert %{"ok" => true} = json_response(conn, 200)
+
+      count = Repo.aggregate(RoutineTemplateSnapshot, :count)
+      assert count >= 1
+    end
+  end
+
+  # ── GET /api/template/snapshots ──────────────────────────────────────────────
+
+  describe "snapshots" do
+    test "returns empty map for no dates", %{conn: conn} do
+      seed_template()
+      conn = get(conn, ~p"/api/template/snapshots")
+      assert %{} = json_response(conn, 200)
+    end
+
+    test "returns routines for past date from snapshot", %{conn: conn} do
+      seed_template()
+
+      # Insert a snapshot manually for a past date
+      past = Date.add(Date.utc_today(), -3)
+      date_str = Date.to_iso8601(past)
+
+      Repo.insert!(%RoutineTemplateSnapshot{
+        valid_from: past,
+        snapshot: [
+          %{
+            "id" => 99,
+            "name" => "Historic Routine",
+            "kind" => "routine",
+            "position" => 0,
+            "only_tags" => [],
+            "except_tags" => [],
+            "separator" => nil,
+            "tasks" => []
+          }
+        ]
+      })
+
+      conn = get(conn, ~p"/api/template/snapshots?dates[]=#{date_str}")
+      result = json_response(conn, 200)
+
+      assert Map.has_key?(result, date_str)
+      routines = result[date_str]
+      assert is_list(routines)
+      assert Enum.any?(routines, &(&1["name"] == "Historic Routine"))
+    end
+
+    test "returns live template for today when no snapshot exists", %{conn: conn} do
+      seed_template()
+      today_str = Date.to_iso8601(Date.utc_today())
+
+      conn = get(conn, ~p"/api/template/snapshots?dates[]=#{today_str}")
+      result = json_response(conn, 200)
+
+      assert Map.has_key?(result, today_str)
+      routines = result[today_str]
+      assert is_list(routines)
+      # Live template has Morning and Gym
+      names = Enum.map(routines, & &1["name"])
+      assert "Morning" in names
+    end
+
+    test "returns live template for past date when no snapshot exists", %{conn: conn} do
+      seed_template()
+      past_str = Date.to_iso8601(Date.add(Date.utc_today(), -5))
+
+      conn = get(conn, ~p"/api/template/snapshots?dates[]=#{past_str}")
+      result = json_response(conn, 200)
+
+      assert Map.has_key?(result, past_str)
+      routines = result[past_str]
+      assert is_list(routines)
+      names = Enum.map(routines, & &1["name"])
+      assert "Morning" in names
     end
   end
 end

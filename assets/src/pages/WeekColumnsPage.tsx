@@ -7,6 +7,7 @@ import { fetchWeek, fetchWeeks } from '../api/weeks'
 import { joinPlannerChannel, dndDebug, type PlannerPush } from '../api/planner_channel'
 import { fetchAllTags } from '../api/config'
 import type { Week, SlotRegistryCfg } from '../types'
+import { WeekDayColumn } from '../components/WeekDayColumn'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
   pointerWithin, closestCenter, getFirstCollision, useDroppable,
@@ -321,19 +322,14 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
   const hasRequires = !!reqExpr?.trim()
   const hasConstraints = hasRequires || prefTags.length > 0
 
-  const today = new Date().toLocaleDateString('en-CA')
-  const isPast = !!col.date && col.date < today
-  const isToday = col.date === today
-
   const visibleSlots = col.slots.filter(s => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId)
 
   return (
-    <Column
-      label={col.header}
-      subLabel={col.subHeader}
+    <WeekDayColumn
+      header={col.header}
+      subHeader={col.subHeader}
+      date={col.date}
       onLabelClick={col.dayId !== null ? () => onEditDayTags(col) : undefined}
-      dim={isPast}
-      isToday={isToday}
     >
       <div>
         {visibleSlots.map((slot, i) => {
@@ -356,7 +352,7 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
           )
         })}
       </div>
-    </Column>
+    </WeekDayColumn>
   )
 }
 

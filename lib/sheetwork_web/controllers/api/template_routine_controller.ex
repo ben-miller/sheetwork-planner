@@ -3,9 +3,9 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
 
   import Ecto.Query
 
-  alias Sheetwork.{Repo, Importer, TaskMover}
+  alias Sheetwork.{Repo, Importer, TaskMover, TemplateRoutines}
   alias Sheetwork.Schema.{RoutineTemplate, Task}
-  alias Sheetwork.TemplateRoutines.YamlCodec
+  alias Sheetwork.TemplateRoutines.{YamlCodec, Snapshots}
 
   # GET /api/template
   # Returns all root routine tasks with yaml blob + item preview.
@@ -51,6 +51,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
           |> Repo.insert()
 
         task = Repo.preload(task, [children: :children], force: true)
+        Snapshots.upsert_today_snapshot()
         Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
         conn |> put_status(201) |> json(serialize_routine(task, template.container_id))
     end
@@ -60,6 +61,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   def delete(conn, %{"id" => id_str}) do
     with {:ok, task} <- fetch_template_task(id_str),
          {:ok, _} <- delete_routine_task(task) do
+      Snapshots.upsert_today_snapshot()
       Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
       json(conn, %{ok: true})
     else
@@ -82,6 +84,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
          {:ok, updated_task} <- apply_routine_update(task, routine) do
       updated_task = Repo.preload(updated_task, [children: :children], force: true)
       container_id = updated_task.container_id
+      Snapshots.upsert_today_snapshot()
       Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
       serialized =
         if updated_task.text == "Core Habits" do
@@ -113,6 +116,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   def reposition(conn, %{"id" => id_str, "position" => position}) when is_integer(position) do
     with {:ok, task} <- fetch_template_task(id_str),
          {:ok, _} <- TaskMover.move_and_reorder(task, task.container_id, position) do
+      Snapshots.upsert_today_snapshot()
       Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
       json(conn, %{ok: true})
     else
@@ -125,6 +129,21 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       {:error, reason} ->
         conn |> put_status(422) |> json(%{error: inspect(reason)})
     end
+  end
+
+  # GET /api/template/snapshots?dates[]=2026-03-18&dates[]=2026-03-19
+  def snapshots(conn, %{"dates" => dates}) when is_list(dates) do
+    result = Map.new(dates, fn date_str ->
+      date = Date.from_iso8601!(date_str)
+      routines = TemplateRoutines.load_for_date(date)
+      serialized = Enum.map(routines, &serialize_routine_from_struct/1)
+      {date_str, serialized}
+    end)
+    json(conn, result)
+  end
+
+  def snapshots(conn, _params) do
+    json(conn, %{})
   end
 
   # ── Helpers ──────────────────────────────────────────────────────────────
@@ -302,6 +321,41 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       important: task.important,
       only_tags: task.only_tags,
       except_tags: task.except_tags
+    }
+    if children == [], do: base, else: Map.put(base, :children, children)
+  end
+
+  # Serialize a %Routine{} struct (from snapshot deserialization or live template load).
+  # This is distinct from serialize_routine/2 which takes a %Task{} with preloaded children.
+  defp serialize_routine_from_struct(%Sheetwork.Schema.Routine{} = routine) do
+    items =
+      (routine.tasks || [])
+      |> Enum.sort_by(& &1.order_key)
+      |> Enum.map(&serialize_item_from_task/1)
+
+    %{
+      id: routine.id,
+      name: routine.name,
+      kind: routine.kind,
+      only_tags: routine.only_tags || [],
+      except_tags: routine.except_tags || [],
+      items: items
+    }
+  end
+
+  defp serialize_item_from_task(%Task{} = task) do
+    children =
+      safe_children(task.children)
+      |> Enum.sort_by(& &1.order_key)
+      |> Enum.map(&serialize_item_from_task/1)
+
+    base = %{
+      text: task.text,
+      kind: task.kind,
+      slot_name: task.slot_name,
+      important: task.important,
+      only_tags: task.only_tags || [],
+      except_tags: task.except_tags || []
     }
     if children == [], do: base, else: Map.put(base, :children, children)
   end

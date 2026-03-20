@@ -1,0 +1,164 @@
+defmodule Sheetwork.TemplateRoutines.Snapshots do
+  @moduledoc """
+  Manages routine template snapshots.
+
+  A snapshot records the full template state at a given date (`valid_from`).
+  When rendering a past day, we look up the most recent snapshot whose
+  `valid_from <= day.date` and deserialize it back into `%Routine{}` structs.
+  """
+
+  import Ecto.Query
+
+  alias Sheetwork.Repo
+  alias Sheetwork.Schema.RoutineTemplateSnapshot
+  alias Sheetwork.Schema.{Routine, Task}
+  alias Sheetwork.TemplateRoutines
+
+  @doc """
+  Upsert today's template as a snapshot. If a snapshot for today already exists,
+  replace it. Called after every template mutation.
+  """
+  def upsert_today_snapshot do
+    today = Date.utc_today()
+    routines_json = TemplateRoutines.load() |> serialize_for_snapshot()
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    %RoutineTemplateSnapshot{}
+    |> RoutineTemplateSnapshot.changeset(%{valid_from: today, snapshot: routines_json})
+    |> Repo.insert(
+      on_conflict: [set: [snapshot: routines_json, updated_at: now]],
+      conflict_target: :valid_from
+    )
+  end
+
+  @doc """
+  Load the snapshot effective on `date` (most recent `valid_from <= date`).
+  Returns a list of `%Routine{}` structs, or `nil` if no snapshot exists.
+  """
+  def load_for_date(%Date{} = date) do
+    row =
+      from(s in RoutineTemplateSnapshot,
+        where: s.valid_from <= ^date,
+        order_by: [desc: s.valid_from],
+        limit: 1
+      )
+      |> Repo.one()
+
+    case row do
+      nil -> nil
+      snap -> deserialize_snapshot(snap.snapshot)
+    end
+  end
+
+  # ── Serialization ─────────────────────────────────────────────────────────────
+
+  @doc false
+  def serialize_for_snapshot(routines) do
+    Enum.map(routines, &serialize_routine/1)
+  end
+
+  defp serialize_routine(%Routine{} = routine) do
+    %{
+      "id" => routine.id,
+      "name" => routine.name,
+      "kind" => Atom.to_string(routine.kind),
+      "position" => routine.position,
+      "only_tags" => routine.only_tags || [],
+      "except_tags" => routine.except_tags || [],
+      "separator" => routine.separator,
+      "tasks" => Enum.map(routine.tasks || [], &serialize_task/1)
+    }
+  end
+
+  defp serialize_task(%Task{} = task) do
+    base = %{
+      "id" => task.id,
+      "kind" => Atom.to_string(task.kind),
+      "text" => task.text,
+      "order_key" => task.order_key,
+      "important" => task.important,
+      "appointment" => task.appointment,
+      "core_task" => task.core_task,
+      "highlight" => task.highlight,
+      "only_tags" => task.only_tags || [],
+      "except_tags" => task.except_tags || [],
+      "only_insert" => task.only_insert || [],
+      "satisfies" => task.satisfies || [],
+      "applies" => task.applies || [],
+      "requires" => task.requires,
+      "prefers" => task.prefers || [],
+      "short_name" => task.short_name,
+      "slot_name" => task.slot_name,
+      "separator" => task.separator
+    }
+
+    children = loaded_children(task.children)
+    if children == [] do
+      base
+    else
+      Map.put(base, "children", Enum.map(children, &serialize_task/1))
+    end
+  end
+
+  defp loaded_children(list) when is_list(list), do: list
+  defp loaded_children(_), do: []
+
+  # ── Deserialization ────────────────────────────────────────────────────────────
+
+  defp deserialize_snapshot(snapshot) when is_list(snapshot) do
+    snapshot
+    |> Enum.with_index()
+    |> Enum.map(fn {routine_map, i} -> deserialize_routine(routine_map, i) end)
+  end
+
+  defp deserialize_routine(m, index) do
+    kind = parse_kind(m["kind"], [:routine, :hint_block], :routine)
+
+    %Routine{
+      id: m["id"],
+      name: m["name"],
+      kind: kind,
+      position: m["position"] || index,
+      only_tags: m["only_tags"] || [],
+      except_tags: m["except_tags"] || [],
+      separator: m["separator"],
+      tasks: Enum.map(m["tasks"] || [], &deserialize_task/1)
+    }
+  end
+
+  defp deserialize_task(m) do
+    kind = parse_kind(m["kind"], [:item, :hint, :separator, :slot, :routine, :hint_block], :item)
+    children = Enum.map(m["children"] || [], &deserialize_task/1)
+
+    %Task{
+      id: m["id"],
+      kind: kind,
+      text: m["text"],
+      order_key: m["order_key"] || "000001",
+      important: m["important"] || false,
+      appointment: m["appointment"] || false,
+      core_task: m["core_task"] || false,
+      highlight: m["highlight"] || false,
+      only_tags: m["only_tags"] || [],
+      except_tags: m["except_tags"] || [],
+      only_insert: m["only_insert"] || [],
+      satisfies: m["satisfies"] || [],
+      applies: m["applies"] || [],
+      requires: m["requires"],
+      prefers: m["prefers"] || [],
+      short_name: m["short_name"],
+      slot_name: m["slot_name"],
+      separator: m["separator"],
+      children: children
+    }
+  end
+
+  defp parse_kind(str, valid_atoms, default) do
+    try do
+      atom = String.to_existing_atom(str || "")
+      if atom in valid_atoms, do: atom, else: default
+    rescue
+      _ -> default
+    end
+  end
+end

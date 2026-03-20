@@ -75,3 +75,9 @@ export async function repositionRoutine(id: number, position: number): Promise<v
     throw new Error(data.error ?? `${res.status}`)
   }
 }
+
+export async function fetchTemplateSnapshots(dates: string[]): Promise<Record<string, RoutineRow[]>> {
+  if (dates.length === 0) return {}
+  const params = dates.map(d => `dates[]=${encodeURIComponent(d)}`).join('&')
+  return fetchJson<Record<string, RoutineRow[]>>(`${BASE}/template/snapshots?${params}`)
+}

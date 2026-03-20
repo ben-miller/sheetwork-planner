@@ -9,6 +9,7 @@ defmodule Sheetwork.TemplateRoutines do
 
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{RoutineTemplate, Routine}
+  alias Sheetwork.TemplateRoutines.Snapshots
 
   @doc """
   Load the template and return a sorted list of `%Routine{}` structs.
@@ -27,6 +28,24 @@ defmodule Sheetwork.TemplateRoutines do
         |> Enum.sort_by(& &1.order_key)
         |> Enum.with_index()
         |> Enum.map(fn {task, i} -> adapt(task, i) end)
+    end
+  end
+
+  @doc """
+  Load the routine template effective on `date`.
+
+  Past dates use the most recent snapshot whose `valid_from <= date`.
+  If no snapshot exists for a past date, falls back to `load/0` (backward compat).
+  Today and future dates always use the live template.
+  """
+  def load_for_date(%Date{} = date) do
+    if Date.compare(date, Date.utc_today()) == :lt do
+      case Snapshots.load_for_date(date) do
+        nil -> load()
+        routines -> routines
+      end
+    else
+      load()
     end
   end
 

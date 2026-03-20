@@ -278,8 +278,11 @@ defmodule Sheetwork.Doc.Builder do
     # Only hit the DB for template routines when this is a persisted week.
     # In-memory weeks (from parse_weekly_map / from_data) have id: nil and
     # carry YAML-parsed routines already; no DB query needed.
-    template_routines = if week.id, do: TemplateRoutines.load(), else: []
-    week |> normalize_week(template_routines) |> Scheduling.resolve_week()
+    if week.id do
+      week |> normalize_week_with_dates() |> Scheduling.resolve_week()
+    else
+      week |> normalize_week([]) |> Scheduling.resolve_week()
+    end
   end
 
   @doc "Normalize a preloaded `%Week{}` for use with `Sheetwork.Scheduling.resolve_week/1`."
@@ -305,6 +308,45 @@ defmodule Sheetwork.Doc.Builder do
     week_slots = (week.week_slots || []) |> Enum.map(&with_root_tasks/1)
 
     %{week | days: days, week_slots: week_slots, reflection_prompts: reflection_prompts}
+  end
+
+  defp normalize_week_with_dates(week) do
+    reflection_prompts =
+      case week.reflection_prompts do
+        list when is_list(list) -> list
+        _ -> []
+      end
+
+    {days, _cache} = Enum.map_reduce(week.days, %{}, fn day, cache ->
+      case day.schedule do
+        %{routines: [_ | _] = rs} ->
+          routines = Enum.map(rs, &with_root_tasks/1)
+          schedule = day.schedule || %{routines: []}
+          insertions = Enum.map(day.insertions, &with_root_tasks/1)
+          normalized = %{day | schedule: %{schedule | routines: routines}, insertions: insertions}
+          {normalized, cache}
+
+        _ ->
+          {template, new_cache} = cached_load_for_date(day.date, cache)
+          schedule = day.schedule || %{routines: []}
+          insertions = Enum.map(day.insertions, &with_root_tasks/1)
+          normalized = %{day | schedule: %{schedule | routines: template}, insertions: insertions}
+          {normalized, new_cache}
+      end
+    end)
+
+    week_slots = (week.week_slots || []) |> Enum.map(&with_root_tasks/1)
+
+    %{week | days: days, week_slots: week_slots, reflection_prompts: reflection_prompts}
+  end
+
+  defp cached_load_for_date(date, cache) do
+    case Map.fetch(cache, date) do
+      {:ok, routines} -> {routines, cache}
+      :error ->
+        routines = TemplateRoutines.load_for_date(date)
+        {routines, Map.put(cache, date, routines)}
+    end
   end
 
   defp with_root_tasks(%{tasks: tasks} = s) when is_list(tasks) and tasks != [] do
