@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff, ScanEye } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -50,10 +50,12 @@ function itemVisible(item: RoutineItem, dayTags: string[]): boolean {
   return onlyOk && exceptOk
 }
 
-function ItemLine({ item, dayTags, depth = 0 }: { item: RoutineItem; dayTags: string[]; depth?: number }) {
+function ItemLine({ item, dayTags, depth = 0, filtered = false }: { item: RoutineItem; dayTags: string[]; depth?: number; filtered?: boolean }) {
   const bullet = depth === 0 ? '•' : '·'
   const indent = depth > 0 ? depth * 12 : 0
   const visible = itemVisible(item, dayTags)
+
+  if (filtered && !visible) return null
   const only = item.only_tags ?? []
   const except = item.except_tags ?? []
 
@@ -95,7 +97,7 @@ function ItemLine({ item, dayTags, depth = 0 }: { item: RoutineItem; dayTags: st
         })()}
       </div>
       {item.children?.map((child, i) => (
-        <ItemLine key={i} item={child} dayTags={dayTags} depth={depth + 1} />
+        <ItemLine key={i} item={child} dayTags={dayTags} depth={depth + 1} filtered={filtered} />
       ))}
     </>
   )
@@ -106,12 +108,12 @@ function ItemLine({ item, dayTags, depth = 0 }: { item: RoutineItem; dayTags: st
 function SortableRoutineCard({
   routine,
   dayTags,
-  showItems,
+  itemsMode,
   onEdit,
 }: {
   routine: RoutineRow
   dayTags: string[]
-  showItems: boolean
+  itemsMode: 'hidden' | 'filtered' | 'all'
   onEdit: (r: RoutineRow) => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -119,6 +121,8 @@ function SortableRoutineCard({
   })
 
   const visible = isVisible(routine, dayTags)
+
+  if (itemsMode === 'filtered' && !visible) return null
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -149,10 +153,10 @@ function SortableRoutineCard({
           </button>
         </div>
 
-        {showItems && routine.items.length > 0 && (
+        {itemsMode !== 'hidden' && routine.items.length > 0 && (
           <div className="px-2 pb-1.5 flex flex-col gap-0.5">
             {routine.items.map((item, i) => (
-              <ItemLine key={i} item={item} dayTags={dayTags} />
+              <ItemLine key={i} item={item} dayTags={dayTags} filtered={itemsMode === 'filtered'} />
             ))}
           </div>
         )}
@@ -205,7 +209,7 @@ export default function TemplatePage() {
 
   const [editingDay, setEditingDay] = useState<Day | null>(null)
   const [localOrder, setLocalOrder] = useState<number[] | null>(null)
-  const [showItems, setShowItems] = useState(false)
+  const [itemsMode, setItemsMode] = useState<'hidden' | 'filtered' | 'all'>('hidden')
   const [editingRoutine, setEditingRoutine] = useState<RoutineRow | null>(null)
   const [editYaml, setEditYaml] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -267,13 +271,21 @@ export default function TemplatePage() {
     }
   }, [editingRoutine, editYaml, queryClient])
 
+  const ITEMS_MODE_CYCLE = { hidden: 'filtered', filtered: 'all', all: 'hidden' } as const
+  const ITEMS_MODE_TITLE = { hidden: 'Show filtered items', filtered: 'Show all items', all: 'Hide items' }
+  const ITEMS_MODE_ICON = {
+    hidden: <EyeOff size={16} />,
+    filtered: <ScanEye size={16} />,
+    all: <Eye size={16} />,
+  }
+
   const actions = (
     <button
       className="p-1 rounded hover:bg-base-content/10 transition-colors text-base-content/50 hover:text-base-content"
-      onClick={() => setShowItems(v => !v)}
-      title={showItems ? 'Hide items' : 'Show items'}
+      onClick={() => setItemsMode(m => ITEMS_MODE_CYCLE[m])}
+      title={ITEMS_MODE_TITLE[itemsMode]}
     >
-      {showItems ? <Eye size={16} /> : <EyeOff size={16} />}
+      {ITEMS_MODE_ICON[itemsMode]}
     </button>
   )
 
@@ -307,7 +319,7 @@ export default function TemplatePage() {
                           key={routine.id}
                           routine={routine}
                           dayTags={dayTags}
-                          showItems={showItems}
+                          itemsMode={itemsMode}
                           onEdit={handleEdit}
                         />
                       ))}
