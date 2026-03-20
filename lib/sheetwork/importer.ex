@@ -364,12 +364,12 @@ defmodule Sheetwork.Importer do
     %Task{order_key: order_key(pos), kind: :separator, only_tags: [], except_tags: [], children: []}
   end
 
-  # Plain string → :item
-  defp build_task(text, pos, _tag_map) when is_binary(text) do
+  # Plain scalar (string or number) → :item
+  defp build_task(text, pos, _tag_map) when is_binary(text) or is_number(text) do
     %Task{
       order_key:   order_key(pos),
       kind:        :item,
-      text:        text,
+      text:        to_string(text),
       important:   false,
       only_tags:   [],
       except_tags: [],
@@ -434,7 +434,7 @@ defmodule Sheetwork.Importer do
     %Task{
       order_key:   order_key(pos),
       kind:        :item,
-      text:        text,
+      text:        to_string(text),
       important:   Map.get(item, "important", false),
       appointment: Map.get(item, "appointment", false),
       core_task:   Map.get(item, "core_task", false),
@@ -451,7 +451,7 @@ defmodule Sheetwork.Importer do
     %Task{
       order_key:   order_key(pos),
       kind:        :item,
-      text:        text,
+      text:        to_string(text),
       important:   Map.get(item, "important", false),
       appointment: Map.get(item, "appointment", false),
       core_task:   Map.get(item, "core_task", false),
