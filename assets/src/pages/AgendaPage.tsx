@@ -6,31 +6,11 @@ import { fetchAllTags } from '../api/config'
 import { joinPlannerChannel, type PlannerPush } from '../api/planner_channel'
 import { TaskCard } from '../components/TaskDnd'
 import { DayTagsModal, IMPLICIT_DAY_TAGS } from '../components/DayTagsModal'
+import { DayColumn } from '../components/DayColumn'
 import WeekLayout from '../components/WeekLayout'
 import type { Week, Day, Task } from '../types'
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-
-// ── Column shell ──────────────────────────────────────────────────────────────
-
-function Column({ header, subHeader, onLabelClick, children }: { header: string; subHeader: string; onLabelClick?: () => void; children: React.ReactNode }) {
-  return (
-    <div className="relative flex flex-col border border-base-300 rounded-lg flex-1 min-w-0">
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-base-300 shrink-0">
-        <span
-          className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline ${onLabelClick ? 'cursor-pointer hover:text-base-content/70' : ''}`}
-          onClick={onLabelClick}
-        >
-          <span className="flex-1 text-center">{header}</span>
-          <span className="text-xs font-normal text-base-content/35">{subHeader}</span>
-        </span>
-      </div>
-      <div className="flex-1 overflow-y-auto no-scrollbar p-2">
-        {children}
-      </div>
-    </div>
-  )
-}
 
 // ── Day agenda column ─────────────────────────────────────────────────────────
 
@@ -50,7 +30,7 @@ function DayAgendaColumn({ week, day, onEditDay }: { week: Week; day: Day; onEdi
     })
 
   return (
-    <Column header={header} subHeader={subHeader} onLabelClick={() => onEditDay(day)}>
+    <DayColumn header={header} subHeader={subHeader} onLabelClick={() => onEditDay(day)}>
       <div>
         {agendaItems.length > 0 && (
           <div>
@@ -78,7 +58,7 @@ function DayAgendaColumn({ week, day, onEditDay }: { week: Week; day: Day; onEdi
           ))}
         </div>
       </div>
-    </Column>
+    </DayColumn>
   )
 }
 

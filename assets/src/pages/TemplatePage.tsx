@@ -1,0 +1,380 @@
+import { useState, useCallback, useEffect, useRef } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
+import { useParams } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  DndContext, DragOverlay, closestCenter, PointerSensor, useSensor, useSensors,
+  type DragEndEvent, type DragStartEvent,
+} from '@dnd-kit/core'
+import {
+  SortableContext, verticalListSortingStrategy, arrayMove, useSortable,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { fetchWeek } from '../api/weeks'
+import { fetchAllTags } from '../api/config'
+import { joinPlannerChannel, type PlannerPush } from '../api/planner_channel'
+import { fetchTemplate, updateRoutine, repositionRoutine, type RoutineRow, type RoutineItem } from '../api/template'
+import { DayColumn } from '../components/DayColumn'
+import { DayTagsModal } from '../components/DayTagsModal'
+import { Modal } from '../components/Modal'
+import WeekLayout from '../components/WeekLayout'
+import type { Week, Day } from '../types'
+
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const DAY_TAGS: string[][] = [
+  ['mon', 'weekday'],
+  ['tue', 'weekday'],
+  ['wed', 'weekday'],
+  ['thu', 'weekday'],
+  ['fri', 'weekday'],
+  ['sat', 'weekend'],
+  ['sun', 'weekend'],
+]
+
+// ── Visibility filter ──────────────────────────────────────────────────────────
+
+function isVisible(routine: RoutineRow, dayTags: string[]): boolean {
+  const onlyOk =
+    routine.only_tags.length === 0 || routine.only_tags.every(t => dayTags.includes(t))
+  const exceptOk = routine.except_tags.every(t => !dayTags.includes(t))
+  return onlyOk && exceptOk
+}
+
+// ── Item list rendering ────────────────────────────────────────────────────────
+
+function itemVisible(item: RoutineItem, dayTags: string[]): boolean {
+  const only = item.only_tags ?? []
+  const except = item.except_tags ?? []
+  const onlyOk = only.length === 0 || only.every(t => dayTags.includes(t))
+  const exceptOk = except.every(t => !dayTags.includes(t))
+  return onlyOk && exceptOk
+}
+
+function ItemLine({ item, dayTags, depth = 0 }: { item: RoutineItem; dayTags: string[]; depth?: number }) {
+  const bullet = depth === 0 ? '•' : '·'
+  const indent = depth > 0 ? depth * 12 : 0
+  const visible = itemVisible(item, dayTags)
+  const only = item.only_tags ?? []
+  const except = item.except_tags ?? []
+
+
+  return (
+    <>
+      <div
+        className={`flex items-baseline gap-1 leading-tight transition-opacity ${visible ? '' : 'opacity-30'}`}
+        style={{ paddingLeft: indent }}
+      >
+        <span className="shrink-0 text-base-content/30 text-xs">{bullet}</span>
+        <span className="flex-1 min-w-0">
+          {item.kind === 'slot' ? (
+            <span className={`font-libertinus text-xs${item.important ? ' font-semibold' : ''}`}>[{item.slot_name}]</span>
+          ) : item.kind === 'separator' ? (
+            <span className="font-libertinus text-xs">---</span>
+          ) : (
+            <span className={`font-libertinus text-xs${item.important ? ' font-semibold' : ''}`}>
+              {item.text ?? ''}
+            </span>
+          )}
+        </span>
+        {(() => {
+          const activeTags = visible
+            ? only.filter(t => dayTags.includes(t))       // only tags present → confirming inclusion
+            : only.filter(t => !dayTags.includes(t))      // only tags absent → causing exclusion
+          const activeExcept = except.filter(t => dayTags.includes(t)) // except tags present → causing exclusion
+          if (activeTags.length === 0 && activeExcept.length === 0) return null
+          return (
+            <span className="flex gap-0.5 shrink-0 flex-wrap justify-end">
+              {activeTags.map(t => (
+                <span key={t} className="font-mono text-[9px] px-1 rounded bg-green-100 text-green-700">{t}</span>
+              ))}
+              {activeExcept.map(t => (
+                <span key={t} className="font-mono text-[9px] px-1 rounded bg-red-100 text-red-700">{t}</span>
+              ))}
+            </span>
+          )
+        })()}
+      </div>
+      {item.children?.map((child, i) => (
+        <ItemLine key={i} item={child} dayTags={dayTags} depth={depth + 1} />
+      ))}
+    </>
+  )
+}
+
+// ── Sortable routine card ──────────────────────────────────────────────────────
+
+function SortableRoutineCard({
+  routine,
+  dayTags,
+  showItems,
+  onEdit,
+}: {
+  routine: RoutineRow
+  dayTags: string[]
+  showItems: boolean
+  onEdit: (r: RoutineRow) => void
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: routine.id,
+  })
+
+  const visible = isVisible(routine, dayTags)
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.3 : 1,
+  }
+
+  return (
+    <div ref={setNodeRef} style={style}>
+      <div
+        className={`rounded border border-base-300 bg-base-100 mb-1 transition-opacity ${
+          visible ? '' : 'opacity-30'
+        }`}
+      >
+        <div className="flex items-center gap-1 px-2 py-1">
+          <span
+            className="text-base-content/30 cursor-grab active:cursor-grabbing select-none shrink-0 text-xs"
+            {...attributes}
+            {...listeners}
+          >
+            ⠿
+          </span>
+          <button
+            className="flex-1 text-left font-libertinus-sans font-bold text-sm leading-tight hover:text-base-content/70 transition-colors truncate"
+            onClick={() => onEdit(routine)}
+          >
+            {routine.name}
+          </button>
+        </div>
+
+        {showItems && routine.items.length > 0 && (
+          <div className="px-2 pb-1.5 flex flex-col gap-0.5">
+            {routine.items.map((item, i) => (
+              <ItemLine key={i} item={item} dayTags={dayTags} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Ghost card for DragOverlay ─────────────────────────────────────────────────
+
+function GhostCard({ routine }: { routine: RoutineRow }) {
+  return (
+    <div className="rounded border border-orange-400/60 bg-base-100 shadow-lg">
+      <div className="flex items-center gap-1 px-2 py-1">
+        <span className="text-base-content/30 text-xs shrink-0">⠿</span>
+        <span className="font-libertinus-sans font-bold text-sm">{routine.name}</span>
+      </div>
+    </div>
+  )
+}
+
+// ── Main page ──────────────────────────────────────────────────────────────────
+
+export default function TemplatePage() {
+  const { startDate } = useParams<{ startDate: string }>()
+  const queryClient = useQueryClient()
+  const pushRef = useRef<PlannerPush | null>(null)
+
+  useEffect(() => {
+    if (!startDate) return
+    const { push, leave } = joinPlannerChannel(startDate, (week) =>
+      queryClient.setQueryData(['weeks', startDate], week)
+    )
+    pushRef.current = push
+    return () => { leave(); pushRef.current = null }
+  }, [startDate, queryClient])
+
+  const { data: week } = useQuery<Week>({
+    queryKey: ['weeks', startDate],
+    queryFn: () => fetchWeek(startDate!),
+    enabled: !!startDate,
+  })
+
+  const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchAllTags })
+
+  const { data: routines = [], isLoading } = useQuery({
+    queryKey: ['template'],
+    queryFn: fetchTemplate,
+  })
+
+  const [editingDay, setEditingDay] = useState<Day | null>(null)
+  const [localOrder, setLocalOrder] = useState<number[] | null>(null)
+  const [showItems, setShowItems] = useState(false)
+  const [editingRoutine, setEditingRoutine] = useState<RoutineRow | null>(null)
+  const [editYaml, setEditYaml] = useState('')
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [activeId, setActiveId] = useState<number | null>(null)
+
+  const orderedIds = localOrder ?? routines.map(r => r.id)
+  const routineMap = Object.fromEntries(routines.map(r => [r.id, r]))
+  const orderedRoutines = orderedIds.map(id => routineMap[id]).filter(Boolean)
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+
+  const handleDragStart = useCallback((e: DragStartEvent) => {
+    setActiveId(e.active.id as number)
+  }, [])
+
+  const handleDragEnd = useCallback(async (e: DragEndEvent) => {
+    setActiveId(null)
+    const { active, over } = e
+    if (!over || active.id === over.id) return
+
+    const oldIndex = orderedIds.indexOf(active.id as number)
+    const newIndex = orderedIds.indexOf(over.id as number)
+    if (oldIndex === -1 || newIndex === -1) return
+
+    const newOrder = arrayMove(orderedIds, oldIndex, newIndex)
+    setLocalOrder(newOrder)
+
+    try {
+      await repositionRoutine(active.id as number, newIndex + 1)
+      await queryClient.invalidateQueries({ queryKey: ['template'] })
+      await queryClient.invalidateQueries({ queryKey: ['weeks', startDate] })
+    } catch {
+      setLocalOrder(null)
+    }
+  }, [orderedIds, queryClient])
+
+  const handleEdit = useCallback((routine: RoutineRow) => {
+    setEditingRoutine(routine)
+    setEditYaml(routine.yaml)
+    setSaveError(null)
+  }, [])
+
+  const handleSave = useCallback(async () => {
+    if (!editingRoutine) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      const updated = await updateRoutine(editingRoutine.id, editYaml)
+      queryClient.setQueryData(['template'], (old: RoutineRow[] | undefined) =>
+        (old ?? []).map(r => r.id === updated.id ? updated : r)
+      )
+      await queryClient.invalidateQueries({ queryKey: ['weeks', startDate] })
+      setEditingRoutine(null)
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Save failed')
+    } finally {
+      setSaving(false)
+    }
+  }, [editingRoutine, editYaml, queryClient])
+
+  const actions = (
+    <button
+      className="p-1 rounded hover:bg-base-content/10 transition-colors text-base-content/50 hover:text-base-content"
+      onClick={() => setShowItems(v => !v)}
+      title={showItems ? 'Hide items' : 'Show items'}
+    >
+      {showItems ? <Eye size={16} /> : <EyeOff size={16} />}
+    </button>
+  )
+
+  // Build day columns using week days for dates
+  const days = week?.days ?? []
+
+  return (
+    <WeekLayout actions={actions}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+      >
+        <div className="flex h-full overflow-hidden gap-2 p-4">
+            {DAY_NAMES.map((dayName, i) => {
+              const day = days[i]
+              const subHeader = day
+                ? (() => { const d = new Date(day.date + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}` })()
+                : ''
+              const dayTags = day ? day.tags : DAY_TAGS[i]
+
+              return (
+                <DayColumn key={dayName} header={dayName} subHeader={subHeader} onLabelClick={day ? () => setEditingDay(day) : undefined}>
+                  {isLoading ? (
+                    <div className="font-libertinus text-sm text-base-content/30 text-center mt-4">Loading…</div>
+                  ) : (
+                    <SortableContext items={orderedIds} strategy={verticalListSortingStrategy}>
+                      {orderedRoutines.map(routine => (
+                        <SortableRoutineCard
+                          key={routine.id}
+                          routine={routine}
+                          dayTags={dayTags}
+                          showItems={showItems}
+                          onEdit={handleEdit}
+                        />
+                      ))}
+                    </SortableContext>
+                  )}
+                </DayColumn>
+              )
+            })}
+        </div>
+
+        <DragOverlay>
+          {activeId != null && routineMap[activeId] ? (
+            <GhostCard routine={routineMap[activeId]} />
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+
+      {editingDay && (
+        <DayTagsModal
+          header={DAY_NAMES[editingDay.day_of_week - 1]}
+          dow={editingDay.day_of_week}
+          tags={editingDay.tags}
+          offers={editingDay.day_offers ?? []}
+          offerOptions={[...new Set((week?.days ?? []).flatMap(d => d.day_offers ?? []))].sort()}
+          allTags={allTags}
+          onSave={(customTags, implicit, offers) => {
+            pushRef.current?.('update_day_tags', { day_id: editingDay.id, tags: customTags })
+            pushRef.current?.('update_day_offers', { day_id: editingDay.id, offers })
+            setEditingDay(prev => prev ? { ...prev, tags: [...implicit, ...customTags], day_offers: offers } : null)
+          }}
+          onClose={() => setEditingDay(null)}
+        />
+      )}
+
+      {editingRoutine && (
+        <Modal
+          header={editingRoutine.name}
+          width="w-2xl max-w-2xl"
+          onClose={() => setEditingRoutine(null)}
+        >
+          <textarea
+            className="font-mono text-xs w-full rounded border border-base-300 bg-base-200 p-2 resize-none focus:outline-none focus:border-base-content/40"
+            rows={20}
+            value={editYaml}
+            onChange={e => setEditYaml(e.target.value)}
+            spellCheck={false}
+          />
+          {saveError && (
+            <div className="font-libertinus text-sm text-error bg-error/10 rounded px-2 py-1">{saveError}</div>
+          )}
+          <div className="flex justify-end gap-2">
+            <button
+              className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
+              onClick={() => setEditingRoutine(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="font-libertinus-sans px-3 py-1 text-sm rounded bg-base-content text-base-100 hover:opacity-80 transition-opacity disabled:opacity-40"
+              onClick={handleSave}
+              disabled={saving}
+            >
+              {saving ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </WeekLayout>
+  )
+}

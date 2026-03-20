@@ -5,6 +5,7 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.Importer
+  alias Sheetwork.TaskMover
   alias Sheetwork.Schema.{Day, Task, Tag, Week, Quote}
   alias SheetworkWeb.WeekSerializer
 
@@ -21,8 +22,21 @@ defmodule SheetworkWeb.PlannerChannel do
   @impl true
   def join("planner:" <> start_date, _params, socket) do
     debug = Application.get_env(:sheetwork, :dnd_debug, false)
+    Phoenix.PubSub.subscribe(Sheetwork.PubSub, "worksheets:changed")
     {:ok, %{debug: debug}, assign(socket, :start_date, start_date)}
   end
+
+  # Push updated week data when the template or this week changes externally
+  @impl true
+  def handle_info(%{path: path}, socket) when is_binary(path) do
+    if path == socket.assigns.start_date or path == "template" do
+      week = WeekSerializer.load_week(socket.assigns.start_date)
+      push(socket, "week_updated", %{week: WeekSerializer.week_json(week)})
+    end
+    {:noreply, socket}
+  end
+
+  def handle_info(_msg, socket), do: {:noreply, socket}
 
   # ── move_task ─────────────────────────────────────────────────────────────────
   # Payload: %{"task_id" => id, "dst_container_id" => id, "position" => int}
@@ -31,7 +45,7 @@ defmodule SheetworkWeb.PlannerChannel do
   def handle_in("move_task", %{"task_id" => task_id, "dst_container_id" => dst_container_id, "position" => position}, socket)
       when is_integer(dst_container_id) and dst_container_id > 0 do
     with {:ok, task} <- fetch_task(task_id),
-         {:ok, _} <- move_and_reorder(task, dst_container_id, position) do
+         {:ok, _} <- TaskMover.move_and_reorder(task, dst_container_id, position) do
       broadcast_and_reply(socket)
     else
       {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
@@ -183,43 +197,4 @@ defmodule SheetworkWeb.PlannerChannel do
     {:reply, {:ok, payload}, socket}
   end
 
-  # Move task to dst_container at position (1-based), then rewrite all order_keys.
-  # Uses a two-phase update to avoid unique constraint violations:
-  # Phase 1: offset existing keys by +100000 (clears the 000001-000999 range)
-  # Phase 2: assign final sequential keys into the now-clear range
-  defp move_and_reorder(task, dst_container_id, position) do
-    Repo.transaction(fn ->
-      # Phase 1: offset all existing tasks in destination (except the moved task)
-      Repo.update_all(
-        from(t in Task,
-          where: t.container_id == ^dst_container_id and is_nil(t.parent_id) and t.id != ^task.id,
-          update: [set: [order_key: fragment("(order_key::integer + 100000)::varchar")]]),
-        []
-      )
-
-      # Move the task with a safe key below the offset range
-      {:ok, task} =
-        task
-        |> Ecto.Changeset.change(container_id: dst_container_id, order_key: "000000")
-        |> Repo.update()
-
-      # Fetch others in their new (offset) order
-      others =
-        Repo.all(
-          from t in Task,
-            where: t.container_id == ^dst_container_id and is_nil(t.parent_id) and t.id != ^task.id,
-            order_by: t.order_key
-        )
-
-      pos = position |> max(1) |> min(length(others) + 1)
-      ordered = List.insert_at(others, pos - 1, task)
-
-      # Phase 2: assign final sequential keys (all < 100001, so no conflict with offset keys)
-      Enum.each(Enum.with_index(ordered, 1), fn {t, i} ->
-        Repo.update_all(from(tt in Task, where: tt.id == ^t.id), set: [order_key: Importer.order_key(i)])
-      end)
-
-      task
-    end)
-  end
 end

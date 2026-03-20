@@ -31,6 +31,7 @@ export default function WeekLayout({ children, actions }: Props) {
 
   const tab = location.pathname.endsWith('/agenda') ? 'agenda'
     : location.pathname.endsWith('/planner') ? 'planner'
+    : location.pathname.endsWith('/template') ? 'template'
     : location.pathname.endsWith('/worksheet') ? 'worksheet'
     : location.pathname.endsWith('/columns') ? 'columns'
     : location.pathname.endsWith('/admin') ? 'admin'
@@ -87,6 +88,7 @@ export default function WeekLayout({ children, actions }: Props) {
           <Link to={`/week/${startDate}/overview`} className={tabClass('overview')}>Overview</Link>
           <Link to={`/week/${startDate}/agenda`} className={tabClass('agenda')}>Agenda</Link>
           <Link to={`/week/${startDate}/planner`} className={tabClass('planner')}>Planner</Link>
+          <Link to={`/week/${startDate}/template`} className={tabClass('template')}>Template</Link>
           <Link to={`/week/${startDate}/worksheet`} className={tabClass('worksheet')}>Worksheet</Link>
           <Link to={`/week/${startDate}/admin`} className={tabClass('admin')}>Admin</Link>
         </nav>

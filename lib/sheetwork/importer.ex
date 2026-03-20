@@ -287,7 +287,7 @@ defmodule Sheetwork.Importer do
     acc ++ daily
   end
 
-  defp build_daily_routine(%{"hint_block" => name} = r, _tag_map) do
+  def build_daily_routine(%{"hint_block" => name} = r, _tag_map) do
     hints =
       List.wrap(r["hints"] || [])
       |> Enum.with_index(1)
@@ -318,7 +318,7 @@ defmodule Sheetwork.Importer do
     }
   end
 
-  defp build_daily_routine(r, tag_map) do
+  def build_daily_routine(r, tag_map) do
     tasks = build_tasks(r["items"] || [], tag_map)
 
     %Routine{
@@ -721,7 +721,7 @@ defmodule Sheetwork.Importer do
   end
 
   # Insert tasks recursively. Children share the same container_id, get parent_id set.
-  defp persist_tasks(tasks, container_id, parent_id) do
+  def persist_tasks(tasks, container_id, parent_id) do
     Enum.map(tasks, fn task ->
       {:ok, saved} =
         Repo.insert(%Task{
