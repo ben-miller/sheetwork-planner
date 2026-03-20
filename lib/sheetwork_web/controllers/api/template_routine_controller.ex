@@ -135,7 +135,9 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   def snapshots(conn, %{"dates" => dates}) when is_list(dates) do
     result = Map.new(dates, fn date_str ->
       date = Date.from_iso8601!(date_str)
-      routines = TemplateRoutines.load_for_date(date)
+      routines =
+        TemplateRoutines.load_for_date(date)
+        |> Enum.reject(&(&1.name in ["Core Habits", "Reflection"]))
       serialized = Enum.map(routines, &serialize_routine_from_struct/1)
       {date_str, serialized}
     end)
@@ -328,10 +330,17 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   # Serialize a %Routine{} struct (from snapshot deserialization or live template load).
   # This is distinct from serialize_routine/2 which takes a %Task{} with preloaded children.
   defp serialize_routine_from_struct(%Sheetwork.Schema.Routine{} = routine) do
-    items =
-      (routine.tasks || [])
-      |> Enum.sort_by(& &1.order_key)
-      |> Enum.map(&serialize_item_from_task/1)
+    tasks = (routine.tasks || []) |> Enum.sort_by(& &1.order_key)
+
+    # Synthesize a %Task{} so YamlCodec.serialize/1 can produce the YAML blob.
+    fake_task = %Task{
+      text: routine.name,
+      kind: routine.kind,
+      only_tags: routine.only_tags || [],
+      except_tags: routine.except_tags || [],
+      separator: routine.separator,
+      children: tasks
+    }
 
     %{
       id: routine.id,
@@ -339,7 +348,8 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       kind: routine.kind,
       only_tags: routine.only_tags || [],
       except_tags: routine.except_tags || [],
-      items: items
+      yaml: YamlCodec.serialize(fake_task),
+      items: Enum.map(tasks, &serialize_item_from_task/1)
     }
   end
 

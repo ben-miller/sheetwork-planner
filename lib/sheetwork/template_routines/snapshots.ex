@@ -19,16 +19,34 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
   replace it. Called after every template mutation.
   """
   def upsert_today_snapshot do
-    today = Date.utc_today()
+    upsert_snapshot_for_date(Date.utc_today())
+  end
+
+  @doc """
+  Upsert the current live template as a snapshot for the given date.
+  Used for backfilling / seeding baseline snapshots.
+  """
+  def upsert_snapshot_for_date(%Date{} = date) do
     routines_json = TemplateRoutines.load() |> serialize_for_snapshot()
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
     %RoutineTemplateSnapshot{}
-    |> RoutineTemplateSnapshot.changeset(%{valid_from: today, snapshot: routines_json})
+    |> RoutineTemplateSnapshot.changeset(%{valid_from: date, snapshot: routines_json})
     |> Repo.insert(
       on_conflict: [set: [snapshot: routines_json, updated_at: now]],
       conflict_target: :valid_from
     )
+  end
+
+  @doc """
+  Seed a baseline snapshot at `valid_from = ~D[2020-01-01]` using the current
+  live template, only if no snapshot already covers that date. Run from migrations
+  to ensure past days always have an applicable snapshot.
+  """
+  def seed_baseline do
+    baseline_date = ~D[2020-01-01]
+    existing = from(s in RoutineTemplateSnapshot, where: s.valid_from <= ^baseline_date) |> Repo.one()
+    if is_nil(existing), do: upsert_snapshot_for_date(baseline_date), else: :already_seeded
   end
 
   @doc """

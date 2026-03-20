@@ -152,6 +152,7 @@ export default function TemplatePage() {
   const [itemsMode, setItemsMode] = useState<'hidden' | 'filtered' | 'all'>('hidden')
   const [addingColumn, setAddingColumn] = useState<number | null>(null)
   const [editingRoutine, setEditingRoutine] = useState<RoutineRow | null>(null)
+  const [editReadOnly, setEditReadOnly] = useState(false)
   const [editYaml, setEditYaml] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -191,7 +192,15 @@ export default function TemplatePage() {
 
   const handleEdit = useCallback((routine: RoutineRow) => {
     setEditingRoutine(routine)
+    setEditReadOnly(false)
     setEditYaml(routine.yaml)
+    setSaveError(null)
+  }, [])
+
+  const handleView = useCallback((routine: RoutineRow) => {
+    setEditingRoutine(routine)
+    setEditReadOnly(true)
+    setEditYaml(routine.yaml ?? '')
     setSaveError(null)
   }, [])
 
@@ -287,6 +296,7 @@ export default function TemplatePage() {
                         name={coreTask.name}
                         visible={true}
                         draggable={false}
+                        onClick={() => handleView(coreTask)}
                       >
                         <RoutineItems routine={coreTask} dayTags={dayTags} itemsMode={itemsMode === 'all' ? 'all' : 'hidden'} />
                       </RoutineCard>
@@ -299,6 +309,7 @@ export default function TemplatePage() {
                           name={routine.name}
                           visible={isVisible(routine, dayTags)}
                           draggable={false}
+                          onClick={() => handleView(routine)}
                         >
                           <RoutineItems routine={routine} dayTags={dayTags} itemsMode={itemsMode} />
                         </RoutineCard>
@@ -384,44 +395,56 @@ export default function TemplatePage() {
           onClose={() => setEditingRoutine(null)}
         >
           <textarea
-            className="font-mono text-xs w-full rounded border border-base-300 bg-base-200 p-2 resize-none focus:outline-none focus:border-base-content/40"
+            className={`font-mono text-xs w-full rounded border border-base-300 p-2 resize-none focus:outline-none ${editReadOnly ? 'bg-base-200/50 text-base-content/60 cursor-default focus:border-base-300' : 'bg-base-200 focus:border-base-content/40'}`}
             rows={20}
             value={editYaml}
-            onChange={e => setEditYaml(e.target.value)}
+            onChange={editReadOnly ? undefined : e => setEditYaml(e.target.value)}
+            readOnly={editReadOnly}
             spellCheck={false}
           />
           {saveError && (
             <div className="font-libertinus text-sm text-error bg-error/10 rounded px-2 py-1">{saveError}</div>
           )}
-          <div className="flex justify-between gap-2">
-            <button
-              className="font-libertinus-sans px-3 py-1 text-sm rounded border border-error/40 text-error hover:bg-error/10 transition-colors"
-              onClick={() => confirm(async () => {
-                await deleteRoutine(editingRoutine!.id)
-                queryClient.setQueryData(['template'], (old: { routines: RoutineRow[]; core_task: RoutineRow | null } | undefined) =>
-                  old ? { ...old, routines: old.routines.filter(r => r.id !== editingRoutine!.id) } : old
-                )
-                setEditingRoutine(null)
-              })}
-            >
-              Delete
-            </button>
-            <div className="flex gap-2">
-            <button
-              className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
-              onClick={() => setEditingRoutine(null)}
-            >
-              Cancel
-            </button>
-            <button
-              className="font-libertinus-sans px-3 py-1 text-sm rounded bg-base-content text-base-100 hover:opacity-80 transition-opacity disabled:opacity-40"
-              onClick={handleSave}
-              disabled={saving}
-            >
-              {saving ? 'Saving…' : 'Save'}
-            </button>
+          {editReadOnly ? (
+            <div className="flex justify-end">
+              <button
+                className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
+                onClick={() => setEditingRoutine(null)}
+              >
+                Close
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="flex justify-between gap-2">
+              <button
+                className="font-libertinus-sans px-3 py-1 text-sm rounded border border-error/40 text-error hover:bg-error/10 transition-colors"
+                onClick={() => confirm(async () => {
+                  await deleteRoutine(editingRoutine!.id)
+                  queryClient.setQueryData(['template'], (old: { routines: RoutineRow[]; core_task: RoutineRow | null } | undefined) =>
+                    old ? { ...old, routines: old.routines.filter(r => r.id !== editingRoutine!.id) } : old
+                  )
+                  setEditingRoutine(null)
+                })}
+              >
+                Delete
+              </button>
+              <div className="flex gap-2">
+                <button
+                  className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
+                  onClick={() => setEditingRoutine(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="font-libertinus-sans px-3 py-1 text-sm rounded bg-base-content text-base-100 hover:opacity-80 transition-opacity disabled:opacity-40"
+                  onClick={handleSave}
+                  disabled={saving}
+                >
+                  {saving ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+            </div>
+          )}
         </Modal>
       )}
       {confirmModal}
