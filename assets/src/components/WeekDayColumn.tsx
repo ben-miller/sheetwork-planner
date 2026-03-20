@@ -35,8 +35,8 @@ export function WeekDayColumn({
       >
         <span
           className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline
-            ${onLabelClick && !isPast ? 'cursor-pointer hover:text-base-content/70' : ''}`}
-          onClick={isPast ? undefined : onLabelClick}
+            ${onLabelClick ? 'cursor-pointer hover:text-base-content/70' : ''}`}
+          onClick={onLabelClick}
         >
           <span className="flex-1 text-center">{header}</span>
           {subHeader && (
