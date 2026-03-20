@@ -113,21 +113,57 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
 
   # PUT /api/template/routines/:id/position
   # Payload: %{"position" => int}
+  # `position` is 1-based among the *visible* routines (Core Habits excluded).
+  # We translate it to an absolute position before calling move_and_reorder.
   def reposition(conn, %{"id" => id_str, "position" => position}) when is_integer(position) do
-    with {:ok, task} <- fetch_template_task(id_str),
-         {:ok, _} <- TaskMover.move_and_reorder(task, task.container_id, position) do
-      Snapshots.upsert_today_snapshot()
-      Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
-      json(conn, %{ok: true})
+    with {:ok, task} <- fetch_template_task(id_str) do
+      abs_position = visible_to_absolute_position(task, position)
+      with {:ok, _} <- TaskMover.move_and_reorder(task, task.container_id, abs_position) do
+        Snapshots.upsert_today_snapshot()
+        Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
+        json(conn, %{ok: true})
+      else
+        {:error, :not_found} ->
+          conn |> put_status(404) |> json(%{error: "Routine not found"})
+
+        {:error, :not_in_template} ->
+          conn |> put_status(403) |> json(%{error: "Task is not in the routine template"})
+
+        {:error, reason} ->
+          conn |> put_status(422) |> json(%{error: inspect(reason)})
+      end
     else
       {:error, :not_found} ->
         conn |> put_status(404) |> json(%{error: "Routine not found"})
 
       {:error, :not_in_template} ->
         conn |> put_status(403) |> json(%{error: "Task is not in the routine template"})
+    end
+  end
 
-      {:error, reason} ->
-        conn |> put_status(422) |> json(%{error: inspect(reason)})
+  # Translate a 1-based visible position (Core Habits excluded) to a
+  # 1-based absolute position among all root tasks (as used by move_and_reorder).
+  defp visible_to_absolute_position(%Task{id: task_id, container_id: container_id}, visible_pos) do
+    excluded = ["Core Habits"]
+
+    others =
+      Repo.all(
+        from t in Task,
+          where: t.container_id == ^container_id and is_nil(t.parent_id) and t.id != ^task_id,
+          order_by: t.order_key,
+          select: %{text: t.text}
+      )
+
+    # Build a list of 1-based absolute positions for each visible (non-excluded) task in others.
+    visible_abs_positions =
+      others
+      |> Enum.with_index(1)
+      |> Enum.reject(fn {t, _} -> t.text in excluded end)
+      |> Enum.map(fn {_, abs} -> abs end)
+
+    case Enum.at(visible_abs_positions, visible_pos - 1) do
+      nil -> length(others) + 1  # beyond end — append after all others
+      abs -> abs
     end
   end
 
@@ -137,7 +173,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       date = Date.from_iso8601!(date_str)
       routines =
         TemplateRoutines.load_for_date(date)
-        |> Enum.reject(&(&1.name in ["Core Habits", "Reflection"]))
+        |> Enum.reject(&(&1.name == "Core Habits"))
       serialized = Enum.map(routines, &serialize_routine_from_struct/1)
       {date_str, serialized}
     end)
@@ -167,7 +203,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
 
         root_tasks =
           all_roots
-          |> Enum.reject(&(&1.text in ["Core Habits", "Reflection"]))
+          |> Enum.reject(&(&1.text == "Core Habits"))
           |> Enum.sort_by(& &1.order_key)
 
         {template, container_id, root_tasks, core_habits_task}

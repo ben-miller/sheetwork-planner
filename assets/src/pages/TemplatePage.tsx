@@ -188,7 +188,7 @@ export default function TemplatePage() {
     } catch {
       setLocalOrder(null)
     }
-  }, [orderedIds, queryClient])
+  }, [orderedIds, queryClient, startDate])
 
   const handleEdit = useCallback((routine: RoutineRow) => {
     setEditingRoutine(routine)

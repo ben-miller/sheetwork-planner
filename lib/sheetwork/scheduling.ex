@@ -57,7 +57,7 @@ defmodule Sheetwork.Scheduling do
 
   - Builds day_tag_set from day.tags
   - Sorts routines by position (fixes task ordering bug), filters by tags
-  - Skips "Core Habits" and "Reflection" routines
+  - Skips "Core Habits" routine
   - For each routine: filters tasks by tags + only_insert, expands :slot tasks
   - Pre-computes agenda_items and slot_order from pre-expansion raw tasks
   - Filters reflection_prompts by day tags
@@ -73,7 +73,7 @@ defmodule Sheetwork.Scheduling do
     filtered_routines =
       day.schedule.routines
       |> Enum.sort_by(& &1.position)
-      |> Enum.reject(&(&1.name in ["Core Habits", "Reflection"]))
+      |> Enum.reject(&(&1.name == "Core Habits"))
       |> Enum.filter(&matches_tags?(&1, day_tag_set))
 
     tag_filtered_tasks =

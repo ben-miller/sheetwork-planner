@@ -150,11 +150,11 @@ defmodule Sheetwork.SchedulingTest do
       assert "Morning" in names
     end
 
-    test "Reflection routine excluded" do
+    test "Reflection routine included (no special treatment)" do
       refl = make_routine(%{name: "Reflection", position: 1})
       day = make_day(%{schedule: %DailySchedule{id: nil, routines: [refl]}})
       rd = Scheduling.resolve_day(day)
-      assert rd.routines == []
+      assert Enum.map(rd.routines, & &1.name) == ["Reflection"]
     end
 
     test "routine filtered out when day tags don't match only_tags" do
