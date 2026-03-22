@@ -23,7 +23,7 @@ import { evaluateRequires, tryEvaluateRequires } from '../lib/requiresExpr'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; satisfies: string[]; applies: string[]; requires: string | null; prefers: string[] }
+type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; appointment?: boolean; satisfies: string[]; applies: string[]; requires: string | null; prefers: string[] }
 type Slot = { id: string; containerId: number; label: string; items: SlotItem[]; offers: string[] }
 type AgendaItem = { text: string; bold: boolean }
 type DayCol = { id: string; dayId: number | null; header: string; subHeader?: string; date?: string; slots: Slot[]; tags: string[]; dayOffers: string[]; agendaItems: AgendaItem[] }
@@ -34,10 +34,10 @@ const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 
 
 
-function sortedItems(tasks: { id: number; container_id: number; order_key: string; text: string | null; important?: boolean; satisfies?: string[]; applies?: string[]; requires?: string | null; prefers?: string[] }[], prefix: string): SlotItem[] {
+function sortedItems(tasks: { id: number; container_id: number; order_key: string; text: string | null; important?: boolean; appointment?: boolean; satisfies?: string[]; applies?: string[]; requires?: string | null; prefers?: string[] }[], prefix: string): SlotItem[] {
   return [...tasks]
     .sort((a, b) => a.order_key.localeCompare(b.order_key))
-    .map(t => ({ id: `${prefix}:${t.order_key}`, taskId: t.id, containerId: t.container_id, text: t.text ?? '', important: t.important, satisfies: t.satisfies ?? [], applies: t.applies ?? [], requires: t.requires ?? null, prefers: t.prefers ?? [] }))
+    .map(t => ({ id: `${prefix}:${t.order_key}`, taskId: t.id, containerId: t.container_id, text: t.text ?? '', important: t.important, appointment: t.appointment, satisfies: t.satisfies ?? [], applies: t.applies ?? [], requires: t.requires ?? null, prefers: t.prefers ?? [] }))
 }
 
 // ── Slot matching ──────────────────────────────────────────────────────────────
@@ -241,7 +241,17 @@ function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions, allTag
         <RequiresInput value={draft.requires} options={offerOptions} error={requiresError} onChange={v => setDraft(d => ({ ...d, requires: v }))} />
       </div>
       <TagPicker label="Prefers" values={draft.prefers} options={offerOptions} onChange={v => setDraft(d => ({ ...d, prefers: v }))} />
-      <div className="flex justify-end pt-1">
+      <div className="flex items-center justify-between pt-1">
+        <div className="flex gap-4">
+          <label className="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" checked={!!draft.important} onChange={e => setDraft(d => ({ ...d, important: e.target.checked }))} className="checkbox checkbox-sm" />
+            <span className="text-sm font-libertinus-sans font-medium">Important</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" checked={!!draft.appointment} onChange={e => setDraft(d => ({ ...d, appointment: e.target.checked }))} className="checkbox checkbox-sm" />
+            <span className="text-sm font-libertinus-sans font-medium">Appointment</span>
+          </label>
+        </div>
         <button onClick={dismiss} disabled={!!requiresError} className="px-3 py-1 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
       </div>
     </Modal>
@@ -285,7 +295,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
           <div className="flex flex-col gap-1">
             {slot.items.map(item => (
               <div key={item.id} onMouseEnter={() => onHoverItem(item.id)} onMouseLeave={() => onHoverItem(null)} onClick={() => onEditItem(item)}>
-                <SortableTaskItem id={item.id} text={item.text} important={item.important} disabled={isExcluded} />
+                <SortableTaskItem id={item.id} text={item.text} important={item.important} appointment={item.appointment} disabled={isExcluded} />
               </div>
             ))}
             {phantom && <DropPlaceholder text={phantom.text} />}
@@ -447,7 +457,7 @@ export default function WeekColumnsPage() {
         items: slot.items.map(it => it.id === updated.id ? updated : it),
       })),
     })))
-    pushRef.current?.('update_task', { task_id: updated.taskId, text: updated.text, satisfies: updated.satisfies, applies: updated.applies, requires: updated.requires, prefers: updated.prefers })
+    pushRef.current?.('update_task', { task_id: updated.taskId, text: updated.text, satisfies: updated.satisfies, applies: updated.applies, requires: updated.requires, prefers: updated.prefers, important: updated.important ?? false, appointment: updated.appointment ?? false })
   }
 
   function deleteTask(itemId: string) {
@@ -632,7 +642,7 @@ export default function WeekColumnsPage() {
 
       </WeekLayout>
       <DragOverlay>
-        {activeItem && <TaskCard text={activeItem.text} important={activeItem.important} ghost />}
+        {activeItem && <TaskCard text={activeItem.text} important={activeItem.important} appointment={activeItem.appointment} ghost />}
       </DragOverlay>
       {(() => {
         const slotOfferOptions = [...new Set(cols.flatMap(col => col.slots.flatMap(s => s.offers)).filter(o => o !== '*'))].sort()

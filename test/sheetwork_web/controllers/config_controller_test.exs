@@ -2,10 +2,14 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   use SheetworkWeb.ConnCase, async: false
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.SlotTrack
+  alias Sheetwork.Schema.{SlotTrack, SchedulingTarget}
 
   defp insert_track!(attrs) do
-    Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", tags: [], offers: [], important: false}, attrs)))
+    Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", offers: []}, attrs)))
+  end
+
+  defp insert_target!(attrs) do
+    Repo.insert!(struct(SchedulingTarget, attrs))
   end
 
   # ── GET /api/slot-registry ────────────────────────────────────────────────────
@@ -20,7 +24,7 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
     test "returns label, scope, offers for each slot_track", %{conn: conn} do
       Repo.delete_all(SlotTrack)
       insert_track!(%{name: "shibuya_am", display_name: "Shibuya AM", scope: "day", offers: ["in-shibuya", "morning"]})
-      insert_track!(%{name: "errands", display_name: "Errands", scope: "week", tags: ["errands"], important: true})
+      insert_track!(%{name: "inbox", display_name: "Inbox", scope: "week"})
 
       conn = get(conn, "/api/slot-registry")
       reg = json_response(conn, 200)["slot_registry"]
@@ -29,23 +33,11 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       assert reg["shibuya_am"]["scope"] == "day"
       assert reg["shibuya_am"]["offers"] == ["in-shibuya", "morning"]
 
-      assert reg["errands"]["label"] == "Errands"
-      assert reg["errands"]["scope"] == "week"
-      assert reg["errands"]["tags"] == ["errands"]
-      assert reg["errands"]["important"] == true
+      assert reg["inbox"]["label"] == "Inbox"
+      assert reg["inbox"]["scope"] == "week"
     end
 
-    test "returns target when set", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "chores", display_name: "Chores", scope: "week", tags: ["chores"], target: "2-8"})
-
-      conn = get(conn, "/api/slot-registry")
-      reg = json_response(conn, 200)["slot_registry"]
-
-      assert reg["chores"]["target"] == "2-8"
-    end
-
-    test "omits target key when target is nil", %{conn: conn} do
+    test "omits target and tags (those belong to scheduling_targets)", %{conn: conn} do
       Repo.delete_all(SlotTrack)
       insert_track!(%{name: "outings", display_name: "Outings", scope: "day"})
 
@@ -53,6 +45,8 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       reg = json_response(conn, 200)["slot_registry"]
 
       refute Map.has_key?(reg["outings"], "target")
+      refute Map.has_key?(reg["outings"], "tags")
+      refute Map.has_key?(reg["outings"], "important")
     end
 
     test "returns nil label when display_name not set", %{conn: conn} do
@@ -84,20 +78,14 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       assert track.offers == ["at-gym"]
     end
 
-    test "updates tags, target, important", %{conn: conn} do
+    test "returns 422 when label is blank", %{conn: conn} do
       Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "errands", scope: "week"})
+      insert_track!(%{name: "morning_tasks", scope: "day"})
 
       conn = put(conn, "/api/slot-registry", %{
-        slot_registry: %{errands: %{label: "Errands", scope: "week", tags: ["errands"], target: "3-5", important: true}}
+        slot_registry: %{morning_tasks: %{label: "", scope: "day"}}
       })
-      assert json_response(conn, 200)["ok"] == true
-
-      track = Repo.get_by!(SlotTrack, name: "errands")
-      assert track.display_name == "Errands"
-      assert track.tags == ["errands"]
-      assert track.target == "3-5"
-      assert track.important == true
+      assert json_response(conn, 422)["error"] =~ "label required"
     end
 
     test "silently ignores names not in slot_tracks", %{conn: conn} do
@@ -113,7 +101,6 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       Repo.delete_all(SlotTrack)
       insert_track!(%{name: "morning_tasks", display_name: "Morning Tasks", scope: "day", offers: ["at-home"]})
 
-      # Only send label — scope and offers absent
       conn = put(conn, "/api/slot-registry", %{
         slot_registry: %{morning_tasks: %{label: "Morning Tasks Updated"}}
       })
@@ -128,24 +115,22 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   # ── GET /api/default-slot-targets ─────────────────────────────────────────────
 
   describe "GET /api/default-slot-targets" do
-    test "returns tags, target, important for each slot_track", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "chores", scope: "week", tags: ["chores"], target: "2-8"})
-      insert_track!(%{name: "dance-practice", scope: "week", tags: ["dance-practice"], target: "1", important: true})
+    test "returns label and target for each scheduling_target", %{conn: conn} do
+      Repo.delete_all(SchedulingTarget)
+      insert_target!(%{name: "chores", display_name: "Chores", target: "2-8"})
+      insert_target!(%{name: "dance-practice", display_name: "Dance Practice", target: "1"})
 
       conn = get(conn, "/api/default-slot-targets")
       targets = json_response(conn, 200)["default_slot_targets"]
 
-      assert targets["chores"]["tags"] == ["chores"]
+      assert targets["chores"]["label"] == "Chores"
       assert targets["chores"]["target"] == "2-8"
-      assert targets["chores"]["important"] == false
-
-      assert targets["dance-practice"]["important"] == true
+      assert targets["dance-practice"]["label"] == "Dance Practice"
     end
 
     test "omits target key when nil", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "inbox", scope: "week"})
+      Repo.delete_all(SchedulingTarget)
+      insert_target!(%{name: "inbox"})
 
       conn = get(conn, "/api/default-slot-targets")
       targets = json_response(conn, 200)["default_slot_targets"]
@@ -157,30 +142,28 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   # ── PUT /api/default-slot-targets ─────────────────────────────────────────────
 
   describe "PUT /api/default-slot-targets" do
-    test "updates tags, target, important", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "japanese", scope: "week"})
+    test "updates label", %{conn: conn} do
+      Repo.delete_all(SchedulingTarget)
+      insert_target!(%{name: "japanese"})
 
       conn = put(conn, "/api/default-slot-targets", %{
-        default_slot_targets: %{japanese: %{tags: ["japanese"], important: true}}
+        default_slot_targets: %{japanese: %{label: "Japanese Study"}}
       })
       assert json_response(conn, 200)["ok"] == true
 
-      track = Repo.get_by!(SlotTrack, name: "japanese")
-      assert track.tags == ["japanese"]
-      assert track.important == true
+      assert Repo.get_by!(SchedulingTarget, name: "japanese").display_name == "Japanese Study"
     end
 
     test "updates target as string", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "chores", scope: "week"})
+      Repo.delete_all(SchedulingTarget)
+      insert_target!(%{name: "chores"})
 
       conn = put(conn, "/api/default-slot-targets", %{
-        default_slot_targets: %{chores: %{tags: ["chores"], target: "2-8"}}
+        default_slot_targets: %{chores: %{label: "Chores", target: "2-8"}}
       })
       assert json_response(conn, 200)["ok"] == true
 
-      assert Repo.get_by!(SlotTrack, name: "chores").target == "2-8"
+      assert Repo.get_by!(SchedulingTarget, name: "chores").target == "2-8"
     end
   end
 

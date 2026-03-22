@@ -8,10 +8,7 @@ defmodule Sheetwork.Schema.SlotTrack do
     field :name,         :string
     field :display_name, :string
     field :scope,        :string, default: "day"
-    field :tags,         {:array, :string}, default: []
     field :offers,       {:array, :string}, default: []
-    field :target,       :string
-    field :important,    :boolean, default: false
 
     has_many :containers, Container
 
@@ -22,8 +19,8 @@ defmodule Sheetwork.Schema.SlotTrack do
 
   def changeset(slot_track, attrs) do
     slot_track
-    |> cast(attrs, [:name, :display_name, :scope, :tags, :offers, :target, :important])
-    |> validate_required([:name, :scope])
+    |> cast(attrs, [:name, :display_name, :scope, :offers])
+    |> validate_required([:name, :display_name, :scope])
     |> validate_inclusion(:scope, ["day", "week"])
     |> unique_constraint(:name)
   end

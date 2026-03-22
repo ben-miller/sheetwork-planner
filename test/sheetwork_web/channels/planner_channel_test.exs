@@ -121,6 +121,28 @@ defmodule SheetworkWeb.PlannerChannelTest do
       assert updated.text == "Updated"
       assert updated.satisfies == ["movie"]
     end
+
+    test "sets important flag to true", %{inbox_task: task} do
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "update_task", %{"task_id" => task.id, "important" => true})
+      assert_reply ref, :ok, %{week: _}
+      assert Repo.get!(Task, task.id).important == true
+    end
+
+    test "clears important flag", %{inbox_task: task} do
+      Repo.update_all(from(t in Task, where: t.id == ^task.id), set: [important: true])
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "update_task", %{"task_id" => task.id, "important" => false})
+      assert_reply ref, :ok, %{week: _}
+      assert Repo.get!(Task, task.id).important == false
+    end
+
+    test "sets appointment flag to true", %{inbox_task: task} do
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "update_task", %{"task_id" => task.id, "appointment" => true})
+      assert_reply ref, :ok, %{week: _}
+      assert Repo.get!(Task, task.id).appointment == true
+    end
   end
 
   describe "move_task" do

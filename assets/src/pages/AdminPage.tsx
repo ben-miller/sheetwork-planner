@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchWeeks, createWeek } from '../api/weeks'
-import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags, fetchDefaultQuote, saveDefaultQuote, fetchSlotRegistry, saveSlotRegistry } from '../api/config'
+import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags, fetchDefaultQuote, saveDefaultQuote, fetchSlotRegistry, saveSlotRegistry, fetchDefaultSlotTargets, saveDefaultSlotTargets } from '../api/config'
 import type { WeekSummary } from '../types'
 import { TagPicker } from '../components/TagPicker'
 import WeekLayout from '../components/WeekLayout'
@@ -29,13 +29,14 @@ function nextMonday(): string {
 
 // ── DefaultSection wrapper ────────────────────────────────────────────────────
 
-function DefaultSection({ title, description, view, editor, onEditStart, onSave }: {
+function DefaultSection({ title, description, view, editor, onEditStart, onSave, canSave = true }: {
   title: string
   description?: string
   view: React.ReactNode
   editor: React.ReactNode
   onEditStart: () => void
   onSave: () => Promise<void>
+  canSave?: boolean
 }) {
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -69,8 +70,8 @@ function DefaultSection({ title, description, view, editor, onEditStart, onSave 
         <>
           {editor}
           <div className="mt-3 flex items-center gap-3">
-            <button onClick={() => setConfirming(true)}
-              className="text-sm font-medium hover:text-base-content">Save</button>
+            <button onClick={() => setConfirming(true)} disabled={!canSave}
+              className="text-sm font-medium hover:text-base-content disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
             <button onClick={handleCancel}
               className="text-sm text-base-content/40 hover:text-base-content">Cancel</button>
           </div>
@@ -143,37 +144,22 @@ function DayTagsView({ tags }: { tags: Record<string, string[]> }) {
 // ── Unified Slot Registry Editor ──────────────────────────────────────────────
 
 type RegistryRow = {
-  key: string; label: string; scope: 'day' | 'week'
-  offers: string; tags: string; target: string; important: boolean
+  key: string; label: string; scope: 'day' | 'week'; offers: string
 }
 
 function registryFromData(data: Record<string, unknown>): RegistryRow[] {
   return Object.entries(data).map(([key, cfg]) => {
     const c = cfg as Record<string, unknown>
     const offers = (c.offers as string[] | undefined) ?? []
-    const tags = (c.tags as string[] | undefined) ?? []
     const scope = (c.scope as string | undefined) === 'week' ? 'week' : 'day'
-    return {
-      key, label: String(c.label ?? ''), scope,
-      offers: offers.join(' '), tags: tags.join(' '),
-      target: c.target != null ? String(c.target) : '',
-      important: Boolean(c.important),
-    }
+    return { key, label: String(c.label ?? ''), scope, offers: offers.join(' ') }
   })
 }
 
 function registryToData(rows: RegistryRow[]): Record<string, unknown> {
   return Object.fromEntries(rows.map(r => {
     const offers = r.offers.trim().split(/\s+/).filter(Boolean)
-    const tags = r.tags.trim().split(/\s+/).filter(Boolean)
-    const targetStr = r.target.trim()
-    const targetNum = Number(targetStr)
-    const target = targetStr === '' ? undefined
-      : (!isNaN(targetNum) && String(targetNum) === targetStr ? targetNum : targetStr)
-    const entry: Record<string, unknown> = { label: r.label, scope: r.scope, offers, tags }
-    if (target !== undefined) entry.target = target
-    if (r.important) entry.important = true
-    return [r.key, entry]
+    return [r.key, { label: r.label, scope: r.scope, offers }]
   }))
 }
 
@@ -191,16 +177,11 @@ function SlotRegistryView({ data }: { data: Record<string, unknown> }) {
             {(rows as [string, unknown][]).map(([key, cfg]) => {
               const c = cfg as Record<string, unknown>
               const offers = (c.offers as string[] | undefined) ?? []
-              const tags = (c.tags as string[] | undefined) ?? []
-              const target = c.target != null ? String(c.target) : ''
               return (
                 <div key={key} className="flex gap-3 text-sm items-baseline flex-wrap">
                   <span className="font-mono text-base-content/60 w-32 shrink-0">{key}</span>
                   <span className="w-32 shrink-0">{String(c.label ?? '')}</span>
-                  <span className="w-3 shrink-0 text-xs text-base-content/40">{Boolean(c.important) ? '★' : ''}</span>
                   {offers.length > 0 && <div className="flex flex-wrap gap-1">{offers.map(o => <TagChip key={o} label={o} />)}</div>}
-                  {tags.length > 0 && <div className="flex flex-wrap gap-1">{tags.map(t => <TagChip key={t} label={t} />)}</div>}
-                  {target && <span className="text-base-content/40 tabular-nums text-xs">{target}</span>}
                 </div>
               )
             })}
@@ -211,25 +192,123 @@ function SlotRegistryView({ data }: { data: Record<string, unknown> }) {
   )
 }
 
-function SlotRegistryEditor({ data, onChange }: { data: Record<string, unknown>; onChange: (d: Record<string, unknown>) => void }) {
+function SlotRegistryEditor({ data, onChange, onValidChange }: { data: Record<string, unknown>; onChange: (d: Record<string, unknown>) => void; onValidChange?: (valid: boolean) => void }) {
   const [rows, setRows] = useState<RegistryRow[]>(() => registryFromData(data))
 
-  const update = (next: RegistryRow[]) => { setRows(next); onChange(registryToData(next)) }
+  const update = (next: RegistryRow[]) => {
+    setRows(next)
+    onChange(registryToData(next))
+    onValidChange?.(next.every(r => r.label.trim() !== ''))
+  }
   const remove = (i: number) => update(rows.filter((_, j) => j !== i))
-  const add = () => update([...rows, { key: '', label: '', scope: 'day', offers: '', tags: '', target: '', important: false }])
+  const add = () => update([...rows, { key: '', label: '', scope: 'day', offers: '' }])
   const set = (i: number, patch: Partial<RegistryRow>) =>
     update(rows.map((r, j) => j === i ? { ...r, ...patch } : r))
 
+  const COLS = '8rem 9rem 1fr auto'
+
+  const renderGrid = (scopeRows: RegistryRow[]) => (
+    <div className="grid gap-1 items-center" style={{ gridTemplateColumns: COLS }}>
+      <span className="text-xs font-medium text-base-content/40 pb-1">Key</span>
+      <span className="text-xs font-medium text-base-content/40 pb-1">Label</span>
+      <span className="text-xs font-medium text-base-content/40 pb-1">Offers</span>
+      <span />
+      {scopeRows.map((r) => {
+        const i = rows.indexOf(r)
+        return (
+          <>
+            <input key={`k${i}`} value={r.key} onChange={e => set(i, { key: e.target.value })}
+              className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
+            <input key={`l${i}`} value={r.label} onChange={e => set(i, { label: e.target.value })}
+              className={`border rounded px-2 py-1 text-sm bg-base-100 outline-none focus:border-base-content/40 ${r.label.trim() === '' ? 'border-error' : 'border-base-300'}`} />
+            <input key={`o${i}`} value={r.offers} onChange={e => set(i, { offers: e.target.value })}
+              className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
+            <button key={`d${i}`} onClick={() => remove(i)}
+              className="text-base-content/30 hover:text-error text-lg leading-none px-1">×</button>
+          </>
+        )
+      })}
+    </div>
+  )
+
+  const dayRows = rows.filter(r => r.scope === 'day')
+  const weekRows = rows.filter(r => r.scope === 'week')
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <p className="text-xs font-medium text-base-content/40 mb-1">Day slots</p>
+        {renderGrid(dayRows)}
+        <button onClick={() => update([...rows, { key: '', label: '', scope: 'day', offers: '' }])}
+          className="mt-1 text-xs text-base-content/40 hover:text-base-content">+ Add day slot</button>
+      </div>
+      <div>
+        <p className="text-xs font-medium text-base-content/40 mb-1">Week slots</p>
+        {renderGrid(weekRows)}
+        <button onClick={() => update([...rows, { key: '', label: '', scope: 'week', offers: '' }])}
+          className="mt-1 text-xs text-base-content/40 hover:text-base-content">+ Add week slot</button>
+      </div>
+    </div>
+  )
+}
+
+// ── Scheduling Targets Editor ─────────────────────────────────────────────────
+
+type TargetRow = { key: string; label: string; target: string }
+
+function targetsFromData(data: Record<string, unknown>): TargetRow[] {
+  return Object.entries(data).map(([key, cfg]) => {
+    const c = cfg as Record<string, unknown>
+    return {
+      key,
+      label: c.label != null ? String(c.label) : '',
+      target: c.target != null ? String(c.target) : '',
+    }
+  })
+}
+
+function targetsToData(rows: TargetRow[]): Record<string, unknown> {
+  return Object.fromEntries(rows.map(r => {
+    const entry: Record<string, unknown> = { label: r.label }
+    if (r.target.trim() !== '') entry.target = r.target.trim()
+    return [r.key, entry]
+  }))
+}
+
+function SchedulingTargetsView({ data }: { data: Record<string, unknown> }) {
+  const entries = Object.entries(data)
+  if (!entries.length) return <p className="text-sm text-base-content/30 italic">(none)</p>
+  return (
+    <div className="grid w-fit gap-y-0.5 gap-x-3 items-center" style={{ gridTemplateColumns: '8rem 1fr auto' }}>
+      {entries.map(([key, cfg]) => {
+        const c = cfg as Record<string, unknown>
+        const label = c.label != null ? String(c.label) : ''
+        const target = c.target != null ? String(c.target) : ''
+        return (
+          <>
+            <span key={`k-${key}`} className="font-mono text-sm text-base-content/60 self-center">{key}</span>
+            <span key={`l-${key}`} className="text-sm self-center">{label}</span>
+            <span key={`v-${key}`} className="text-base-content/40 tabular-nums text-xs self-center">{target}</span>
+          </>
+        )
+      })}
+    </div>
+  )
+}
+
+function SchedulingTargetsEditor({ data, onChange }: { data: Record<string, unknown>; onChange: (d: Record<string, unknown>) => void }) {
+  const [rows, setRows] = useState<TargetRow[]>(() => targetsFromData(data))
+
+  const update = (next: TargetRow[]) => { setRows(next); onChange(targetsToData(next)) }
+  const remove = (i: number) => update(rows.filter((_, j) => j !== i))
+  const set = (i: number, patch: Partial<TargetRow>) => update(rows.map((r, j) => j === i ? { ...r, ...patch } : r))
+
   return (
     <div>
-      <div className="grid gap-1 items-center" style={{ gridTemplateColumns: '8rem 9rem 3.5rem 8rem 8rem 3.5rem auto auto' }}>
+      <div className="grid gap-1 items-center" style={{ gridTemplateColumns: '8rem 9rem 6rem auto' }}>
         <span className="text-xs font-medium text-base-content/40 pb-1">Key</span>
         <span className="text-xs font-medium text-base-content/40 pb-1">Label</span>
-        <span className="text-xs font-medium text-base-content/40 pb-1">Scope</span>
-        <span className="text-xs font-medium text-base-content/40 pb-1">Offers</span>
-        <span className="text-xs font-medium text-base-content/40 pb-1">Tags</span>
         <span className="text-xs font-medium text-base-content/40 pb-1">Target</span>
-        <span className="text-xs font-medium text-base-content/40 pb-1 text-center">Imp.</span>
         <span />
         {rows.map((r, i) => (
           <>
@@ -237,29 +316,15 @@ function SlotRegistryEditor({ data, onChange }: { data: Record<string, unknown>;
               className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
             <input key={`l${i}`} value={r.label} onChange={e => set(i, { label: e.target.value })}
               className="border border-base-300 rounded px-2 py-1 text-sm bg-base-100 outline-none focus:border-base-content/40" />
-            <select key={`s${i}`} value={r.scope} onChange={e => set(i, { scope: e.target.value as 'day' | 'week' })}
-              className="border border-base-300 rounded px-2 py-1 text-sm bg-base-100 outline-none focus:border-base-content/40">
-              <option value="day">day</option>
-              <option value="week">week</option>
-            </select>
-            <input key={`o${i}`} value={r.offers} onChange={e => set(i, { offers: e.target.value })}
-              placeholder="in-shibuya morning"
-              className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
-            <input key={`tg${i}`} value={r.tags} onChange={e => set(i, { tags: e.target.value })}
-              placeholder="chores errands"
-              className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
             <input key={`tr${i}`} value={r.target} onChange={e => set(i, { target: e.target.value })}
               className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
-            <div key={`imp${i}`} className="flex justify-center">
-              <input type="checkbox" checked={r.important} onChange={e => set(i, { important: e.target.checked })}
-                className="checkbox checkbox-xs" />
-            </div>
             <button key={`d${i}`} onClick={() => remove(i)}
               className="text-base-content/30 hover:text-error text-lg leading-none px-1">×</button>
           </>
         ))}
       </div>
-      <button onClick={add} className="mt-2 text-xs text-base-content/40 hover:text-base-content">+ Add slot</button>
+      <button onClick={() => update([...rows, { key: '', label: '', target: '' }])}
+        className="mt-2 text-xs text-base-content/40 hover:text-base-content">+ Add target</button>
     </div>
   )
 }
@@ -314,12 +379,15 @@ export default function AdminPage() {
   const { data: defaultTags } = useQuery({ queryKey: ['default-day-tags'], queryFn: fetchDefaultDayTags })
   const { data: defaultQuote } = useQuery({ queryKey: ['default-quote'], queryFn: fetchDefaultQuote })
   const { data: slotRegistry } = useQuery({ queryKey: ['slot-registry'], queryFn: fetchSlotRegistry })
+  const { data: schedulingTargets } = useQuery({ queryKey: ['default-slot-targets'], queryFn: fetchDefaultSlotTargets })
   const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchAllTags })
 
   // ── Draft state for defaults (populated on Edit, committed on confirm) ──────
   const [draftQuoteText, setDraftQuoteText] = useState('')
   const [draftQuoteAuthor, setDraftQuoteAuthor] = useState('')
   const draftRegistry = useRef<Record<string, unknown>>({})
+  const [registryValid, setRegistryValid] = useState(true)
+  const draftTargets = useRef<Record<string, unknown>>({})
   const [draftDayTags, setDraftDayTags] = useState<Record<string, string[]>>({})
 
   // ── Week creation ───────────────────────────────────────────────────────────
@@ -407,21 +475,19 @@ export default function AdminPage() {
               }}
             />
 
-            {/* Slot Registry */}
+            {/* Scheduling Targets */}
             <DefaultSection
-              title="Slot Registry"
-              description="All insertion slots. Day slots: offers = tags injected when active. Week slots: tags = task tag matchers, target = weekly count goal."
-              view={<SlotRegistryView data={slotRegistry ?? {}} />}
+              title="Scheduling Targets"
+              view={<SchedulingTargetsView data={schedulingTargets ?? {}} />}
               editor={
-                <SlotRegistryEditor
-                  data={slotRegistry ?? {}}
-                  onChange={d => { draftRegistry.current = d }}
+                <SchedulingTargetsEditor
+                  data={schedulingTargets ?? {}}
+                  onChange={d => { draftTargets.current = d }}
                 />
               }
-              onEditStart={() => { draftRegistry.current = slotRegistry ?? {} }}
+              onEditStart={() => { draftTargets.current = schedulingTargets ?? {} }}
               onSave={async () => {
-                await saveSlotRegistry(draftRegistry.current)
-                qc.invalidateQueries({ queryKey: ['slot-registry'] })
+                await saveDefaultSlotTargets(draftTargets.current)
                 qc.invalidateQueries({ queryKey: ['default-slot-targets'] })
               }}
             />
@@ -446,6 +512,25 @@ export default function AdminPage() {
                 {!weekExists && createError && <span className="text-error text-sm">{createError}</span>}
               </div>
             </section>
+
+            {/* Slot Registry */}
+            <DefaultSection
+              title="Slot Registry"
+              view={<SlotRegistryView data={slotRegistry ?? {}} />}
+              editor={
+                <SlotRegistryEditor
+                  data={slotRegistry ?? {}}
+                  onChange={d => { draftRegistry.current = d }}
+                  onValidChange={setRegistryValid}
+                />
+              }
+              canSave={registryValid}
+              onEditStart={() => { draftRegistry.current = slotRegistry ?? {}; setRegistryValid(true) }}
+              onSave={async () => {
+                await saveSlotRegistry(draftRegistry.current)
+                qc.invalidateQueries({ queryKey: ['slot-registry'] })
+              }}
+            />
 
           </div>
 

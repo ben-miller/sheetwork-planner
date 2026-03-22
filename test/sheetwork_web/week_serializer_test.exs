@@ -8,7 +8,7 @@ defmodule SheetworkWeb.WeekSerializerTest do
   import Ecto.Query
 
   alias Sheetwork.{Repo, Importer}
-  alias Sheetwork.Schema.{SlotTrack, Container, Task}
+  alias Sheetwork.Schema.{SlotTrack, SchedulingTarget, Container, Task}
   alias SheetworkWeb.WeekSerializer
 
   @base_data %{
@@ -24,7 +24,7 @@ defmodule SheetworkWeb.WeekSerializerTest do
   }
 
   defp insert_track!(attrs) do
-    Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", tags: [], offers: [], important: false}, attrs)))
+    Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", offers: []}, attrs)))
   end
 
   defp load_week(saved) do
@@ -62,23 +62,26 @@ defmodule SheetworkWeb.WeekSerializerTest do
     end
   end
 
-  # ── compute_scheduled_data via slot_track.tags ────────────────────────────
+  # ── compute_scheduled_data via scheduling_target name ────────────────────────
 
   describe "week_json/1 scheduled_counts" do
     setup do
-      Repo.delete_all(SlotTrack)
-      {:ok, errands_track} = Repo.insert(%SlotTrack{name: "errands", scope: "week", tags: ["errands"], offers: [], important: false})
+      Repo.delete_all(SchedulingTarget)
+      Repo.insert!(%SchedulingTarget{name: "errands"})
+
+      # Create the slot_track before importing so the importer creates its insertion containers
+      {:ok, test_track} = Repo.insert(%SlotTrack{name: "test_slot", display_name: "Test Slot", scope: "day", offers: []})
       {:ok, saved} = Importer.import_weekly_map(@base_data)
 
-      # Manually create an insertion container for Monday (importer only creates them from template slots)
+      # Find the insertion container the importer created for test_slot on Monday
       week = Repo.preload(saved, days: [])
       monday = Enum.find(week.days, &(&1.day_of_week == 1))
-      {:ok, ins} = Repo.insert(%Container{kind: "insertion", slot_track_id: errands_track.id, day_id: monday.id})
+      ins = Repo.get_by!(Container, kind: "insertion", slot_track_id: test_track.id, day_id: monday.id)
 
-      {:ok, errands_track: errands_track, saved: saved, ins: ins}
+      {:ok, saved: saved, ins: ins}
     end
 
-    test "counts insertion tasks whose satisfies matches slot_track.tags", %{saved: saved, ins: ins} do
+    test "counts insertion tasks whose satisfies matches scheduling_target name", %{saved: saved, ins: ins} do
 
       # Insert a task that satisfies "errands"
       Repo.insert!(%Task{
@@ -132,31 +135,14 @@ defmodule SheetworkWeb.WeekSerializerTest do
   # ── slot_targets in week_json ──────────────────────────────────────────────
 
   describe "week_json/1 slot_targets" do
-    test "defaults to slot_track.tags config" do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "chores", scope: "week", tags: ["chores"], target: "2-8"})
+    test "builds slot_targets from scheduling_targets with target value" do
+      Repo.delete_all(SchedulingTarget)
+      Repo.insert!(%SchedulingTarget{name: "chores", display_name: "Chores", target: "2-8"})
 
       {:ok, saved} = Importer.import_weekly_map(@base_data)
       week_data = load_week(saved) |> WeekSerializer.week_json()
 
-      assert week_data.slot_targets["chores"]["tags"] == ["chores"]
-    end
-
-    test "per-week slot_targets config overrides default" do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "chores", scope: "week", tags: ["chores"]})
-
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
-
-      # Set per-week override
-      Repo.update_all(
-        from(w in Sheetwork.Schema.Week, where: w.id == ^saved.id),
-        set: [config: %{"slot_targets" => %{"chores" => %{"tags" => ["override-tag"]}}}]
-      )
-
-      week_data = load_week(saved) |> WeekSerializer.week_json()
-
-      assert week_data.slot_targets["chores"]["tags"] == ["override-tag"]
+      assert week_data.slot_targets["chores"]["target"] == "2-8"
     end
   end
 end

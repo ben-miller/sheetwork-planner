@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.ConfigController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag, SlotTrack}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag, SlotTrack, SchedulingTarget}
 
   def show(conn, _params) do
     rows = Repo.all(from d in DefaultDayTag, order_by: [d.day_of_week, d.tag_name])
@@ -43,70 +43,61 @@ defmodule SheetworkWeb.Api.ConfigController do
   end
 
   # GET /api/slot-registry
-  # Returns all slot_tracks as {name => {label, scope, offers, tags, target, important}}.
+  # Returns all slot_tracks as {name => {label, scope, offers}}.
   def show_slot_registry(conn, _params) do
     tracks = Repo.all(from st in SlotTrack, order_by: st.name)
     registry = Map.new(tracks, fn st ->
-      entry = %{
-        label:     st.display_name,
-        scope:     st.scope,
-        offers:    st.offers || [],
-        tags:      st.tags || [],
-        important: st.important || false
-      }
-      entry = if st.target, do: Map.put(entry, :target, st.target), else: entry
-      {st.name, entry}
+      {st.name, %{label: st.display_name, scope: st.scope, offers: st.offers || []}}
     end)
     json(conn, %{slot_registry: registry})
   end
 
   # PUT /api/slot-registry
-  # Accepts {slot_registry: {name => {label, scope, offers, tags, target, important}}}.
+  # Accepts {slot_registry: {name => {label, scope, offers}}}.
   def update_slot_registry(conn, %{"slot_registry" => data}) when is_map(data) do
-    Repo.transaction(fn ->
-      Enum.each(data, fn {name, cfg} ->
-        updates =
-          [
-            display_name: cfg["label"],
-            scope:        cfg["scope"],
-            offers:       cfg["offers"],
-            tags:         cfg["tags"],
-            target:       cfg["target"],
-            important:    cfg["important"]
-          ]
-          |> Enum.reject(fn {_, v} -> is_nil(v) end)
+    blank = Enum.filter(data, fn {_, cfg} -> cfg["label"] |> to_string() |> String.trim() == "" end)
+    if blank != [] do
+      names = blank |> Enum.map(&elem(&1, 0)) |> Enum.join(", ")
+      conn |> put_status(422) |> json(%{error: "label required for: #{names}"})
+    else
+      Repo.transaction(fn ->
+        Enum.each(data, fn {name, cfg} ->
+          updates =
+            [display_name: cfg["label"], scope: cfg["scope"], offers: cfg["offers"]]
+            |> Enum.reject(fn {_, v} -> is_nil(v) end)
 
-        if updates != [] do
-          Repo.update_all(from(st in SlotTrack, where: st.name == ^name), set: updates)
-        end
+          if updates != [] do
+            Repo.update_all(from(st in SlotTrack, where: st.name == ^name), set: updates)
+          end
+        end)
       end)
-    end)
-    json(conn, %{ok: true})
+      json(conn, %{ok: true})
+    end
   end
 
   # GET /api/default-slot-targets
-  # Returns {default_slot_targets: {name => {tags, target, important}}} — built from slot_tracks.
+  # Returns {default_slot_targets: {name => {label, target}}} from scheduling_targets.
   def show_default_slot_targets(conn, _params) do
-    tracks = Repo.all(from st in SlotTrack, order_by: st.name)
-    targets = Map.new(tracks, fn st ->
-      entry = %{tags: st.tags || [], important: st.important || false}
+    targets = Repo.all(from st in SchedulingTarget, order_by: st.name)
+    data = Map.new(targets, fn st ->
+      entry = %{label: st.display_name}
       entry = if st.target, do: Map.put(entry, :target, st.target), else: entry
       {st.name, entry}
     end)
-    json(conn, %{default_slot_targets: targets})
+    json(conn, %{default_slot_targets: data})
   end
 
   # PUT /api/default-slot-targets
-  # Accepts {default_slot_targets: {name => {tags, target, important}}} and updates slot_tracks.
+  # Accepts {default_slot_targets: {name => {label, target}}} and updates scheduling_targets.
   def update_default_slot_targets(conn, %{"default_slot_targets" => data}) when is_map(data) do
     Repo.transaction(fn ->
       Enum.each(data, fn {name, cfg} ->
         updates =
-          [tags: cfg["tags"], target: cfg["target"], important: cfg["important"]]
+          [display_name: cfg["label"], target: cfg["target"]]
           |> Enum.reject(fn {_, v} -> is_nil(v) end)
 
         if updates != [] do
-          Repo.update_all(from(st in SlotTrack, where: st.name == ^name), set: updates)
+          Repo.update_all(from(st in SchedulingTarget, where: st.name == ^name), set: updates)
         end
       end)
     end)

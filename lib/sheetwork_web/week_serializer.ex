@@ -5,7 +5,7 @@ defmodule SheetworkWeb.WeekSerializer do
 
   alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
-  alias Sheetwork.Schema.{Week, SlotTrack}
+  alias Sheetwork.Schema.{Week, SlotTrack, SchedulingTarget}
 
   import Ecto.Query
 
@@ -61,11 +61,10 @@ defmodule SheetworkWeb.WeekSerializer do
       {st.name, %{label: st.display_name || st.name, scope: st.scope, offers: st.offers || []}}
     end)
 
-    # slot_targets: per-week override takes precedence over slot_track.tags defaults.
-    default_targets = Map.new(slot_tracks, fn st ->
-      {st.name, %{"tags" => st.tags || []}}
+    scheduling_targets = Repo.all(from s in SchedulingTarget, order_by: s.name)
+    slot_targets = Map.new(scheduling_targets, fn st ->
+      {st.name, %{"target" => st.target}}
     end)
-    slot_targets = get_in(week.config, ["slot_targets"]) || default_targets
 
     {scheduled_counts, scheduled_items, untagged_items} =
       compute_scheduled_data(days, slot_targets)
@@ -251,8 +250,7 @@ defmodule SheetworkWeb.WeekSerializer do
   end
 
   # Compute scheduled counts/items for the planner sidebar.
-  # slot_targets: {slot_name => %{"tags" => [tag, ...]}}
-  # Tasks whose .tags intersect a slot's tag list are counted for that slot.
+  # slot_targets: {name => cfg} — tasks whose satisfies list contains `name` are counted for that target.
   defp compute_scheduled_data(days, slot_targets) do
     all_tasks =
       Enum.flat_map(days, fn day ->
@@ -262,25 +260,14 @@ defmodule SheetworkWeb.WeekSerializer do
       end)
 
     slot_tasks_map =
-      Map.new(slot_targets, fn {name, cfg} ->
-        tags = cfg["tags"] || []
-        matched =
-          if tags == [] do
-            []
-          else
-            Enum.filter(all_tasks, fn task ->
-              Enum.any?(tags, &(&1 in (task.satisfies || [])))
-            end)
-          end
+      Map.new(slot_targets, fn {name, _cfg} ->
+        matched = Enum.filter(all_tasks, fn task -> name in (task.satisfies || []) end)
         {name, matched}
       end)
 
     counts = Map.new(slot_tasks_map, fn {name, tasks} -> {name, length(tasks)} end)
 
-    slot_satisfies_values =
-      slot_targets
-      |> Enum.flat_map(fn {_name, cfg} -> cfg["tags"] || [] end)
-      |> MapSet.new()
+    target_names = MapSet.new(Map.keys(slot_targets))
 
     untagged_items =
       Enum.flat_map(days, fn day ->
@@ -289,7 +276,7 @@ defmodule SheetworkWeb.WeekSerializer do
           |> Enum.filter(&is_nil(&1.parent_id))
           |> Enum.filter(fn task ->
             not task.appointment and
-              not Enum.any?(task.satisfies || [], &MapSet.member?(slot_satisfies_values, &1))
+              not Enum.any?(task.satisfies || [], &MapSet.member?(target_names, &1))
           end)
         end)
       end)

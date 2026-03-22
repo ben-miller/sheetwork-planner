@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{Week, Task, SlotTrack}
+  alias Sheetwork.Schema.{Week, Task, SlotTrack, SchedulingTarget}
   alias Sheetwork.Doc.Builder
 
   @topic "weeks:imported"
@@ -258,13 +258,17 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   defp week_slots_panel(%{week: %{week_slot_containers: slots, config: config, days: days}} = assigns)
        when is_list(slots) and is_map(config) do
     slot_tracks = Repo.all(from st in SlotTrack, order_by: st.name)
+    sched_targets = Repo.all(from st in SchedulingTarget, order_by: st.name)
+    target_cfg = Map.new(sched_targets, fn st -> {st.name, %{"target" => st.target}} end)
     slot_types = Map.new(slot_tracks, fn st ->
-      {st.name, %{"scope" => st.scope, "label" => st.display_name || st.name}}
+      cfg = %{"scope" => st.scope, "label" => st.display_name || st.name}
+      cfg = Map.merge(cfg, Map.get(target_cfg, st.name, %{}))
+      {st.name, cfg}
     end)
     by_type = Map.new(slots, fn c -> {(c.slot_track && c.slot_track.name) || "", c} end)
     inbox = Map.get(by_type, "inbox")
 
-    {scheduled_counts, scheduled_items, untagged_items} = compute_scheduled_data(days, slot_types)
+    {scheduled_counts, scheduled_items, untagged_items} = compute_scheduled_data(days, target_cfg)
     appointment_items = collect_resolved_items(days, & &1.appointment)
 
     all_week =
@@ -495,40 +499,29 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     """
   end
 
-  # Collect insertion tasks across all days, matching each slot type's tag list.
-  defp compute_scheduled_data(days, slot_types) do
+  # Collect insertion tasks across all days, matching each scheduling target by name.
+  defp compute_scheduled_data(days, target_cfg) do
     all_tasks =
       Enum.flat_map(days, fn day ->
         Enum.flat_map(day.insertion_containers, &insertion_tasks/1)
       end)
 
     slot_tasks_map =
-      Map.new(slot_types, fn {name, cfg} ->
-        tags = cfg["tags"] || []
-        matched =
-          if tags == [] do
-            []
-          else
-            Enum.filter(all_tasks, fn task ->
-              Enum.any?(tags, &(&1 in (task.satisfies || [])))
-            end)
-          end
+      Map.new(target_cfg, fn {name, _cfg} ->
+        matched = Enum.filter(all_tasks, fn task -> name in (task.satisfies || []) end)
         {name, matched}
       end)
 
     counts = Map.new(slot_tasks_map, fn {name, tasks} -> {name, length(tasks)} end)
 
-    slot_tag_names =
-      slot_types
-      |> Enum.flat_map(fn {_name, cfg} -> cfg["tags"] || [] end)
-      |> MapSet.new()
+    target_names = MapSet.new(Map.keys(target_cfg))
 
     untagged_items =
       Enum.flat_map(days, fn day ->
         Enum.flat_map(day.insertion_containers, fn ins ->
           Enum.filter(insertion_tasks(ins), fn task ->
             not task.appointment and
-              not Enum.any?(task.satisfies || [], &MapSet.member?(slot_tag_names, &1))
+              not Enum.any?(task.satisfies || [], &MapSet.member?(target_names, &1))
           end)
         end)
       end)
