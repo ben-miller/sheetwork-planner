@@ -41,7 +41,7 @@ export function TagPicker({ label, values, options, implicit = [], onChange }: {
 
   return (
     <div ref={containerRef}>
-      <div className="text-[10px] font-libertinus-sans small-caps font-normal text-base-content/40 mb-1.5">{label}</div>
+      {label && <div className="text-[10px] font-libertinus-sans small-caps font-normal text-base-content/40 mb-1.5">{label}</div>}
       <div className="flex flex-wrap gap-1 items-center">
         {implicit.map(v => (
           <span key={v} className="inline-flex items-center px-1.5 py-0.5 rounded-md border text-xs font-libertinus-sans bg-base-200 border-base-300 text-base-content/30">{v}</span>

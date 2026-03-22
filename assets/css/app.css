@@ -107,6 +107,8 @@
 
 /* This file is for your main application CSS */
 
+body { font-family: 'Libertinus Serif'; }
+
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 

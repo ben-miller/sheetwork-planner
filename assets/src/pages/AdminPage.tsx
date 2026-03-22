@@ -29,12 +29,10 @@ function nextMonday(): string {
 
 // ── DefaultSection wrapper ────────────────────────────────────────────────────
 
-function DefaultSection({ title, description, view, editor, onEditStart, onSave, canSave = true }: {
+function DefaultSection({ title, children, onEditStart, onSave, canSave = true }: {
   title: string
-  description?: string
-  view: React.ReactNode
-  editor: React.ReactNode
-  onEditStart: () => void
+  children: (editing: boolean) => React.ReactNode
+  onEditStart?: () => void
   onSave: () => Promise<void>
   canSave?: boolean
 }) {
@@ -42,44 +40,30 @@ function DefaultSection({ title, description, view, editor, onEditStart, onSave,
   const [confirming, setConfirming] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  const handleEdit = () => { onEditStart(); setEditing(true) }
-
+  const handleEdit = () => { onEditStart?.(); setEditing(true) }
+  const handleCancel = () => { setEditing(false); setConfirming(false) }
   const handleSave = async () => {
     setSaving(true)
-    try {
-      await onSave()
-      setEditing(false)
-      setConfirming(false)
-    } finally {
-      setSaving(false)
-    }
+    try { await onSave(); setEditing(false); setConfirming(false) }
+    finally { setSaving(false) }
   }
-
-  const handleCancel = () => { setEditing(false); setConfirming(false) }
 
   return (
     <section>
-      <div className="flex items-baseline justify-between mb-1">
+      <div className="flex items-baseline justify-between mb-2">
         <h2 className="font-libertinus-sans text-lg font-semibold">{title}</h2>
-        {!editing && (
+        {editing ? (
+          <div className="flex gap-3">
+            <button onClick={() => setConfirming(true)} disabled={!canSave}
+              className="text-xs font-medium hover:text-base-content disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
+            <button onClick={handleCancel}
+              className="text-xs text-base-content/40 hover:text-base-content">Cancel</button>
+          </div>
+        ) : (
           <button onClick={handleEdit} className="text-xs text-base-content/40 hover:text-base-content">Edit</button>
         )}
       </div>
-      {description && <p className="text-xs text-base-content/50 mb-3">{description}</p>}
-      {editing ? (
-        <>
-          {editor}
-          <div className="mt-3 flex items-center gap-3">
-            <button onClick={() => setConfirming(true)} disabled={!canSave}
-              className="text-sm font-medium hover:text-base-content disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
-            <button onClick={handleCancel}
-              className="text-sm text-base-content/40 hover:text-base-content">Cancel</button>
-          </div>
-        </>
-      ) : (
-        <div>{view}</div>
-      )}
-
+      {children(editing)}
       {confirming && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={() => setConfirming(false)}>
           <div className="bg-base-100 rounded-xl shadow-xl px-8 py-6 flex flex-col gap-4 min-w-64" onClick={e => e.stopPropagation()}>
@@ -141,67 +125,71 @@ function DayTagsView({ tags }: { tags: Record<string, string[]> }) {
   )
 }
 
-// ── Generic keyed-row view + editor ──────────────────────────────────────────
+// ── Generic keyed-row table (view + edit in one) ──────────────────────────────
 
 type ColSpec = {
   field: string; header: string; width: string
   mono?: boolean; required?: boolean
   renderView?: (value: string) => React.ReactNode
+  renderEdit?: (value: string, onChange: (v: string) => void, rows: KRow[]) => React.ReactNode
 }
 type KRow = { key: string } & Record<string, string>
 
-function KeyedRowView({ rows, columns }: { rows: KRow[]; columns: ColSpec[] }) {
-  if (!rows.length) return <p className="text-sm text-base-content/30 italic">(none)</p>
-  const cols = `8rem ${columns.map(c => c.width).join(' ')}`
-  return (
-    <div className="grid w-fit gap-y-0.5 gap-x-3 items-baseline" style={{ gridTemplateColumns: cols }}>
-      {rows.map(r => (
-        <React.Fragment key={r.key}>
-          <span className="font-mono text-sm text-base-content/60">{r.key}</span>
-          {columns.map(col => (
-            <span key={col.field} className={col.mono ? 'font-mono text-xs text-base-content/60' : 'text-sm'}>
-              {col.renderView ? col.renderView(r[col.field] ?? '') : (r[col.field] ?? '')}
-            </span>
-          ))}
-        </React.Fragment>
-      ))}
-    </div>
-  )
-}
+const INPUT_BASE = 'outline-none bg-transparent text-sm border border-transparent rounded px-1 -mx-1 w-full'
+const INPUT_EDIT = 'hover:border-base-300 focus:border-base-content/40'
 
-function KeyedRowEditor({ rows: initialRows, columns, onChange, onValidChange, addLabel = '+ Add' }: {
-  rows: KRow[]; columns: ColSpec[]
+function KeyedRowTable({ rows: initialRows, columns, editing, onChange, onValidChange, addLabel = '+ Add' }: {
+  rows: KRow[]; columns: ColSpec[]; editing: boolean
   onChange: (rows: KRow[]) => void; onValidChange?: (valid: boolean) => void
   addLabel?: string
 }) {
-  const [rows, setRows] = useState<KRow[]>(initialRows)
+  const [editRows, setEditRows] = useState<KRow[]>(initialRows)
+  const rows = editing ? editRows : initialRows
+
+  useEffect(() => { if (editing) setEditRows(initialRows) }, [editing])
+
   const update = (next: KRow[]) => {
-    setRows(next); onChange(next)
+    setEditRows(next); onChange(next)
     onValidChange?.(next.every(r => columns.filter(c => c.required).every(c => (r[c.field] ?? '').trim() !== '')))
   }
-  const remove = (i: number) => update(rows.filter((_, j) => j !== i))
-  const set = (i: number, patch: Partial<KRow>) => update(rows.map((r, j) => j === i ? { ...r, ...patch } : r))
-  const add = () => update([...rows, { key: '', ...Object.fromEntries(columns.map(c => [c.field, ''])) }])
-  const cols = `8rem ${columns.map(c => c.width).join(' ')} auto`
+  const remove = (i: number) => update(editRows.filter((_, j) => j !== i))
+  const set = (i: number, patch: Partial<KRow>) => update(editRows.map((r, j) => j === i ? { ...r, ...patch } as KRow : r))
+
+  if (!rows.length && !editing) return <p className="text-sm text-base-content/30 italic">(none)</p>
+
+  const gridCols = `8rem ${columns.map(c => c.width).join(' ')}${editing ? ' 1.5rem' : ''}`
+
   return (
     <div>
-      <div className="grid gap-1 items-center" style={{ gridTemplateColumns: cols }}>
-        <span className="text-xs font-medium text-base-content/40 pb-1">Key</span>
-        {columns.map(col => <span key={col.field} className="text-xs font-medium text-base-content/40 pb-1">{col.header}</span>)}
-        <span />
+      <div className="grid gap-x-3 gap-y-0.5 items-baseline" style={{ gridTemplateColumns: gridCols }}>
+        <React.Fragment>
+          <span className="text-xs font-medium text-base-content/40 pb-1">Key</span>
+          {columns.map(col => <span key={col.field} className="text-xs font-medium text-base-content/40 pb-1">{col.header}</span>)}
+          {editing && <span />}
+        </React.Fragment>
         {rows.map((r, i) => (
           <React.Fragment key={i}>
-            <input value={r.key} onChange={e => set(i, { key: e.target.value })}
-              className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
-            {columns.map(col => (
-              <input key={col.field} value={r[col.field] ?? ''} onChange={e => set(i, { [col.field]: e.target.value })}
-                className={`border rounded px-2 py-1 text-sm bg-base-100 outline-none focus:border-base-content/40 ${col.mono ? 'font-mono' : ''} ${col.required && !(r[col.field] ?? '').trim() ? 'border-error' : 'border-base-300'}`} />
-            ))}
-            <button onClick={() => remove(i)} className="text-base-content/30 hover:text-error text-lg leading-none px-1">×</button>
+            {editing
+              ? <input value={r.key} onChange={e => set(i, { key: e.target.value })}
+                  className={`${INPUT_BASE} font-mono text-sm ${INPUT_EDIT}`} />
+              : <span className="font-mono text-[0.78rem] bg-base-300 rounded px-1 self-center w-fit">{r.key}</span>
+            }
+            {columns.map(col => {
+              if (editing && col.renderEdit)
+                return <div key={col.field}>{col.renderEdit(r[col.field] ?? '', v => set(i, { [col.field]: v }), rows)}</div>
+              if (!editing && col.renderView)
+                return <div key={col.field}>{col.renderView(r[col.field] ?? '')}</div>
+              return <input key={col.field} value={r[col.field] ?? ''} readOnly={!editing} onChange={e => set(i, { [col.field]: e.target.value })}
+                className={`${INPUT_BASE} ${col.mono ? 'font-mono text-base-content/60' : ''} ${editing ? `${INPUT_EDIT} ${col.required && !(r[col.field] ?? '').trim() ? 'border-error' : ''}` : 'cursor-default'}`} />
+            })}
+            {editing && <button onClick={() => remove(i)} className="text-base-content/30 hover:text-error text-base leading-none">×</button>}
           </React.Fragment>
         ))}
       </div>
-      <button onClick={add} className="mt-1 text-xs text-base-content/40 hover:text-base-content">{addLabel}</button>
+      {editing && (
+        <button onClick={() => update([...rows, { key: '', ...Object.fromEntries(columns.map(c => [c.field, ''] as [string, string])) } as KRow])}
+          className="mt-1 text-xs text-base-content/40 hover:text-base-content">{addLabel}</button>
+      )}
     </div>
   )
 }
@@ -210,8 +198,14 @@ function KeyedRowEditor({ rows: initialRows, columns, onChange, onValidChange, a
 
 const TRACK_COLS: ColSpec[] = [
   { field: 'label', header: 'Label', width: '9rem', required: true },
-  { field: 'offers', header: 'Offers', width: '1fr', mono: true,
-    renderView: (v) => v ? <div className="flex flex-wrap gap-1">{v.split(/\s+/).filter(Boolean).map(o => <TagChip key={o} label={o} />)}</div> : <></> },
+  { field: 'offers', header: 'Offers', width: '1fr',
+    renderView: (v) => v ? <div className="flex flex-wrap gap-1">{v.split(/\s+/).filter(Boolean).map(o => <TagChip key={o} label={o} />)}</div> : <></>,
+    renderEdit: (v, onChange, rows) => {
+      const allOffers = [...new Set(rows.flatMap(r => (r.offers ?? '').split(/\s+/).filter(Boolean)))]
+      const values = v.split(/\s+/).filter(Boolean)
+      return <TagPicker label="" values={values} options={allOffers} onChange={tags => onChange(tags.join(' '))} />
+    },
+  },
 ]
 
 function tracksFromData(data: Record<string, unknown>): KRow[] {
@@ -340,8 +334,9 @@ export default function AdminPage() {
             {/* Default Quote */}
             <DefaultSection
               title="Default Quote"
-              view={<QuoteView text={defaultQuote?.text ?? ''} author={defaultQuote?.author ?? ''} />}
-              editor={
+              onEditStart={() => { setDraftQuoteText(defaultQuote?.text ?? ''); setDraftQuoteAuthor(defaultQuote?.author ?? '') }}
+              onSave={async () => { await saveDefaultQuote(draftQuoteText, draftQuoteAuthor); qc.invalidateQueries({ queryKey: ['default-quote'] }) }}
+            >{editing => editing ? (
                 <div className="flex flex-col gap-2">
                   <textarea value={draftQuoteText} onChange={e => setDraftQuoteText(e.target.value)}
                     placeholder="Quote text…" rows={3}
@@ -350,68 +345,54 @@ export default function AdminPage() {
                     placeholder="Author…"
                     className="border border-base-300 rounded-lg px-3 py-2 text-sm font-libertinus-sans bg-base-100 outline-none focus:border-base-content/40" />
                 </div>
-              }
-              onEditStart={() => {
-                setDraftQuoteText(defaultQuote?.text ?? '')
-                setDraftQuoteAuthor(defaultQuote?.author ?? '')
-              }}
-              onSave={async () => {
-                await saveDefaultQuote(draftQuoteText, draftQuoteAuthor)
-                qc.invalidateQueries({ queryKey: ['default-quote'] })
-              }}
-            />
+              ) : (
+                <QuoteView text={defaultQuote?.text ?? ''} author={defaultQuote?.author ?? ''} />
+              )}
+            </DefaultSection>
 
             {/* Default Day Tags */}
             <DefaultSection
               title="Default Day Tags"
-              view={<DayTagsView tags={defaultTags ?? {}} />}
-              editor={
-                <div className="flex flex-col gap-4">
+              onEditStart={() => setDraftDayTags(defaultTags ?? {})}
+              onSave={async () => { await saveDefaultDayTags(draftDayTags); qc.invalidateQueries({ queryKey: ['default-day-tags'] }) }}
+            >{editing => editing ? (
+                <div className="flex flex-col gap-2">
                   {DAY_NAMES.map((name, i) => {
                     const dow = i + 1
                     const implicit = IMPLICIT_DAY_TAGS[dow]
                     const custom = (draftDayTags[String(dow)] ?? []).filter(t => !implicit.includes(t))
-                    const customOptions = allTags.filter(t => !implicit.includes(t))
                     return (
-                      <div key={dow} className="flex items-start gap-4">
-                        <span className="text-sm font-libertinus-sans w-20 pt-1 text-base-content/60">{name}</span>
+                      <div key={dow} className="flex items-center gap-4">
+                        <span className="text-sm font-libertinus-sans w-20 shrink-0 text-base-content/60">{name}</span>
                         <div className="flex flex-wrap gap-1 items-center">
                           {implicit.map(t => <TagChip key={t} label={t} implicit />)}
-                          <TagPicker label="" values={custom} options={customOptions}
-                            onChange={(tags: string[]) =>
-                              setDraftDayTags(prev => ({ ...prev, [String(dow)]: tags }))
-                            } />
+                          <TagPicker label="" values={custom} options={allTags.filter(t => !implicit.includes(t))}
+                            onChange={(tags: string[]) => setDraftDayTags(prev => ({ ...prev, [String(dow)]: tags }))} />
                         </div>
                       </div>
                     )
                   })}
                 </div>
-              }
-              onEditStart={() => setDraftDayTags(defaultTags ?? {})}
-              onSave={async () => {
-                await saveDefaultDayTags(draftDayTags)
-                qc.invalidateQueries({ queryKey: ['default-day-tags'] })
-              }}
-            />
+              ) : (
+                <DayTagsView tags={defaultTags ?? {}} />
+              )}
+            </DefaultSection>
 
             {/* Scheduling Targets */}
             <DefaultSection
               title="Scheduling Targets"
-              view={<KeyedRowView rows={targetsFromData(schedulingTargets ?? {})} columns={TARGET_COLS} />}
-              editor={
-                <KeyedRowEditor
+              onEditStart={() => { draftTargetRows.current = targetsFromData(schedulingTargets ?? {}) }}
+              onSave={async () => { await saveDefaultSlotTargets(targetsToData(draftTargetRows.current)); qc.invalidateQueries({ queryKey: ['default-slot-targets'] }) }}
+            >{editing => (
+                <KeyedRowTable
                   rows={targetsFromData(schedulingTargets ?? {})}
                   columns={TARGET_COLS}
+                  editing={editing}
                   onChange={rows => { draftTargetRows.current = rows }}
                   addLabel="+ Add target"
                 />
-              }
-              onEditStart={() => { draftTargetRows.current = targetsFromData(schedulingTargets ?? {}) }}
-              onSave={async () => {
-                await saveDefaultSlotTargets(targetsToData(draftTargetRows.current))
-                qc.invalidateQueries({ queryKey: ['default-slot-targets'] })
-              }}
-            />
+              )}
+            </DefaultSection>
 
           </div>
 
@@ -437,16 +418,6 @@ export default function AdminPage() {
             {/* Slot Tracks */}
             <DefaultSection
               title="Slot Tracks"
-              view={<KeyedRowView rows={tracksFromData(slotTracks ?? {}).filter(r => r._scope !== 'week')} columns={TRACK_COLS} />}
-              editor={
-                <KeyedRowEditor
-                  rows={tracksFromData(slotTracks ?? {}).filter(r => r._scope !== 'week')}
-                  columns={TRACK_COLS}
-                  onChange={rows => { draftTrackRows.current = rows }}
-                  onValidChange={setTracksValid}
-                  addLabel="+ Add slot"
-                />
-              }
               canSave={tracksValid}
               onEditStart={() => {
                 const all = tracksFromData(slotTracks ?? {})
@@ -454,11 +425,18 @@ export default function AdminPage() {
                 draftTrackRows.current = all.filter(r => r._scope !== 'week')
                 setTracksValid(true)
               }}
-              onSave={async () => {
-                await saveSlotTracks(tracksToData([...stashedWeekRows.current, ...draftTrackRows.current]))
-                qc.invalidateQueries({ queryKey: ['slot-tracks'] })
-              }}
-            />
+              onSave={async () => { await saveSlotTracks(tracksToData([...stashedWeekRows.current, ...draftTrackRows.current])); qc.invalidateQueries({ queryKey: ['slot-tracks'] }) }}
+            >{editing => (
+                <KeyedRowTable
+                  rows={tracksFromData(slotTracks ?? {}).filter(r => r._scope !== 'week')}
+                  columns={TRACK_COLS}
+                  editing={editing}
+                  onChange={rows => { draftTrackRows.current = rows }}
+                  onValidChange={setTracksValid}
+                  addLabel="+ Add slot"
+                />
+              )}
+            </DefaultSection>
 
           </div>
 
