@@ -71,6 +71,7 @@ defmodule SheetworkWeb.Api.ConfigController do
           end
         end)
       end)
+      Sheetwork.PdfWorker.invalidate_weekly_cache()
       json(conn, %{ok: true})
     end
   end

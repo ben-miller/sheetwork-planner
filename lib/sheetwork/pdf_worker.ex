@@ -62,6 +62,17 @@ defmodule Sheetwork.PdfWorker do
   end
 
   @doc """
+  Invalidates only the weekly PDF cache (ETS + Postgres).
+  Call after changes to slot tracks or other data that affects week PDFs
+  but not worksheet files.
+  """
+  def invalidate_weekly_cache do
+    :ets.match_delete(@table, {{"weekly", :_}, :_, :_})
+    Repo.update_all(Week, set: [pdf_bytes: nil, pdf_cached_at: nil])
+    :ok
+  end
+
+  @doc """
   Load all Postgres-cached PDFs into ETS. Called once at startup by the
   prewarm task — fast path that avoids NIF renders for already-cached weeks.
   """
