@@ -16,7 +16,7 @@ import { fetchTemplate, fetchTemplateSnapshots, updateRoutine, repositionRoutine
 import { RoutineCard, SortableRoutineCard, AddTaskInput, INLAID_BOX, INLAID_LABEL } from '../components/TaskDnd'
 import { WeekDayColumn, useDayStatus } from '../components/WeekDayColumn'
 import { DayTagsModal } from '../components/DayTagsModal'
-import { Modal, useConfirm } from '../components/Modal'
+import { Modal, useConfirm, useErrorAlert } from '../components/Modal'
 import WeekLayout from '../components/WeekLayout'
 import type { Week, Day } from '../types'
 
@@ -159,6 +159,7 @@ export default function TemplatePage() {
   const [saving, setSaving] = useState(false)
   const [activeId, setActiveId] = useState<number | null>(null)
   const { confirm, modal: confirmModal } = useConfirm()
+  const { showError, errorModal } = useErrorAlert()
 
   const orderedIds = localOrder ?? routines.map(r => r.id)
   const routineMap = Object.fromEntries(routines.map(r => [r.id, r]))
@@ -207,11 +208,15 @@ export default function TemplatePage() {
 
   const handleCreate = useCallback(async (name: string) => {
     setAddingColumn(null)
-    const newRoutine = await createRoutine(name)
-    queryClient.setQueryData(['template'], (old: { routines: RoutineRow[]; core_task: RoutineRow | null } | undefined) =>
-      old ? { ...old, routines: [...old.routines, newRoutine] } : old
-    )
-    handleEdit(newRoutine)
+    try {
+      const newRoutine = await createRoutine(name)
+      queryClient.setQueryData(['template'], (old: { routines: RoutineRow[]; core_task: RoutineRow | null } | undefined) =>
+        old ? { ...old, routines: [...old.routines, newRoutine] } : old
+      )
+      handleEdit(newRoutine)
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Failed to create routine')
+    }
   }, [queryClient, handleEdit])
 
   const handleSave = useCallback(async () => {
@@ -450,6 +455,7 @@ export default function TemplatePage() {
         </Modal>
       )}
       {confirmModal}
+      {errorModal}
     </WeekLayout>
   )
 }

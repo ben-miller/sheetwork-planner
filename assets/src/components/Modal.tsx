@@ -52,6 +52,31 @@ export function ConfirmModal({ message, confirmLabel = 'Delete', onConfirm, onCa
   )
 }
 
+/**
+ * General-purpose error alert hook. Use this anywhere an async action can fail
+ * and the user needs to be notified. Call `showError(message)` to display;
+ * render `errorModal` in the component's JSX. The visual treatment is
+ * intentionally simple for now — swap out ErrorModal to change it globally.
+ */
+export function useErrorAlert() {
+  const [message, setMessage] = useState<string | null>(null)
+  const showError = (msg: string) => setMessage(msg)
+  const errorModal = message
+    ? <Modal onClose={() => setMessage(null)} width="w-sm max-w-sm">
+        <p className="font-libertinus text-base">{message}</p>
+        <div className="flex justify-end pt-1">
+          <button
+            className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
+            onClick={() => setMessage(null)}
+          >
+            OK
+          </button>
+        </div>
+      </Modal>
+    : null
+  return { showError, errorModal }
+}
+
 export function useConfirm() {
   const [pending, setPending] = useState<(() => void) | null>(null)
   const confirm = (action: () => void) => setPending(() => action)

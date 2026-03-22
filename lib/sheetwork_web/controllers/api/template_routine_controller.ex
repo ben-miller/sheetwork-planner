@@ -29,6 +29,16 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         conn |> put_status(422) |> json(%{error: "No template configured"})
 
       template ->
+        existing =
+          Repo.one(
+            from t in Task,
+            where: t.container_id == ^template.container_id and is_nil(t.parent_id) and t.text == ^name
+          )
+
+        if existing do
+          conn |> put_status(422) |> json(%{error: "A routine named \"#{name}\" already exists"})
+        else
+
         max_key =
           Repo.one(
             from t in Task,
@@ -54,6 +64,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         Snapshots.upsert_today_snapshot()
         Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
         conn |> put_status(201) |> json(serialize_routine(task, template.container_id))
+        end
     end
   end
 
