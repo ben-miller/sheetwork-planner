@@ -383,6 +383,22 @@ defmodule Sheetwork.SchedulingTest do
       refute "shibuya_am" in rd.slot_order
     end
 
+    test "full_slot_order includes tag-filtered slots absent from slot_order" do
+      shibuya_slot = make_slot_task(%{kind: :slot, slot_name: "shibuya_am", only_tags: ["shibuya"], order_key: "0002", text: nil})
+      kichijoji_slot = make_slot_task(%{kind: :slot, slot_name: "kichijoji_am", only_tags: [], order_key: "0001", text: nil})
+      go_out_item = make_task(%{kind: :item, text: "Go Out", order_key: "0001", only_tags: [], children: [kichijoji_slot, shibuya_slot]})
+      r = make_routine(%{name: "Routine", position: 1, tasks: [go_out_item]})
+      day = make_day(%{tag_names: ["day-out"], insertion_containers: [], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      refute "shibuya_am" in rd.slot_order
+      assert "shibuya_am" in rd.full_slot_order
+      assert "kichijoji_am" in rd.full_slot_order
+      # ordering preserved: kichijoji before shibuya
+      assert Enum.find_index(rd.full_slot_order, &(&1 == "kichijoji_am")) <
+               Enum.find_index(rd.full_slot_order, &(&1 == "shibuya_am"))
+    end
+
     test "nested slot with only_tags is included when tag present" do
       shibuya_slot = make_slot_task(%{kind: :slot, slot_name: "shibuya_am", only_tags: ["shibuya"], order_key: "0002", text: nil})
       go_out_item = make_task(%{kind: :item, text: "Go Out", order_key: "0001", only_tags: [], children: [shibuya_slot]})
