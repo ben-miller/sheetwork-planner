@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.ConfigController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag, SlotTrack, SchedulingTarget}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag, SlotTrack, SchedulingTarget, AppSetting}
 
   def show(conn, _params) do
     rows = Repo.all(from d in DefaultDayTag, order_by: [d.day_of_week, d.tag_name])
@@ -98,6 +98,24 @@ defmodule SheetworkWeb.Api.ConfigController do
 
         if updates != [] do
           Repo.update_all(from(st in SchedulingTarget, where: st.name == ^name), set: updates)
+        end
+      end)
+    end)
+    json(conn, %{ok: true})
+  end
+
+  def show_app_settings(conn, _params) do
+    settings = Repo.all(AppSetting)
+    data = Map.new(settings, fn s -> {s.key, s.value} end)
+    json(conn, %{app_settings: data})
+  end
+
+  def update_app_settings(conn, %{"app_settings" => data}) when is_map(data) do
+    Repo.transaction(fn ->
+      Enum.each(data, fn {key, value} ->
+        case Repo.get_by(AppSetting, key: key) do
+          nil -> Repo.insert!(%AppSetting{key: key, value: to_string(value)})
+          existing -> Repo.update!(AppSetting.changeset(existing, %{value: to_string(value)}))
         end
       end)
     end)

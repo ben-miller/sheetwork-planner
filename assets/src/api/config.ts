@@ -72,3 +72,19 @@ export async function saveDefaultSlotTargets(targets: Record<string, unknown>): 
   })
   if (!res.ok) throw new Error(`${res.status}`)
 }
+
+export async function fetchAppSettings(): Promise<Record<string, string>> {
+  const res = await fetch(`${BASE}/app-settings`)
+  if (!res.ok) throw new Error(`${res.status}`)
+  const data = await res.json() as { app_settings: Record<string, string> }
+  return data.app_settings
+}
+
+export async function saveAppSettings(settings: Record<string, string>): Promise<void> {
+  const res = await fetch(`${BASE}/app-settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ app_settings: settings }),
+  })
+  if (!res.ok) throw new Error(`${res.status}`)
+}

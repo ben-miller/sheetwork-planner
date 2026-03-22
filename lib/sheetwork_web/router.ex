@@ -35,6 +35,8 @@ defmodule SheetworkWeb.Router do
     put  "/slot-registry", ConfigController, :update_slot_registry
     get  "/default-slot-targets", ConfigController, :show_default_slot_targets
     put  "/default-slot-targets", ConfigController, :update_default_slot_targets
+    get  "/app-settings", ConfigController, :show_app_settings
+    put  "/app-settings", ConfigController, :update_app_settings
     get  "/template/snapshots",                 TemplateRoutineController, :snapshots
     get  "/template",                          TemplateRoutineController, :index
     post   "/template/routines",                 TemplateRoutineController, :create

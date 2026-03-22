@@ -82,7 +82,7 @@ defmodule Sheetwork.Scheduling do
       end)
 
     # slot_order: always show the slot, regardless of only_insert
-    slot_order = Enum.flat_map(tag_filtered_tasks, &collect_slot_names/1)
+    slot_order = Enum.flat_map(tag_filtered_tasks, &collect_slot_names(&1, day_tag_set))
 
     # agenda_items: only_insert gates visibility — don't show unless insertion has items
     agenda_items =
@@ -234,7 +234,7 @@ defmodule Sheetwork.Scheduling do
 
   defp compute_agenda_item(_, _), do: []
 
-  defp collect_slot_names(%Task{kind: :slot} = item) do
+  defp collect_slot_names(%Task{kind: :slot} = item, _day_tag_set) do
     # Return the slot_track name if available; fall back to slot_name virtual field.
     case item do
       %{slot_track: %{name: name}} when not is_nil(name) -> [name]
@@ -243,11 +243,14 @@ defmodule Sheetwork.Scheduling do
     end
   end
 
-  defp collect_slot_names(%Task{kind: :item} = item) do
-    item |> loaded_children_field() |> Enum.flat_map(&collect_slot_names/1)
+  defp collect_slot_names(%Task{kind: :item} = item, day_tag_set) do
+    item
+    |> loaded_children_field()
+    |> Enum.filter(&matches_tags?(&1, day_tag_set))
+    |> Enum.flat_map(&collect_slot_names(&1, day_tag_set))
   end
 
-  defp collect_slot_names(_), do: []
+  defp collect_slot_names(_, _), do: []
 
   defp loaded_children_field(%{children: children}), do: loaded_children(children)
   defp loaded_children_field(_), do: []

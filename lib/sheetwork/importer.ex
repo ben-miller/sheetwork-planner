@@ -708,9 +708,10 @@ defmodule Sheetwork.Importer do
   # Upserts a SlotTrack row if the name is new (scope defaults to "day").
   defp resolve_slot_track_id(%Task{kind: :slot, slot_name: name}) when is_binary(name) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
+    default_display_name = name |> String.split("_") |> Enum.map(&String.capitalize/1) |> Enum.join(" ")
     {_count, [track]} = Repo.insert_all(
       SlotTrack,
-      [%{name: name, scope: "day", inserted_at: now, updated_at: now}],
+      [%{name: name, display_name: default_display_name, scope: "day", inserted_at: now, updated_at: now}],
       on_conflict: {:replace, [:updated_at]},
       conflict_target: :name,
       returning: true

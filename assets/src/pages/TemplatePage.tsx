@@ -10,7 +10,8 @@ import {
   SortableContext, verticalListSortingStrategy, arrayMove,
 } from '@dnd-kit/sortable'
 import { fetchWeek } from '../api/weeks'
-import { fetchAllTags } from '../api/config'
+import { fetchAllTags, fetchAppSettings } from '../api/config'
+import { computePastDates } from '../lib/templateDates'
 import { joinPlannerChannel, type PlannerPush } from '../api/planner_channel'
 import { fetchTemplate, fetchTemplateSnapshots, updateRoutine, repositionRoutine, createRoutine, deleteRoutine, type RoutineRow, type RoutineItem } from '../api/template'
 import { RoutineCard, SortableRoutineCard, AddTaskInput, INLAID_BOX, INLAID_LABEL } from '../components/TaskDnd'
@@ -139,6 +140,7 @@ export default function TemplatePage() {
   })
 
   const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchAllTags })
+  const { data: appSettings = {} } = useQuery({ queryKey: ['app-settings'], queryFn: fetchAppSettings })
 
   const { data: templateData, isLoading } = useQuery({
     queryKey: ['template'],
@@ -262,7 +264,8 @@ export default function TemplatePage() {
   // Build day columns using week days for dates
   const days = week?.days ?? []
   const today = new Date().toLocaleDateString('en-CA')
-  const pastDates = days.filter(d => d.date <= today).map(d => d.date)
+  const freezeToday = appSettings['routine_freeze_today'] === 'true'
+  const pastDates = computePastDates(days, today, freezeToday)
 
   const { data: snapshots = {} } = useQuery({
     queryKey: ['template-snapshots', pastDates],
@@ -287,7 +290,7 @@ export default function TemplatePage() {
               const dayTags = day ? day.tags : DAY_TAGS[i]
               // eslint-disable-next-line react-hooks/rules-of-hooks
               const { isPast, isToday } = useDayStatus(day?.date)
-              const isPastOrToday = isPast || isToday
+              const isPastOrToday = isPast || (freezeToday && isToday)
               const columnRoutines = isPastOrToday
                 ? (snapshots[day?.date ?? ''] ?? routines)
                 : orderedRoutines

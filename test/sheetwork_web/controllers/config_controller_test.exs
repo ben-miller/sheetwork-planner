@@ -2,7 +2,7 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   use SheetworkWeb.ConnCase, async: false
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{SlotTrack, SchedulingTarget}
+  alias Sheetwork.Schema.{SlotTrack, SchedulingTarget, AppSetting}
 
   defp insert_track!(attrs) do
     Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", offers: []}, attrs)))
@@ -164,6 +164,58 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       assert json_response(conn, 200)["ok"] == true
 
       assert Repo.get_by!(SchedulingTarget, name: "chores").target == "2-8"
+    end
+  end
+
+  # ── GET /api/app-settings ─────────────────────────────────────────────────────
+
+  describe "GET /api/app-settings" do
+    test "returns empty map when no settings exist", %{conn: conn} do
+      Repo.delete_all(AppSetting)
+      conn = get(conn, "/api/app-settings")
+      assert json_response(conn, 200)["app_settings"] == %{}
+    end
+
+    test "returns all stored key-value pairs", %{conn: conn} do
+      Repo.delete_all(AppSetting)
+      Repo.insert!(%AppSetting{key: "routine_freeze_today", value: "true"})
+
+      conn = get(conn, "/api/app-settings")
+      settings = json_response(conn, 200)["app_settings"]
+
+      assert settings["routine_freeze_today"] == "true"
+    end
+  end
+
+  # ── PUT /api/app-settings ─────────────────────────────────────────────────────
+
+  describe "PUT /api/app-settings" do
+    test "creates a new setting", %{conn: conn} do
+      Repo.delete_all(AppSetting)
+
+      conn = put(conn, "/api/app-settings", %{app_settings: %{routine_freeze_today: "false"}})
+      assert json_response(conn, 200)["ok"] == true
+
+      assert Repo.get_by!(AppSetting, key: "routine_freeze_today").value == "false"
+    end
+
+    test "updates an existing setting", %{conn: conn} do
+      Repo.delete_all(AppSetting)
+      Repo.insert!(%AppSetting{key: "routine_freeze_today", value: "true"})
+
+      conn = put(conn, "/api/app-settings", %{app_settings: %{routine_freeze_today: "false"}})
+      assert json_response(conn, 200)["ok"] == true
+
+      assert Repo.get_by!(AppSetting, key: "routine_freeze_today").value == "false"
+    end
+
+    test "PUT then GET round-trip", %{conn: conn} do
+      Repo.delete_all(AppSetting)
+
+      put(conn, "/api/app-settings", %{app_settings: %{routine_freeze_today: "true"}})
+
+      conn2 = get(build_conn(), "/api/app-settings")
+      assert json_response(conn2, 200)["app_settings"]["routine_freeze_today"] == "true"
     end
   end
 

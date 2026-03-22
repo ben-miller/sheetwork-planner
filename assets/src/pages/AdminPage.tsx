@@ -3,7 +3,7 @@ import { Pencil, X } from 'lucide-react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchWeeks, createWeek } from '../api/weeks'
-import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags, fetchDefaultQuote, saveDefaultQuote, fetchSlotTracks, saveSlotTracks, fetchDefaultSlotTargets, saveDefaultSlotTargets } from '../api/config'
+import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags, fetchDefaultQuote, saveDefaultQuote, fetchSlotTracks, saveSlotTracks, fetchDefaultSlotTargets, saveDefaultSlotTargets, fetchAppSettings, saveAppSettings } from '../api/config'
 import type { WeekSummary } from '../types'
 import { TagPicker } from '../components/TagPicker'
 import WeekLayout from '../components/WeekLayout'
@@ -318,6 +318,7 @@ export default function AdminPage() {
   const { data: slotTracks } = useQuery({ queryKey: ['slot-tracks'], queryFn: fetchSlotTracks })
   const { data: schedulingTargets } = useQuery({ queryKey: ['default-slot-targets'], queryFn: fetchDefaultSlotTargets })
   const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchAllTags })
+  const { data: appSettings = {} } = useQuery({ queryKey: ['app-settings'], queryFn: fetchAppSettings })
 
   // ── Draft state for defaults (populated on Edit, committed on confirm) ──────
   const [draftQuoteText, setDraftQuoteText] = useState('')
@@ -438,6 +439,24 @@ export default function AdminPage() {
                 {weekExists && <span className="text-base-content/40 text-sm">already exists</span>}
                 {!weekExists && createError && <span className="text-error text-sm">{createError}</span>}
               </div>
+            </section>
+
+            {/* App Settings */}
+            <section>
+              <h2 className="font-libertinus-sans text-lg font-semibold mb-3">Settings</h2>
+              <label className="flex items-center gap-3 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={appSettings['routine_freeze_today'] !== 'true'}
+                  onChange={async e => {
+                    const val = e.target.checked ? 'false' : 'true'
+                    await saveAppSettings({ routine_freeze_today: val })
+                    qc.invalidateQueries({ queryKey: ['app-settings'] })
+                  }}
+                  className="checkbox checkbox-sm"
+                />
+                <span className="text-sm">Template DnD active for today</span>
+              </label>
             </section>
 
             {/* Slot Tracks */}

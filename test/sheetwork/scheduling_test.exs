@@ -367,6 +367,31 @@ defmodule Sheetwork.SchedulingTest do
       rd = Scheduling.resolve_day(day)
       assert rd.slot_order == ["errands", "appointments"]
     end
+
+    test "nested slot with only_tags is excluded from slot_order when tag absent" do
+      # Regression: slot tasks nested inside an item were not re-checked for tag filtering.
+      # A `insert: shibuya_am only: [shibuya]` nested inside a "Go Out" item should NOT
+      # appear in slot_order on a day without the `shibuya` tag.
+      shibuya_slot = make_slot_task(%{kind: :slot, slot_name: "shibuya_am", only_tags: ["shibuya"], order_key: "0002", text: nil})
+      kichijoji_slot = make_slot_task(%{kind: :slot, slot_name: "kichijoji_am", only_tags: [], order_key: "0001", text: nil})
+      go_out_item = make_task(%{kind: :item, text: "Go Out", order_key: "0001", only_tags: [], children: [kichijoji_slot, shibuya_slot]})
+      r = make_routine(%{name: "Routine", position: 1, tasks: [go_out_item]})
+      day = make_day(%{tag_names: ["day-out"], insertion_containers: [], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert "kichijoji_am" in rd.slot_order
+      refute "shibuya_am" in rd.slot_order
+    end
+
+    test "nested slot with only_tags is included when tag present" do
+      shibuya_slot = make_slot_task(%{kind: :slot, slot_name: "shibuya_am", only_tags: ["shibuya"], order_key: "0002", text: nil})
+      go_out_item = make_task(%{kind: :item, text: "Go Out", order_key: "0001", only_tags: [], children: [shibuya_slot]})
+      r = make_routine(%{name: "Routine", position: 1, tasks: [go_out_item]})
+      day = make_day(%{tag_names: ["shibuya", "day-out"], insertion_containers: [], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert "shibuya_am" in rd.slot_order
+    end
   end
 
   # ── Template-injected routines ────────────────────────────────────────────────
