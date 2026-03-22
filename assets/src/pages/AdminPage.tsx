@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
+import { Pencil, X } from 'lucide-react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchWeeks, createWeek } from '../api/weeks'
@@ -29,55 +30,79 @@ function nextMonday(): string {
 
 // ── DefaultSection wrapper ────────────────────────────────────────────────────
 
+function ConfirmModal({ message, confirmLabel = 'Confirm', danger = false, onConfirm, onCancel, saving = false }: {
+  message: string; confirmLabel?: string; danger?: boolean
+  onConfirm: () => void; onCancel: () => void; saving?: boolean
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={onCancel}>
+      <div className="bg-base-100 rounded-xl shadow-xl px-8 py-6 flex flex-col gap-4 min-w-64" onClick={e => e.stopPropagation()}>
+        <p className="font-libertinus-sans font-semibold">{message}</p>
+        <div className="flex gap-3 justify-end">
+          <button onClick={onCancel} className="px-3 py-1.5 text-sm text-base-content/50 hover:text-base-content">Cancel</button>
+          <button onClick={onConfirm} disabled={saving}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50 ${danger ? 'bg-error text-error-content' : 'bg-base-content text-base-100'}`}>
+            {saving ? 'Saving…' : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function DefaultSection({ title, children, onEditStart, onSave, canSave = true }: {
   title: string
-  children: (editing: boolean) => React.ReactNode
+  children: (editing: boolean, markDirty: () => void) => React.ReactNode
   onEditStart?: () => void
   onSave: () => Promise<void>
   canSave?: boolean
 }) {
   const [editing, setEditing] = useState(false)
-  const [confirming, setConfirming] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [confirming, setConfirming] = useState<'save' | 'discard' | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const handleEdit = () => { onEditStart?.(); setEditing(true) }
-  const handleCancel = () => { setEditing(false); setConfirming(false) }
+  const markDirty = () => setDirty(true)
+  const handleEdit = () => { onEditStart?.(); setEditing(true); setDirty(false) }
+  const handleCancel = () => { setEditing(false); setConfirming(null); setDirty(false) }
   const handleSave = async () => {
     setSaving(true)
-    try { await onSave(); setEditing(false); setConfirming(false) }
+    try { await onSave(); setEditing(false); setConfirming(null); setDirty(false) }
     finally { setSaving(false) }
   }
+  const handleXClick = () => { dirty ? setConfirming('discard') : handleCancel() }
 
   return (
     <section>
-      <div className="flex items-baseline justify-between mb-2">
+      <div className="flex items-center gap-2 mb-2">
+        <button onClick={editing ? handleXClick : handleEdit}
+          className="text-base-content/30 hover:text-base-content transition-colors">
+          {editing ? <X size={13} /> : <Pencil size={13} />}
+        </button>
         <h2 className="font-libertinus-sans text-lg font-semibold">{title}</h2>
-        {editing ? (
-          <div className="flex gap-3">
-            <button onClick={() => setConfirming(true)} disabled={!canSave}
-              className="text-xs font-medium hover:text-base-content disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
-            <button onClick={handleCancel}
-              className="text-xs text-base-content/40 hover:text-base-content">Cancel</button>
-          </div>
-        ) : (
-          <button onClick={handleEdit} className="text-xs text-base-content/40 hover:text-base-content">Edit</button>
-        )}
       </div>
-      {children(editing)}
-      {confirming && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={() => setConfirming(false)}>
-          <div className="bg-base-100 rounded-xl shadow-xl px-8 py-6 flex flex-col gap-4 min-w-64" onClick={e => e.stopPropagation()}>
-            <p className="font-libertinus-sans font-semibold">Save changes to {title}?</p>
-            <div className="flex gap-3 justify-end">
-              <button onClick={() => setConfirming(false)}
-                className="px-3 py-1.5 text-sm text-base-content/50 hover:text-base-content">Cancel</button>
-              <button onClick={handleSave} disabled={saving}
-                className="px-3 py-1.5 rounded-lg bg-base-content text-base-100 text-sm font-medium disabled:opacity-50">
-                {saving ? 'Saving…' : 'Save'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {children(editing, markDirty)}
+      {editing && (
+        <button onClick={() => setConfirming('save')} disabled={!canSave}
+          className="mt-2 text-xs font-medium text-base-content/40 hover:text-base-content disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
+      )}
+      {confirming === 'save' && (
+        <ConfirmModal
+          message={`Save changes to ${title}?`}
+          confirmLabel="Save"
+          onConfirm={handleSave}
+          onCancel={() => setConfirming(null)}
+          saving={saving}
+        />
+      )}
+      {confirming === 'discard' && (
+        <ConfirmModal
+          message="Discard unsaved changes?"
+          confirmLabel="Discard"
+          danger
+          onConfirm={handleCancel}
+          onCancel={() => setConfirming(null)}
+        />
       )}
     </section>
   )
@@ -180,7 +205,7 @@ function KeyedRowTable({ rows: initialRows, columns, editing, onChange, onValidC
               if (!editing && col.renderView)
                 return <div key={col.field}>{col.renderView(r[col.field] ?? '')}</div>
               return <input key={col.field} value={r[col.field] ?? ''} readOnly={!editing} onChange={e => set(i, { [col.field]: e.target.value })}
-                className={`${INPUT_BASE} ${col.mono ? 'font-mono text-base-content/60' : ''} ${editing ? `${INPUT_EDIT} ${col.required && !(r[col.field] ?? '').trim() ? 'border-error' : ''}` : 'cursor-default'}`} />
+                className={`${INPUT_BASE} ${col.mono ? 'font-mono text-base-content/60' : ''} ${editing ? `${INPUT_EDIT} ${col.required && !(r[col.field] ?? '').trim() ? 'border-error' : ''}` : 'caret-transparent cursor-text'}`} />
             })}
             {editing && <button onClick={() => remove(i)} className="text-base-content/30 hover:text-error text-base leading-none">×</button>}
           </React.Fragment>
@@ -336,12 +361,12 @@ export default function AdminPage() {
               title="Default Quote"
               onEditStart={() => { setDraftQuoteText(defaultQuote?.text ?? ''); setDraftQuoteAuthor(defaultQuote?.author ?? '') }}
               onSave={async () => { await saveDefaultQuote(draftQuoteText, draftQuoteAuthor); qc.invalidateQueries({ queryKey: ['default-quote'] }) }}
-            >{editing => editing ? (
+            >{(editing, markDirty) => editing ? (
                 <div className="flex flex-col gap-2">
-                  <textarea value={draftQuoteText} onChange={e => setDraftQuoteText(e.target.value)}
+                  <textarea value={draftQuoteText} onChange={e => { setDraftQuoteText(e.target.value); markDirty() }}
                     placeholder="Quote text…" rows={3}
                     className="border border-base-300 rounded-lg px-3 py-2 text-sm font-libertinus bg-base-100 resize-none outline-none focus:border-base-content/40" />
-                  <input value={draftQuoteAuthor} onChange={e => setDraftQuoteAuthor(e.target.value)}
+                  <input value={draftQuoteAuthor} onChange={e => { setDraftQuoteAuthor(e.target.value); markDirty() }}
                     placeholder="Author…"
                     className="border border-base-300 rounded-lg px-3 py-2 text-sm font-libertinus-sans bg-base-100 outline-none focus:border-base-content/40" />
                 </div>
@@ -355,7 +380,7 @@ export default function AdminPage() {
               title="Default Day Tags"
               onEditStart={() => setDraftDayTags(defaultTags ?? {})}
               onSave={async () => { await saveDefaultDayTags(draftDayTags); qc.invalidateQueries({ queryKey: ['default-day-tags'] }) }}
-            >{editing => editing ? (
+            >{(editing, markDirty) => editing ? (
                 <div className="flex flex-col gap-2">
                   {DAY_NAMES.map((name, i) => {
                     const dow = i + 1
@@ -367,7 +392,7 @@ export default function AdminPage() {
                         <div className="flex flex-wrap gap-1 items-center">
                           {implicit.map(t => <TagChip key={t} label={t} implicit />)}
                           <TagPicker label="" values={custom} options={allTags.filter(t => !implicit.includes(t))}
-                            onChange={(tags: string[]) => setDraftDayTags(prev => ({ ...prev, [String(dow)]: tags }))} />
+                            onChange={(tags: string[]) => { setDraftDayTags(prev => ({ ...prev, [String(dow)]: tags })); markDirty() }} />
                         </div>
                       </div>
                     )
@@ -383,12 +408,12 @@ export default function AdminPage() {
               title="Scheduling Targets"
               onEditStart={() => { draftTargetRows.current = targetsFromData(schedulingTargets ?? {}) }}
               onSave={async () => { await saveDefaultSlotTargets(targetsToData(draftTargetRows.current)); qc.invalidateQueries({ queryKey: ['default-slot-targets'] }) }}
-            >{editing => (
+            >{(editing, markDirty) => (
                 <KeyedRowTable
                   rows={targetsFromData(schedulingTargets ?? {})}
                   columns={TARGET_COLS}
                   editing={editing}
-                  onChange={rows => { draftTargetRows.current = rows }}
+                  onChange={rows => { draftTargetRows.current = rows; markDirty() }}
                   addLabel="+ Add target"
                 />
               )}
@@ -426,12 +451,12 @@ export default function AdminPage() {
                 setTracksValid(true)
               }}
               onSave={async () => { await saveSlotTracks(tracksToData([...stashedWeekRows.current, ...draftTrackRows.current])); qc.invalidateQueries({ queryKey: ['slot-tracks'] }) }}
-            >{editing => (
+            >{(editing, markDirty) => (
                 <KeyedRowTable
                   rows={tracksFromData(slotTracks ?? {}).filter(r => r._scope !== 'week')}
                   columns={TRACK_COLS}
                   editing={editing}
-                  onChange={rows => { draftTrackRows.current = rows }}
+                  onChange={rows => { draftTrackRows.current = rows; markDirty() }}
                   onValidChange={setTracksValid}
                   addLabel="+ Add slot"
                 />
