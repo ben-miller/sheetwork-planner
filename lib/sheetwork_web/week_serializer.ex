@@ -105,6 +105,7 @@ defmodule SheetworkWeb.WeekSerializer do
       insertions: Enum.map(day.insertion_containers, &insertion_json/1),
       resolved_routines: Enum.map(rd.routines, &routine_json/1),
       slot_order: rd.slot_order,
+      full_slot_order: rd.full_slot_order,
       agenda_items: rd.agenda_items,
       day_tags_container_id: day.day_tags_container_id,
       day_tasks: (day.day_tags_container.tasks || []) |> Enum.map(&task_json/1),

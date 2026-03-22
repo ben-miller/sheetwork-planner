@@ -47,6 +47,7 @@ export interface Day {
   insertions: Insertion[]
   resolved_routines: Routine[]
   slot_order: string[]
+  full_slot_order: string[]
   agenda_items: Array<{ text: string; bold: boolean }>
   day_tags_container_id: number
   day_tasks: Task[]

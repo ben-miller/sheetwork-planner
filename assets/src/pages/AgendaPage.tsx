@@ -22,12 +22,19 @@ function DayAgendaColumn({ week, day, onEditDay }: { week: Week; day: Day; onEdi
   const agendaItems = day.agenda_items
   const slotRegistry = week.slot_registry
 
-  const slots = day.slot_order
-    .filter(name => slotRegistry[name] && day.insertions.find(ins => ins.name === name)?.tasks.length)
-    .map(name => {
-      const ins = day.insertions.find(i => i.name === name)!
-      return { name, label: slotRegistry[name].label ?? name, tasks: ins.tasks }
+  const insertionsByName = Object.fromEntries(day.insertions.map(ins => [ins.name, ins]))
+  const visibleNames = new Set(day.slot_order)
+  const slots = (day.full_slot_order ?? day.slot_order)
+    .filter(name => {
+      if (!slotRegistry[name] || !insertionsByName[name]) return false
+      return visibleNames.has(name) ? !!insertionsByName[name].tasks.length : !!insertionsByName[name].tasks.length
     })
+    .map(name => ({
+      name,
+      label: slotRegistry[name].label ?? name,
+      tasks: insertionsByName[name].tasks,
+      hidden: !visibleNames.has(name),
+    }))
 
   return (
     <WeekDayColumn header={header} subHeader={subHeader} date={day.date} onLabelClick={() => onEditDay(day)}>
@@ -48,7 +55,7 @@ function DayAgendaColumn({ week, day, onEditDay }: { week: Week; day: Day; onEdi
         <div className="flex flex-col gap-3">
           {slots.map(slot => (
             <div key={slot.name}>
-              <div className="font-libertinus-sans text-sm font-semibold text-base-content pl-0 pr-2 pt-1 pb-1">{slot.label}</div>
+              <div className={`font-libertinus-sans text-sm font-semibold ${slot.hidden ? 'text-error' : 'text-base-content'} pl-0 pr-2 pt-1 pb-1`}>{slot.label}</div>
               <div className="flex flex-col gap-1">
                 {slot.tasks.map((task: Task) => (
                   <TaskCard key={task.id} text={task.text ?? ''} important={task.important} readOnly />

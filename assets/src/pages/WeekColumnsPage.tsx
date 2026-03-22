@@ -24,7 +24,7 @@ import { evaluateRequires, tryEvaluateRequires } from '../lib/requiresExpr'
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; appointment?: boolean; satisfies: string[]; applies: string[]; requires: string | null; prefers: string[] }
-type Slot = { id: string; containerId: number; label: string; items: SlotItem[]; offers: string[] }
+type Slot = { id: string; containerId: number; label: string; items: SlotItem[]; offers: string[]; hidden?: boolean }
 type AgendaItem = { text: string; bold: boolean }
 type DayCol = { id: string; dayId: number | null; header: string; subHeader?: string; date?: string; slots: Slot[]; tags: string[]; dayOffers: string[]; agendaItems: AgendaItem[] }
 
@@ -57,6 +57,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
 
   const dayCols: DayCol[] = week.days.map(day => {
     const insertionsByName = Object.fromEntries(day.insertions.map(ins => [ins.name, ins]))
+    const visibleNames = new Set(day.slot_order)
     const allDaySlot: Slot = {
       id: `day_tags:${day.id}`,
       containerId: day.day_tags_container_id,
@@ -64,15 +65,25 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
       items: sortedItems(day.day_tasks ?? [], `day_tags:${day.id}`),
       offers: slotRegistry['day_tags']?.offers ?? ['day-tag'],
     }
-    const slots: Slot[] = [allDaySlot, ...day.slot_order
-      .filter(name => slotRegistry[name] && insertionsByName[name]?.container_id)
-      .map(name => ({
-        id: `${name}:${day.id}`,
-        containerId: insertionsByName[name].container_id,
-        label: slotRegistry[name].label ?? name,
-        items: sortedItems(insertionsByName[name]?.tasks ?? [], `${name}:${day.id}`),
-        offers: [...(slotRegistry[name].offers ?? []), ...(IMPLICIT_DAY_TAGS[day.day_of_week] ?? []), ...day.day_offers],
-      }))]
+    // Build ordered slot list from full_slot_order; hidden slots only included when non-empty
+    const orderedSlots: Slot[] = (day.full_slot_order ?? day.slot_order)
+      .filter(name => {
+        if (!slotRegistry[name] || !insertionsByName[name]?.container_id) return false
+        return visibleNames.has(name) || (insertionsByName[name]?.tasks?.length ?? 0) > 0
+      })
+      .map(name => {
+        const ins = insertionsByName[name]
+        const hidden = !visibleNames.has(name)
+        return {
+          id: `${name}:${day.id}`,
+          containerId: ins.container_id,
+          label: slotRegistry[name].label ?? name,
+          items: sortedItems(ins?.tasks ?? [], `${name}:${day.id}`),
+          offers: [...(slotRegistry[name].offers ?? []), ...(IMPLICIT_DAY_TAGS[day.day_of_week] ?? []), ...day.day_offers],
+          hidden,
+        }
+      })
+    const slots: Slot[] = [allDaySlot, ...orderedSlots]
     const d = new Date(day.date + 'T00:00:00')
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`
     return { id: `day-${day.id}`, dayId: day.id, header: DAY_NAMES[day.day_of_week - 1], subHeader, date: day.date, slots, tags: day.tags, dayOffers: day.day_offers ?? [], agendaItems: day.agenda_items }
@@ -285,8 +296,8 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
       onClick={!showFull && !adding ? () => setAdding(true) : undefined}
     >
       <div className={showFull
-        ? 'font-libertinus-sans text-sm font-semibold text-base-content pl-0 pr-2 pt-1 pb-1'
-        : 'font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center px-2 py-0.5'
+        ? `font-libertinus-sans text-sm font-semibold ${slot.hidden ? 'text-error' : 'text-base-content'} pl-0 pr-2 pt-1 pb-1`
+        : `font-libertinus-sans small-caps text-[10px] font-normal ${slot.hidden ? 'text-error/40' : 'text-base-content/35'} text-center px-2 py-0.5`
       }>
         {slot.label}
       </div>

@@ -8,7 +8,7 @@ defmodule Sheetwork.Scheduling.ResolvedDay do
   Resolved day: routines filtered by tags + sorted, slot tasks expanded,
   agenda items and slot order pre-computed.
   """
-  defstruct [:day, :tag_set, :routines, :agenda_items, :slot_order, :reflection_items]
+  defstruct [:day, :tag_set, :routines, :agenda_items, :slot_order, :full_slot_order, :reflection_items]
 end
 
 defmodule Sheetwork.Scheduling do
@@ -81,8 +81,14 @@ defmodule Sheetwork.Scheduling do
         source_tasks(routine) |> Enum.filter(&matches_tags?(&1, day_tag_set))
       end)
 
-    # slot_order: always show the slot, regardless of only_insert
+    # slot_order: tag-filtered slots in template order
     slot_order = Enum.flat_map(tag_filtered_tasks, &collect_slot_names(&1, day_tag_set))
+
+    # full_slot_order: all slots from all routines, ignoring tag filters — for UI ordering of hidden slots
+    full_slot_order =
+      Enum.flat_map(filtered_routines, &source_tasks/1)
+      |> Enum.flat_map(&collect_all_slot_names/1)
+      |> Enum.uniq()
 
     # agenda_items: only_insert gates visibility — don't show unless insertion has items
     agenda_items =
@@ -113,6 +119,7 @@ defmodule Sheetwork.Scheduling do
       routines: resolved_routines,
       agenda_items: agenda_items,
       slot_order: slot_order,
+      full_slot_order: full_slot_order,
       reflection_items: reflection_items
     }
   end
@@ -251,6 +258,20 @@ defmodule Sheetwork.Scheduling do
   end
 
   defp collect_slot_names(_, _), do: []
+
+  defp collect_all_slot_names(%Task{kind: :slot} = item) do
+    case item do
+      %{slot_track: %{name: name}} when not is_nil(name) -> [name]
+      %{slot_name: name} when is_binary(name) -> [name]
+      _ -> []
+    end
+  end
+
+  defp collect_all_slot_names(%Task{kind: :item} = item) do
+    item |> loaded_children_field() |> Enum.flat_map(&collect_all_slot_names/1)
+  end
+
+  defp collect_all_slot_names(_), do: []
 
   defp loaded_children_field(%{children: children}), do: loaded_children(children)
   defp loaded_children_field(_), do: []
