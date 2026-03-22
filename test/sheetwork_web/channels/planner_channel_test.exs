@@ -4,7 +4,7 @@ defmodule SheetworkWeb.PlannerChannelTest do
   import Ecto.Query
 
   alias Sheetwork.{Importer, Repo}
-  alias Sheetwork.Schema.{Container, Task, RoutineTemplate}
+  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack}
 
   @base_data %{
     "template" => "weekly",
@@ -26,41 +26,41 @@ defmodule SheetworkWeb.PlannerChannelTest do
   }
 
   defp seed_errands_template do
-    {:ok, container} = Repo.insert(%Container{kind: "routine_template", name: "routine_template"})
+    {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
     Repo.delete_all(RoutineTemplate)
     {:ok, _} = Repo.insert(%RoutineTemplate{container_id: container.id})
     {:ok, rt} = Repo.insert(%Task{kind: :routine, text: "Morning", container_id: container.id, order_key: "0000", only_tags: [], except_tags: []})
-    Repo.insert!(%Task{kind: :slot, slot_name: "errands", container_id: container.id, parent_id: rt.id, order_key: "0000", only_tags: [], except_tags: []})
+    {:ok, errands_track} = Repo.insert(%SlotTrack{name: "errands", scope: "day"})
+    Repo.insert!(%Task{kind: :slot, slot_track_id: errands_track.id, container_id: container.id, parent_id: rt.id, order_key: "0000", only_tags: [], except_tags: []})
   end
 
   defp setup_week(_ctx) do
     seed_errands_template()
     {:ok, saved} = Importer.import_weekly_map(@base_data)
 
-    # Seed an inbox task directly (simulating prior user action)
-    week = Repo.preload(saved, week_slots: :container)
-    inbox = Enum.find(week.week_slots, &(&1.slot_type == "inbox"))
+    # Create a plain container for inbox tasks (slot_targets no longer auto-creates these)
+    {:ok, inbox_container} = Repo.insert(%Container{kind: "week_slot"})
     {:ok, task} = Repo.insert(%Task{
       kind: :item, text: "Buy groceries",
-      container_id: inbox.container_id,
+      container_id: inbox_container.id,
       order_key: Importer.order_key(1),
       satisfies: [], applies: [], requires: nil, prefers: [], only_tags: [], except_tags: [], only_insert: []
     })
 
     # Seed an errands task
-    day = Repo.preload(saved, days: [insertions: :container]).days
+    day = Repo.preload(saved, days: [insertion_containers: :slot_track]).days
           |> Enum.find(&(&1.day_of_week == 1))
-    errands = Enum.find(day.insertions, &(&1.name == "errands"))
+    errands = Enum.find(day.insertion_containers, &(&1.slot_track.name == "errands"))
     {:ok, errands_task} = Repo.insert(%Task{
       kind: :item, text: "Post office",
-      container_id: errands.container_id,
+      container_id: errands.id,
       order_key: Importer.order_key(1),
       satisfies: [], applies: [], requires: nil, prefers: [], only_tags: [], except_tags: [], only_insert: []
     })
 
     %{saved: saved, inbox_task: task, errands_task: errands_task,
-      inbox_container_id: inbox.container_id,
-      errands_container_id: errands.container_id}
+      inbox_container_id: inbox_container.id,
+      errands_container_id: errands.id}
   end
 
   defp join_channel(start_date) do

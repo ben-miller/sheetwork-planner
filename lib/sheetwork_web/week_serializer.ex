@@ -5,7 +5,9 @@ defmodule SheetworkWeb.WeekSerializer do
 
   alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
-  alias Sheetwork.Schema.{Week, SlotRegistry, DefaultSlotTargets}
+  alias Sheetwork.Schema.{Week, SlotTrack}
+
+  import Ecto.Query
 
   # ── Data loading ─────────────────────────────────────────────────────────────
 
@@ -18,13 +20,13 @@ defmodule SheetworkWeb.WeekSerializer do
     |> Repo.preload([
       :quote,
       reflection_prompts: [],
-      week_slots: [container: [tasks: :children]],
+      week_slot_containers: [:slot_track, tasks: :children],
       days: [
         :tags,
         day_tags_container: [tasks: :children],
-        insertions: [container: [tasks: :children]],
+        insertion_containers: [:slot_track, tasks: :children],
         schedule: [
-          routines: [container: [tasks: :children]]
+          routines: [container: [tasks: [:children, :slot_track]]]
         ]
       ]
     ])
@@ -35,13 +37,13 @@ defmodule SheetworkWeb.WeekSerializer do
     |> Repo.preload([
       :quote,
       reflection_prompts: [],
-      week_slots: [container: [tasks: :children]],
+      week_slot_containers: [:slot_track, tasks: :children],
       days: [
         :tags,
         day_tags_container: [tasks: :children],
-        insertions: [container: [tasks: :children]],
+        insertion_containers: [:slot_track, tasks: :children],
         schedule: [
-          routines: [container: [tasks: :children]]
+          routines: [container: [tasks: [:children, :slot_track]]]
         ]
       ]
     ])
@@ -53,14 +55,20 @@ defmodule SheetworkWeb.WeekSerializer do
     resolved_week = week |> normalize_week_with_dates() |> Scheduling.resolve_week()
     days = Enum.map(resolved_week.days, & &1.day)
 
-    # slot_targets: per-week override takes precedence over DB default
-    slot_registry = (Repo.one(SlotRegistry) || %SlotRegistry{data: %{}}).data
-    default_targets = (Repo.one(DefaultSlotTargets) || %DefaultSlotTargets{data: %{}}).data
-    week_overrides = get_in(week.config, ["slot_targets"]) || %{}
-    slot_types = Map.merge(default_targets, week_overrides)
+    # slot_tracks from DB replace the old slot_registry + default_slot_targets JSON blobs.
+    slot_tracks = Repo.all(from st in SlotTrack, order_by: st.name)
+    slot_registry = Map.new(slot_tracks, fn st ->
+      {st.name, %{label: st.display_name || st.name, scope: st.scope, offers: st.offers || []}}
+    end)
+
+    # slot_targets: per-week override takes precedence over slot_track.tags defaults.
+    default_targets = Map.new(slot_tracks, fn st ->
+      {st.name, %{"tags" => st.tags || []}}
+    end)
+    slot_targets = get_in(week.config, ["slot_targets"]) || default_targets
 
     {scheduled_counts, scheduled_items, untagged_items} =
-      compute_scheduled_data(days, slot_types)
+      compute_scheduled_data(days, slot_targets)
 
     appointment_items = collect_appointment_items(resolved_week.days)
 
@@ -70,7 +78,7 @@ defmodule SheetworkWeb.WeekSerializer do
       end_date: Date.to_iso8601(week.end_date),
       config: week.config,
       slot_registry: slot_registry,
-      slot_targets: slot_types,
+      slot_targets: slot_targets,
       quote: case week.quote do
         nil -> nil
         q -> %{text: q.text, author: q.author}
@@ -95,7 +103,7 @@ defmodule SheetworkWeb.WeekSerializer do
       date: Date.to_iso8601(day.date),
       day_of_week: day.day_of_week,
       tags: Enum.sort(tag_names),
-      insertions: Enum.map(day.insertions, &insertion_json/1),
+      insertions: Enum.map(day.insertion_containers, &insertion_json/1),
       resolved_routines: Enum.map(rd.routines, &routine_json/1),
       slot_order: rd.slot_order,
       agenda_items: rd.agenda_items,
@@ -105,13 +113,14 @@ defmodule SheetworkWeb.WeekSerializer do
     }
   end
 
-  def insertion_json(ins) do
+  # A container with kind="insertion" and a preloaded slot_track.
+  def insertion_json(container) do
     %{
-      id: ins.id,
-      name: ins.name,
-      display_name: ins.display_name,
-      container_id: ins.container_id,
-      tasks: (ins.tasks || []) |> Enum.map(&task_json/1)
+      id: container.id,
+      name: (container.slot_track && container.slot_track.name) || "",
+      display_name: container.slot_track && container.slot_track.display_name,
+      container_id: container.id,
+      tasks: (container.tasks || []) |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key) |> Enum.map(&task_json/1)
     }
   end
 
@@ -128,17 +137,25 @@ defmodule SheetworkWeb.WeekSerializer do
     }
   end
 
-  def week_slot_json(slot) do
+  # A container with kind="week_slot" and a preloaded slot_track.
+  def week_slot_json(container) do
     %{
-      id: slot.id,
-      slot_type: slot.slot_type,
-      position: slot.position,
-      container_id: slot.container_id,
-      tasks: slot.tasks |> Enum.map(&task_json/1)
+      id: container.id,
+      slot_type: (container.slot_track && container.slot_track.name) || "",
+      position: container.position || 0,
+      container_id: container.id,
+      tasks: (container.tasks || []) |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key) |> Enum.map(&task_json/1)
     }
   end
 
   def task_json(task) do
+    slot_name =
+      case task do
+        %{slot_track: %{name: name}} when not is_nil(name) -> name
+        %{slot_name: name} when is_binary(name) -> name
+        _ -> nil
+      end
+
     %{
       id: task.id,
       kind: task.kind,
@@ -153,7 +170,7 @@ defmodule SheetworkWeb.WeekSerializer do
       requires: task.requires,
       prefers: task.prefers || [],
       short_name: task.short_name,
-      slot_name: task.slot_name,
+      slot_name: slot_name,
       separator: task.separator,
       only_tags: task.only_tags || [],
       except_tags: task.except_tags || [],
@@ -169,23 +186,23 @@ defmodule SheetworkWeb.WeekSerializer do
       if has_db_routines?(day) do
         routines = Enum.map(day.schedule.routines, &with_root_tasks/1)
         schedule = day.schedule || %{routines: []}
-        insertions = Enum.map(day.insertions, &with_root_tasks/1)
+        insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
         day_tags_container = with_root_tasks(day.day_tags_container)
-        normalized = %{day | schedule: %{schedule | routines: routines}, insertions: insertions, day_tags_container: day_tags_container}
+        normalized = %{day | schedule: %{schedule | routines: routines}, insertion_containers: insertion_containers, day_tags_container: day_tags_container}
         {normalized, cache}
       else
         {template, new_cache} = cached_load_for_date(day.date, cache)
         schedule = day.schedule || %{routines: []}
-        insertions = Enum.map(day.insertions, &with_root_tasks/1)
+        insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
         day_tags_container = with_root_tasks(day.day_tags_container)
-        normalized = %{day | schedule: %{schedule | routines: template}, insertions: insertions, day_tags_container: day_tags_container}
+        normalized = %{day | schedule: %{schedule | routines: template}, insertion_containers: insertion_containers, day_tags_container: day_tags_container}
         {normalized, new_cache}
       end
     end)
 
-    week_slots = (week.week_slots || []) |> Enum.map(&with_root_tasks/1)
+    week_slot_containers = (week.week_slot_containers || []) |> Enum.map(&with_root_tasks/1)
 
-    %{week | days: days, week_slots: week_slots}
+    %{week | days: days, week_slot_containers: week_slot_containers}
   end
 
   defp cached_load_for_date(date, cache) do
@@ -233,14 +250,19 @@ defmodule SheetworkWeb.WeekSerializer do
     end)
   end
 
-  defp compute_scheduled_data(days, slot_types) do
+  # Compute scheduled counts/items for the planner sidebar.
+  # slot_targets: {slot_name => %{"tags" => [tag, ...]}}
+  # Tasks whose .tags intersect a slot's tag list are counted for that slot.
+  defp compute_scheduled_data(days, slot_targets) do
     all_tasks =
       Enum.flat_map(days, fn day ->
-        Enum.flat_map(day.insertions, &(&1.tasks || []))
+        Enum.flat_map(day.insertion_containers, fn c ->
+          (c.tasks || []) |> Enum.filter(&is_nil(&1.parent_id))
+        end)
       end)
 
     slot_tasks_map =
-      Map.new(slot_types, fn {name, cfg} ->
+      Map.new(slot_targets, fn {name, cfg} ->
         tags = cfg["tags"] || []
         matched =
           if tags == [] do
@@ -250,23 +272,24 @@ defmodule SheetworkWeb.WeekSerializer do
               Enum.any?(tags, &(&1 in (task.satisfies || [])))
             end)
           end
-
         {name, matched}
       end)
 
     counts = Map.new(slot_tasks_map, fn {name, tasks} -> {name, length(tasks)} end)
 
-    slot_tag_names =
-      slot_types
+    slot_satisfies_values =
+      slot_targets
       |> Enum.flat_map(fn {_name, cfg} -> cfg["tags"] || [] end)
       |> MapSet.new()
 
     untagged_items =
       Enum.flat_map(days, fn day ->
-        Enum.flat_map(day.insertions, fn ins ->
-          Enum.filter(ins.tasks || [], fn task ->
+        Enum.flat_map(day.insertion_containers, fn c ->
+          (c.tasks || [])
+          |> Enum.filter(&is_nil(&1.parent_id))
+          |> Enum.filter(fn task ->
             not task.appointment and
-              not Enum.any?(task.satisfies || [], &MapSet.member?(slot_tag_names, &1))
+              not Enum.any?(task.satisfies || [], &MapSet.member?(slot_satisfies_values, &1))
           end)
         end)
       end)

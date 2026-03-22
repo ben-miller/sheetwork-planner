@@ -81,12 +81,12 @@ defmodule Sheetwork.Doc.Builder do
       Repo.get!(Week, week_id)
       |> Repo.preload([
         :quote,
-        week_slots: [container: :tasks],
+        week_slot_containers: [:slot_track, tasks: :children],
         reflection_prompts: [],
         days: [
           :tags,
           day_tags_container: [tasks: :children],
-          insertions: [container: :tasks],
+          insertion_containers: [:slot_track, tasks: :children],
           schedule: [
             routines: [container: [tasks: :children]]
           ]
@@ -216,8 +216,9 @@ defmodule Sheetwork.Doc.Builder do
 
   defp build_week_slots([]), do: []
 
-  defp build_week_slots(week_slots) do
-    Enum.map(week_slots, fn slot ->
+  defp build_week_slots(week_slot_containers) do
+    Enum.map(week_slot_containers, fn slot ->
+      slot_type = (slot.slot_track && slot.slot_track.name) || ""
       items =
         Enum.map(slot.tasks, fn task ->
           base = %{"text" => task.text}
@@ -226,7 +227,7 @@ defmodule Sheetwork.Doc.Builder do
           base
         end)
 
-      %{"slot_type" => slot.slot_type, "items" => items}
+      %{"slot_type" => slot_type, "items" => items}
     end)
   end
 
@@ -295,8 +296,8 @@ defmodule Sheetwork.Doc.Builder do
         end
 
       schedule = day.schedule || %{routines: []}
-      insertions = Enum.map(day.insertions, &with_root_tasks/1)
-      %{day | schedule: %{schedule | routines: routines}, insertions: insertions}
+      insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
+      %{day | schedule: %{schedule | routines: routines}, insertion_containers: insertion_containers}
     end)
 
     reflection_prompts =
@@ -305,9 +306,9 @@ defmodule Sheetwork.Doc.Builder do
         _ -> []
       end
 
-    week_slots = (week.week_slots || []) |> Enum.map(&with_root_tasks/1)
+    week_slot_containers = (week.week_slot_containers || []) |> Enum.map(&with_root_tasks/1)
 
-    %{week | days: days, week_slots: week_slots, reflection_prompts: reflection_prompts}
+    %{week | days: days, week_slot_containers: week_slot_containers, reflection_prompts: reflection_prompts}
   end
 
   defp normalize_week_with_dates(week) do
@@ -322,22 +323,22 @@ defmodule Sheetwork.Doc.Builder do
         %{routines: [_ | _] = rs} ->
           routines = Enum.map(rs, &with_root_tasks/1)
           schedule = day.schedule || %{routines: []}
-          insertions = Enum.map(day.insertions, &with_root_tasks/1)
-          normalized = %{day | schedule: %{schedule | routines: routines}, insertions: insertions}
+          insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
+          normalized = %{day | schedule: %{schedule | routines: routines}, insertion_containers: insertion_containers}
           {normalized, cache}
 
         _ ->
           {template, new_cache} = cached_load_for_date(day.date, cache)
           schedule = day.schedule || %{routines: []}
-          insertions = Enum.map(day.insertions, &with_root_tasks/1)
-          normalized = %{day | schedule: %{schedule | routines: template}, insertions: insertions}
+          insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
+          normalized = %{day | schedule: %{schedule | routines: template}, insertion_containers: insertion_containers}
           {normalized, new_cache}
       end
     end)
 
-    week_slots = (week.week_slots || []) |> Enum.map(&with_root_tasks/1)
+    week_slot_containers = (week.week_slot_containers || []) |> Enum.map(&with_root_tasks/1)
 
-    %{week | days: days, week_slots: week_slots, reflection_prompts: reflection_prompts}
+    %{week | days: days, week_slot_containers: week_slot_containers, reflection_prompts: reflection_prompts}
   end
 
   defp cached_load_for_date(date, cache) do
@@ -368,12 +369,12 @@ defmodule Sheetwork.Doc.Builder do
   defp ensure_preloaded(%Week{days: %Ecto.Association.NotLoaded{}} = week) do
     Repo.preload(week, [
       :quote,
-      week_slots: [container: :tasks],
+      week_slot_containers: [:slot_track, tasks: :children],
       reflection_prompts: [],
       days: [
         :tags,
         day_tags_container: [tasks: :children],
-        insertions: [container: :tasks],
+        insertion_containers: [:slot_track, tasks: :children],
         schedule: [
           routines: [container: [tasks: :children]]
         ]

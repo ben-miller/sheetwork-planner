@@ -2,7 +2,7 @@ defmodule Sheetwork.Schema.Task do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.Container
+  alias Sheetwork.Schema.{Container, SlotTrack}
 
   schema "tasks" do
     field :kind,      Ecto.Enum, values: [:item, :hint, :separator, :slot, :routine, :hint_block]
@@ -23,9 +23,12 @@ defmodule Sheetwork.Schema.Task do
     field :requires,  :string
     field :prefers,   {:array, :string}, default: []
     field :short_name, :string
-    field :slot_name,  :string
     field :separator,  :string
 
+    # Virtual: populated from YAML during in-memory build; resolved to slot_track_id on persist.
+    field :slot_name, :string, virtual: true
+
+    belongs_to :slot_track, SlotTrack
     belongs_to :container, Container
     belongs_to :parent,    __MODULE__
     has_many   :children,  __MODULE__, foreign_key: :parent_id
@@ -37,11 +40,12 @@ defmodule Sheetwork.Schema.Task do
     task
     |> cast(attrs, [
       :kind, :text, :order_key, :important, :appointment, :core_task, :highlight,
-      :only_insert, :only_tags, :except_tags, :satisfies, :applies, :requires, :prefers, :short_name, :slot_name,
-      :separator, :container_id, :parent_id
+      :only_insert, :only_tags, :except_tags, :satisfies, :applies, :requires, :prefers,
+      :short_name, :slot_track_id, :separator, :container_id, :parent_id
     ])
     |> validate_required([:kind, :order_key, :container_id])
     |> foreign_key_constraint(:container_id)
     |> foreign_key_constraint(:parent_id)
+    |> foreign_key_constraint(:slot_track_id)
   end
 end

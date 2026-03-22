@@ -1,8 +1,10 @@
 defmodule SheetworkWeb.Admin.WeekInspectLive do
   use SheetworkWeb, :live_view
 
+  import Ecto.Query
+
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{Week, Task, SlotRegistry, DefaultSlotTargets}
+  alias Sheetwork.Schema.{Week, Task, SlotTrack}
   alias Sheetwork.Doc.Builder
 
   @topic "weeks:imported"
@@ -59,13 +61,13 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     Repo.get_by!(Week, start_date: start_date)
     |> Repo.preload([
       :quote,
-      week_slots: [container: :tasks],
+      week_slot_containers: [:slot_track, tasks: :children],
       reflection_prompts: [],
       days: [
         :tags,
-        insertions: [container: [tasks: :children]],
+        insertion_containers: [:slot_track, tasks: :children],
         schedule: [
-          routines: [container: [tasks: :children]]
+          routines: [container: [tasks: [:children, :slot_track]]]
         ]
       ]
     ])
@@ -86,7 +88,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
         tasks =
           all_tasks
           |> Enum.filter(&matches_tags?(&1, day_tag_names))
-          |> Enum.flat_map(&expand_item(&1, day.insertions))
+          |> Enum.flat_map(&expand_item(&1, day.insertion_containers))
 
         %{routine | tasks: tasks}
       end)
@@ -108,13 +110,14 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     pass_only and pass_except
   end
 
-  defp expand_item(%Task{kind: :slot} = item, insertions) do
-    case Enum.find(insertions, &(&1.name == item.slot_name)) do
+  defp expand_item(%Task{kind: :slot} = item, insertion_containers) do
+    case Enum.find(insertion_containers, &(&1.slot_track_id == item.slot_track_id)) do
       nil ->
         []
 
       ins ->
         tasks = insertion_tasks(ins)
+        display = ins.slot_track && ins.slot_track.display_name
         items =
           Enum.map(tasks, fn t ->
             %Task{
@@ -129,11 +132,11 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
             }
           end)
 
-        if ins.display_name && items != [] do
+        if display && items != [] do
           [%Task{
             kind:        :item,
             order_key:   item.order_key,
-            text:        ins.display_name,
+            text:        display,
             important:   item.important,
             only_tags:   [],
             except_tags: [],
@@ -252,27 +255,34 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   # ── Week slots panel ──────────────────────────────────────────────────────────
 
-  defp week_slots_panel(%{week: %{week_slots: slots, config: config, days: days}} = assigns)
+  defp week_slots_panel(%{week: %{week_slot_containers: slots, config: config, days: days}} = assigns)
        when is_list(slots) and is_map(config) do
-    slot_types = get_in(config, ["slot_targets"]) || %{}
-    by_type = Map.new(slots, &{&1.slot_type, &1})
+    slot_tracks = Repo.all(from st in SlotTrack, order_by: st.name)
+    slot_types = Map.new(slot_tracks, fn st ->
+      {st.name, %{"scope" => st.scope, "label" => st.display_name || st.name}}
+    end)
+    by_type = Map.new(slots, fn c -> {(c.slot_track && c.slot_track.name) || "", c} end)
     inbox = Map.get(by_type, "inbox")
 
     {scheduled_counts, scheduled_items, untagged_items} = compute_scheduled_data(days, slot_types)
     appointment_items = collect_resolved_items(days, & &1.appointment)
 
     all_week =
-      slot_types
-      |> Enum.filter(fn {name, cfg} -> cfg["scope"] == "week" and name != "inbox" end)
+      slots
+      |> Enum.filter(fn c ->
+        name = (c.slot_track && c.slot_track.name) || ""
+        name != "inbox"
+      end)
       |> Enum.with_index()
-      |> Enum.map(fn {{name, _cfg}, i} ->
-        slot = Map.get(by_type, name, %{slot_type: name, tasks: [], position: i})
+      |> Enum.map(fn {container, _i} ->
+        name = (container.slot_track && container.slot_track.name) || ""
         cfg = slot_types[name] || %{}
-        {slot, cfg}
+        {container, cfg}
       end)
 
     visible_week_slot? = fn {slot, cfg} ->
-      count = Map.get(scheduled_counts, slot.slot_type, 0)
+      name = (slot.slot_track && slot.slot_track.name) || ""
+      count = Map.get(scheduled_counts, name, 0)
       {min, _} = parse_target(cfg["target"])
       slot_tasks_list = slot_tasks(slot)
       slot_tasks_list != [] or count > 0 or (min != nil and min > 0)
@@ -280,13 +290,13 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
     important_slots =
       all_week
-      |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week" and cfg["important"] == true end)
+      |> Enum.filter(fn {_slot, cfg} -> cfg["important"] == true end)
       |> Enum.filter(visible_week_slot?)
       |> Enum.map(fn {slot, _} -> slot end)
 
     regular_slots =
       all_week
-      |> Enum.filter(fn {_slot, cfg} -> cfg["scope"] == "week" and cfg["important"] != true end)
+      |> Enum.filter(fn {_slot, cfg} -> cfg["important"] != true end)
       |> Enum.filter(visible_week_slot?)
       |> Enum.map(fn {slot, _} -> slot end)
 
@@ -385,17 +395,18 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   defp slot_card(assigns) do
     ~H"""
-    <% display_tasks = if slot_tasks(@slot) != [], do: slot_tasks(@slot), else: Map.get(@scheduled_items, @slot.slot_type, []) %>
+    <% slot_name = (@slot.slot_track && @slot.slot_track.name) || "" %>
+    <% display_tasks = if slot_tasks(@slot) != [], do: slot_tasks(@slot), else: Map.get(@scheduled_items, slot_name, []) %>
     <div class="border border-base-300 rounded p-3">
       <div class="flex items-start justify-between gap-2 mb-1.5">
         <span class="font-semibold text-sm">
-          <%= if label = slot_label(@slot.slot_type, @slot_types) do %>
+          <%= if label = slot_label(slot_name, @slot_types) do %>
             <%= label %>
           <% else %>
-            <span class="text-error font-mono font-normal">unknown: <%= @slot.slot_type %></span>
+            <span class="text-error font-mono font-normal">unknown: <%= slot_name %></span>
           <% end %>
         </span>
-        <.slot_badge slot={@slot} slot_types={@slot_types} scheduled_counts={@scheduled_counts} />
+        <.slot_badge slot={@slot} slot_name={slot_name} slot_types={@slot_types} scheduled_counts={@scheduled_counts} />
       </div>
       <div :if={display_tasks == []} class="text-xs text-base-content/30 italic">empty</div>
       <ul class="space-y-0.5">
@@ -462,9 +473,9 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     get_in(slot_types, [slot_type, "label"])
   end
 
-  defp slot_badge(%{slot: slot, slot_types: slot_types, scheduled_counts: scheduled_counts} = assigns) do
-    cfg = slot_types[slot.slot_type] || %{}
-    count = Map.get(scheduled_counts, slot.slot_type, 0)
+  defp slot_badge(%{slot: _slot, slot_name: slot_name, slot_types: slot_types, scheduled_counts: scheduled_counts} = assigns) do
+    cfg = slot_types[slot_name] || %{}
+    count = Map.get(scheduled_counts, slot_name, 0)
     {min, max} = parse_target(cfg["target"])
 
     {kind, n} =
@@ -488,7 +499,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   defp compute_scheduled_data(days, slot_types) do
     all_tasks =
       Enum.flat_map(days, fn day ->
-        Enum.flat_map(day.insertions, &insertion_tasks/1)
+        Enum.flat_map(day.insertion_containers, &insertion_tasks/1)
       end)
 
     slot_tasks_map =
@@ -514,7 +525,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
     untagged_items =
       Enum.flat_map(days, fn day ->
-        Enum.flat_map(day.insertions, fn ins ->
+        Enum.flat_map(day.insertion_containers, fn ins ->
           Enum.filter(insertion_tasks(ins), fn task ->
             not task.appointment and
               not Enum.any?(task.satisfies || [], &MapSet.member?(slot_tag_names, &1))
@@ -540,10 +551,12 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
   # ── Daily insertions panel ────────────────────────────────────────────────────
 
-  defp daily_insertions_panel(%{week: week} = assigns) do
-    slot_registry = (Repo.one(SlotRegistry) || %SlotRegistry{data: %{}}).data
-    default_targets = (Repo.one(DefaultSlotTargets) || %DefaultSlotTargets{data: %{}}).data
-    slot_types = get_in(week.config, ["slot_targets"]) || default_targets
+  defp daily_insertions_panel(%{week: _week} = assigns) do
+    slot_tracks = Repo.all(from st in SlotTrack, order_by: st.name)
+    slot_registry = Map.new(slot_tracks, fn st ->
+      {st.name, %{"label" => st.display_name || st.name}}
+    end)
+    slot_types = slot_registry
     assigns = assign(assigns, slot_types: slot_types, slot_registry: slot_registry)
 
     ~H"""
@@ -568,7 +581,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       end)
 
     insertions =
-      day.insertions
+      day.insertion_containers
       |> Enum.map(fn ins ->
         tasks = insertion_tasks(ins) |> Enum.reject(& &1.appointment)
         %{ins | tasks: tasks}
@@ -590,11 +603,12 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
           </li>
         </ul>
         <div :for={ins <- @insertions}>
+          <% ins_name = (ins.slot_track && ins.slot_track.name) || "" %>
           <div class="text-xs font-medium leading-none mb-0.5">
-            <%= if label = slot_label(ins.name, @slot_types) || slot_label(ins.name, @slot_registry) do %>
+            <%= if label = slot_label(ins_name, @slot_types) || slot_label(ins_name, @slot_registry) do %>
               <span class="text-base-content/40"><%= label %></span>
             <% else %>
-              <span class="text-error font-mono">unknown: <%= ins.name %></span>
+              <span class="text-error font-mono">unknown: <%= ins_name %></span>
             <% end %>
           </div>
           <ul class="space-y-0.5">
@@ -639,9 +653,11 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       </h3>
       <div class="space-y-2">
         <div :for={ins <- @insertions}>
-          <span class="font-mono font-semibold"><%= ins.name %></span>
-          <span :if={ins.display_name} class="text-base-content/50 ml-1">
-            "<%= ins.display_name %>"
+          <% ins_name = (ins.slot_track && ins.slot_track.name) || "" %>
+          <% ins_display = ins.slot_track && ins.slot_track.display_name %>
+          <span class="font-mono font-semibold"><%= ins_name %></span>
+          <span :if={ins_display} class="text-base-content/50 ml-1">
+            "<%= ins_display %>"
           </span>
           <ul class="ml-4 mt-0.5 space-y-0.5">
             <li
@@ -707,7 +723,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       <div>
         <span class={if @task.important, do: "font-semibold"}>
           <span :if={@task.kind == :slot} class="font-mono text-primary">
-            insert:<%= @task.slot_name %>
+            insert:<%= (@task.slot_track && @task.slot_track.name) || @task.slot_name %>
           </span>
           <span :if={@task.kind == :hint} class="italic text-base-content/60"><%= @task.text %></span>
           <span :if={@task.kind not in [:slot, :hint]}><%= @task.text %></span>

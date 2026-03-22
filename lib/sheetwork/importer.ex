@@ -16,16 +16,14 @@ defmodule Sheetwork.Importer do
   ## In-memory struct conventions
 
   Routines carry a virtual `tasks:` list of `%Task{}` structs (no sections).
-  Insertions carry a virtual `tasks:` list.
-  WeekSlots carry a virtual `tasks:` list.
+  Week slot containers carry a virtual `tasks:` list.
   """
 
-  alias Sheetwork.{Repo, TemplateRoutines}
+  alias Sheetwork.Repo
   alias Sheetwork.Schema.{
     Week, Day, DailySchedule, Routine, Container, Task,
-    Insertion, Tag, Quote, ReflectionPrompt, WeekSlot
+    SlotTrack, Tag, Quote, ReflectionPrompt
   }
-
 
   import Ecto.Query
 
@@ -118,8 +116,8 @@ defmodule Sheetwork.Importer do
 
     reflection_prompts = build_reflection_prompts(data["reflection_items"] || [], tag_map)
 
-    week_slots = build_week_slots(data)
-
+    # week_slot_containers are built/populated from DB slot_tracks during persist;
+    # in the in-memory path they start empty.
     %Week{
       start_date: List.first(dates),
       end_date: List.last(dates),
@@ -127,7 +125,7 @@ defmodule Sheetwork.Importer do
       config: config,
       days: days,
       reflection_prompts: reflection_prompts,
-      week_slots: week_slots
+      week_slot_containers: []
     }
   end
 
@@ -135,42 +133,6 @@ defmodule Sheetwork.Importer do
 
   defp extract_template_config(data) do
     Map.take(data, @config_keys)
-  end
-
-  # ── Week slots ───────────────────────────────────────────────────────────────
-
-  defp build_week_slots(data) do
-    slot_types = data["slot_targets"] || %{}
-
-    slot_types
-    |> Enum.filter(fn {_name, cfg} -> Map.get(cfg, "scope") == "week" end)
-    |> Enum.with_index(1)
-    |> Enum.map(fn {{slot_type, _cfg}, pos} ->
-      items = data[slot_type] |> List.wrap()
-      build_week_slot(slot_type, items, pos)
-    end)
-  end
-
-  defp build_week_slot(slot_type, items, position) do
-    tasks =
-      items
-      |> Enum.with_index(1)
-      |> Enum.map(fn {item, pos} ->
-        case item do
-          text when is_binary(text) ->
-            %Task{kind: :item, order_key: order_key(pos), text: text, satisfies: [], short_name: nil}
-
-          %{} = m ->
-            text = m["text"] || m["name"]
-            satisfies = parse_tag_names(Map.get(m, "satisfies") || Map.get(m, "tags"))
-            short = m["short"] || List.first(satisfies)
-            %Task{kind: :item, order_key: order_key(pos), text: text, short_name: short,
-                  satisfies: satisfies, applies: List.wrap(m["applies"]),
-                  requires: normalize_requires(m["requires"]), prefers: List.wrap(m["prefers"])}
-        end
-      end)
-
-    %WeekSlot{slot_type: slot_type, position: position, tasks: tasks}
   end
 
   defp build_day_struct(date, data, day_config, tag_map) do
@@ -185,7 +147,7 @@ defmodule Sheetwork.Importer do
       date: date,
       day_of_week: dow,
       tags: day_tags,
-      insertions: [],
+      insertion_containers: [],
       schedule: schedule
     }
   end
@@ -413,7 +375,7 @@ defmodule Sheetwork.Importer do
     }
   end
 
-  # Dict with insert but no text → :slot
+  # Dict with insert but no text → :slot (slot_name is virtual; resolved to slot_track_id on persist)
   defp build_task(%{"insert" => slot_name} = item, pos, _tag_map)
        when not is_map_key(item, "text") do
     %Task{
@@ -464,16 +426,6 @@ defmodule Sheetwork.Importer do
   end
 
   # ── Helpers ──────────────────────────────────────────────────────────────────
-
-  # Tags are stored as plain string arrays (not %{"name" => tag} maps).
-  defp parse_tag_names(nil), do: []
-  defp parse_tag_names([]), do: []
-  defp parse_tag_names(tags) when is_list(tags) do
-    Enum.map(tags, fn
-      t when is_binary(t) -> t
-      %{"name" => name} -> name
-    end)
-  end
 
   # Normalize requires: nil → nil, list → OR-joined string, string → string (passthrough).
   defp normalize_requires(nil), do: nil
@@ -586,18 +538,14 @@ defmodule Sheetwork.Importer do
 
       {:ok, days}
     end)
-    |> Ecto.Multi.run(:week_slots, fn _repo, %{week: saved_week} ->
-      slots =
-        Enum.map(week.week_slots || [], fn slot ->
-          persist_week_slot(slot, saved_week.id)
-        end)
-
-      {:ok, slots}
+    |> Ecto.Multi.run(:week_slot_containers, fn _repo, %{week: saved_week} ->
+      containers = persist_week_slot_containers(saved_week.id)
+      {:ok, containers}
     end)
     |> Repo.transaction()
     |> case do
-      {:ok, %{week: saved_week, quote: saved_quote, reflection_prompts: prompts, days: days, week_slots: slots}} ->
-        {:ok, %{saved_week | quote: saved_quote, reflection_prompts: prompts, days: days, week_slots: slots}}
+      {:ok, %{week: saved_week, quote: saved_quote, reflection_prompts: prompts, days: days, week_slot_containers: wsc}} ->
+        {:ok, %{saved_week | quote: saved_quote, reflection_prompts: prompts, days: days, week_slot_containers: wsc}}
 
       {:error, _step, reason, _changes} ->
         {:error, reason}
@@ -628,24 +576,26 @@ defmodule Sheetwork.Importer do
     {:ok, tag_map}
   end
 
-  defp persist_week_slot(%WeekSlot{} = slot, week_id) do
-    case Repo.get_by(WeekSlot, week_id: week_id, slot_type: slot.slot_type) do
-      %WeekSlot{} = existing ->
-        existing
+  # Ensure containers exist for all week-scoped slot_tracks.
+  defp persist_week_slot_containers(week_id) do
+    week_tracks = Repo.all(from st in SlotTrack, where: st.scope == "week", order_by: st.name)
 
-      nil ->
-        {:ok, container} = Repo.insert(%Container{kind: "week_slot", name: slot.slot_type})
-
-        {:ok, saved_slot} =
-          Repo.insert(%WeekSlot{
-            week_id:      week_id,
-            slot_type:    slot.slot_type,
-            position:     slot.position,
-            container_id: container.id
+    Enum.with_index(week_tracks, 1) |> Enum.map(fn {track, pos} ->
+      case Repo.one(
+        from c in Container,
+          where: c.kind == "week_slot" and c.slot_track_id == ^track.id and c.week_id == ^week_id
+      ) do
+        %Container{} = existing -> existing
+        nil ->
+          {:ok, container} = Repo.insert(%Container{
+            kind: "week_slot",
+            slot_track_id: track.id,
+            week_id: week_id,
+            position: pos
           })
-
-        saved_slot
-    end
+          container
+      end
+    end)
   end
 
   defp persist_day(%Day{} = day, week_id, tag_map) do
@@ -679,9 +629,10 @@ defmodule Sheetwork.Importer do
         updated
       end
 
-    # Ensure insertion containers exist for every slot in the global routine template.
-    Enum.each(TemplateRoutines.slot_names(), fn name ->
-      persist_insertion(%Insertion{name: name, display_name: nil, tasks: []}, saved_day.id)
+    # Ensure insertion containers exist for every day-scoped slot_track in the DB.
+    day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day")
+    Enum.each(day_tracks, fn track ->
+      persist_insertion_container(track.id, saved_day.id)
     end)
 
     saved_day
@@ -700,49 +651,48 @@ defmodule Sheetwork.Importer do
     saved
   end
 
-  defp persist_insertion(%Insertion{} = ins, day_id) do
-    case Repo.get_by(Insertion, day_id: day_id, name: ins.name) do
-      %Insertion{} = existing ->
-        existing
-
+  defp persist_insertion_container(slot_track_id, day_id) do
+    case Repo.one(
+      from c in Container,
+        where: c.kind == "insertion" and c.slot_track_id == ^slot_track_id and c.day_id == ^day_id
+    ) do
+      %Container{} = existing -> existing
       nil ->
-        {:ok, container} = Repo.insert(%Container{kind: "insertion", name: ins.name})
-
-        {:ok, saved_ins} =
-          Repo.insert(%Insertion{
-            name:         ins.name,
-            display_name: ins.display_name,
-            day_id:       day_id,
-            container_id: container.id
-          })
-
-        saved_ins
+        {:ok, container} = Repo.insert(%Container{
+          kind: "insertion",
+          slot_track_id: slot_track_id,
+          day_id: day_id
+        })
+        container
     end
   end
 
   # Insert tasks recursively. Children share the same container_id, get parent_id set.
+  # For :slot tasks, resolves slot_name (virtual) → slot_track_id (DB FK) via upsert.
   def persist_tasks(tasks, container_id, parent_id) do
     Enum.map(tasks, fn task ->
+      slot_track_id = resolve_slot_track_id(task)
+
       {:ok, saved} =
         Repo.insert(%Task{
-          kind:         task.kind,
-          text:         task.text,
-          order_key:    task.order_key,
-          important:    task.important || false,
-          appointment:  task.appointment || false,
-          core_task:    task.core_task || false,
-          highlight:    task.highlight || false,
-          slot_name:    task.slot_name,
-          satisfies:    task.satisfies || [],
-          applies:      task.applies || [],
-          requires:     normalize_requires(task.requires),
-          prefers:      task.prefers || [],
-          short_name:   task.short_name,
-          only_insert:  task.only_insert || [],
-          only_tags:    task.only_tags || [],
-          except_tags:  task.except_tags || [],
-          container_id: container_id,
-          parent_id:    parent_id
+          kind:          task.kind,
+          text:          task.text,
+          order_key:     task.order_key,
+          important:     task.important || false,
+          appointment:   task.appointment || false,
+          core_task:     task.core_task || false,
+          highlight:     task.highlight || false,
+          slot_track_id: slot_track_id,
+          satisfies:     task.satisfies || [],
+          applies:       task.applies || [],
+          requires:      normalize_requires(task.requires),
+          prefers:       task.prefers || [],
+          short_name:    task.short_name,
+          only_insert:   task.only_insert || [],
+          only_tags:     task.only_tags || [],
+          except_tags:   task.except_tags || [],
+          container_id:  container_id,
+          parent_id:     parent_id
         })
 
       raw_children = case task.children do
@@ -752,5 +702,52 @@ defmodule Sheetwork.Importer do
       children = persist_tasks(raw_children, container_id, saved.id)
       %{saved | children: children}
     end)
+  end
+
+  # Resolve slot_name (virtual string) to a slot_track_id.
+  # Upserts a SlotTrack row if the name is new (scope defaults to "day").
+  defp resolve_slot_track_id(%Task{kind: :slot, slot_name: name}) when is_binary(name) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    {_count, [track]} = Repo.insert_all(
+      SlotTrack,
+      [%{name: name, scope: "day", inserted_at: now, updated_at: now}],
+      on_conflict: {:replace, [:updated_at]},
+      conflict_target: :name,
+      returning: true
+    )
+
+    # After upsert, ensure insertion containers exist for all existing days.
+    ensure_insertion_containers_for_track(track.id)
+
+    track.id
+  end
+
+  defp resolve_slot_track_id(%Task{kind: :slot, slot_track_id: id}) when not is_nil(id), do: id
+  defp resolve_slot_track_id(_task), do: nil
+
+  # When a new slot_track is encountered, create insertion containers for all existing days.
+  defp ensure_insertion_containers_for_track(slot_track_id) do
+    all_day_ids = Repo.all(from d in Day, select: d.id)
+
+    existing_day_ids =
+      Repo.all(
+        from c in Container,
+          where: c.kind == "insertion" and c.slot_track_id == ^slot_track_id,
+          select: c.day_id
+      )
+      |> MapSet.new()
+
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    missing_rows =
+      Enum.reject(all_day_ids, &MapSet.member?(existing_day_ids, &1))
+      |> Enum.map(fn day_id ->
+        %{kind: "insertion", slot_track_id: slot_track_id, day_id: day_id,
+          inserted_at: now, updated_at: now}
+      end)
+
+    if missing_rows != [] do
+      Repo.insert_all(Container, missing_rows)
+    end
   end
 end

@@ -10,7 +10,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
   # ── Helpers ──────────────────────────────────────────────────────────────────
 
   defp seed_template do
-    {:ok, container} = Repo.insert(%Container{kind: "routine_template", name: "routine_template"})
+    {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
     Repo.delete_all(RoutineTemplate)
     {:ok, _} = Repo.insert(%RoutineTemplate{container_id: container.id})
 

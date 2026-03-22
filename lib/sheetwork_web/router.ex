@@ -30,6 +30,7 @@ defmodule SheetworkWeb.Router do
     get  "/tags", ConfigController, :tags
     get  "/default-quote", ConfigController, :show_quote
     put  "/default-quote", ConfigController, :update_quote
+    get  "/slot-tracks", ConfigController, :slot_tracks
     get  "/slot-registry", ConfigController, :show_slot_registry
     put  "/slot-registry", ConfigController, :update_slot_registry
     get  "/default-slot-targets", ConfigController, :show_default_slot_targets
@@ -53,7 +54,7 @@ defmodule SheetworkWeb.Router do
       live_resources "/quotes", Admin.QuoteLive
       live_resources "/tags", Admin.TagLive
       live_resources "/days", Admin.DayLive
-      live_resources "/insertions", Admin.InsertionLive
+      live_resources "/slot-tracks", Admin.SlotTrackLive
       live "/inspect", Admin.WeekInspectIndexLive
       live "/inspect/:start_date", Admin.WeekInspectLive
     end

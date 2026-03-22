@@ -2,9 +2,9 @@ import { useState, useRef, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchWeeks, createWeek } from '../api/weeks'
-import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags, fetchDefaultQuote, saveDefaultQuote, fetchSlotRegistry, saveSlotRegistry, fetchDefaultSlotTargets, saveDefaultSlotTargets } from '../api/config'
+import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags, fetchDefaultQuote, saveDefaultQuote, fetchSlotRegistry, saveSlotRegistry } from '../api/config'
+import type { WeekSummary } from '../types'
 import { TagPicker } from '../components/TagPicker'
-import { SlotTargetsView, SlotTargetsEditor } from '../components/SlotTargetsEditor'
 import WeekLayout from '../components/WeekLayout'
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -110,30 +110,6 @@ function QuoteView({ text, author }: { text: string; author: string }) {
   )
 }
 
-function SlotRegistryView({ data }: { data: Record<string, unknown> }) {
-  const entries = Object.entries(data)
-  if (!entries.length) return <p className="text-sm text-base-content/30 italic">(none)</p>
-  return (
-    <div className="flex flex-col gap-0.5">
-      {entries.map(([key, cfg]) => {
-        const c = cfg as Record<string, unknown>
-        const offers = (c.offers as string[] | undefined) ?? []
-        return (
-          <div key={key} className="flex gap-3 text-sm items-baseline">
-            <span className="font-mono text-base-content/60 w-36 shrink-0">{key}</span>
-            <span className="w-36 shrink-0">{String(c.label ?? '')}</span>
-            {offers.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {offers.map(o => <TagChip key={o} label={o} />)}
-              </div>
-            )}
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
 
 function TagChip({ label, implicit }: { label: string; implicit?: boolean }) {
   return (
@@ -164,23 +140,75 @@ function DayTagsView({ tags }: { tags: Record<string, string[]> }) {
   )
 }
 
-// ── Slot Registry Editor ──────────────────────────────────────────────────────
+// ── Unified Slot Registry Editor ──────────────────────────────────────────────
 
-type RegistryRow = { key: string; label: string; offers: string }
+type RegistryRow = {
+  key: string; label: string; scope: 'day' | 'week'
+  offers: string; tags: string; target: string; important: boolean
+}
 
 function registryFromData(data: Record<string, unknown>): RegistryRow[] {
   return Object.entries(data).map(([key, cfg]) => {
     const c = cfg as Record<string, unknown>
     const offers = (c.offers as string[] | undefined) ?? []
-    return { key, label: String(c.label ?? ''), offers: offers.join(' ') }
+    const tags = (c.tags as string[] | undefined) ?? []
+    const scope = (c.scope as string | undefined) === 'week' ? 'week' : 'day'
+    return {
+      key, label: String(c.label ?? ''), scope,
+      offers: offers.join(' '), tags: tags.join(' '),
+      target: c.target != null ? String(c.target) : '',
+      important: Boolean(c.important),
+    }
   })
 }
 
 function registryToData(rows: RegistryRow[]): Record<string, unknown> {
   return Object.fromEntries(rows.map(r => {
     const offers = r.offers.trim().split(/\s+/).filter(Boolean)
-    return [r.key, { tags: [], label: r.label, scope: 'day', ...(offers.length ? { offers } : {}) }]
+    const tags = r.tags.trim().split(/\s+/).filter(Boolean)
+    const targetStr = r.target.trim()
+    const targetNum = Number(targetStr)
+    const target = targetStr === '' ? undefined
+      : (!isNaN(targetNum) && String(targetNum) === targetStr ? targetNum : targetStr)
+    const entry: Record<string, unknown> = { label: r.label, scope: r.scope, offers, tags }
+    if (target !== undefined) entry.target = target
+    if (r.important) entry.important = true
+    return [r.key, entry]
   }))
+}
+
+function SlotRegistryView({ data }: { data: Record<string, unknown> }) {
+  const entries = Object.entries(data)
+  if (!entries.length) return <p className="text-sm text-base-content/30 italic">(none)</p>
+  const day = entries.filter(([, c]) => (c as Record<string, unknown>).scope !== 'week')
+  const week = entries.filter(([, c]) => (c as Record<string, unknown>).scope === 'week')
+  return (
+    <div className="flex flex-col gap-4">
+      {[['Day slots', day], ['Week slots', week]].map(([heading, rows]) => (
+        <div key={heading as string}>
+          <p className="text-xs font-medium text-base-content/40 mb-1">{heading as string}</p>
+          <div className="flex flex-col gap-0.5">
+            {(rows as [string, unknown][]).map(([key, cfg]) => {
+              const c = cfg as Record<string, unknown>
+              const offers = (c.offers as string[] | undefined) ?? []
+              const tags = (c.tags as string[] | undefined) ?? []
+              const target = c.target != null ? String(c.target) : ''
+              return (
+                <div key={key} className="flex gap-3 text-sm items-baseline flex-wrap">
+                  <span className="font-mono text-base-content/60 w-32 shrink-0">{key}</span>
+                  <span className="w-32 shrink-0">{String(c.label ?? '')}</span>
+                  <span className="w-3 shrink-0 text-xs text-base-content/40">{Boolean(c.important) ? '★' : ''}</span>
+                  {offers.length > 0 && <div className="flex flex-wrap gap-1">{offers.map(o => <TagChip key={o} label={o} />)}</div>}
+                  {tags.length > 0 && <div className="flex flex-wrap gap-1">{tags.map(t => <TagChip key={t} label={t} />)}</div>}
+                  {target && <span className="text-base-content/40 tabular-nums text-xs">{target}</span>}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function SlotRegistryEditor({ data, onChange }: { data: Record<string, unknown>; onChange: (d: Record<string, unknown>) => void }) {
@@ -188,16 +216,20 @@ function SlotRegistryEditor({ data, onChange }: { data: Record<string, unknown>;
 
   const update = (next: RegistryRow[]) => { setRows(next); onChange(registryToData(next)) }
   const remove = (i: number) => update(rows.filter((_, j) => j !== i))
-  const add = () => update([...rows, { key: '', label: '', offers: '' }])
+  const add = () => update([...rows, { key: '', label: '', scope: 'day', offers: '', tags: '', target: '', important: false }])
   const set = (i: number, patch: Partial<RegistryRow>) =>
     update(rows.map((r, j) => j === i ? { ...r, ...patch } : r))
 
   return (
     <div>
-      <div className="grid gap-1" style={{ gridTemplateColumns: '10rem 1fr 1fr auto' }}>
+      <div className="grid gap-1 items-center" style={{ gridTemplateColumns: '8rem 9rem 3.5rem 8rem 8rem 3.5rem auto auto' }}>
         <span className="text-xs font-medium text-base-content/40 pb-1">Key</span>
         <span className="text-xs font-medium text-base-content/40 pb-1">Label</span>
-        <span className="text-xs font-medium text-base-content/40 pb-1">Offers (space-separated)</span>
+        <span className="text-xs font-medium text-base-content/40 pb-1">Scope</span>
+        <span className="text-xs font-medium text-base-content/40 pb-1">Offers</span>
+        <span className="text-xs font-medium text-base-content/40 pb-1">Tags</span>
+        <span className="text-xs font-medium text-base-content/40 pb-1">Target</span>
+        <span className="text-xs font-medium text-base-content/40 pb-1 text-center">Imp.</span>
         <span />
         {rows.map((r, i) => (
           <>
@@ -205,9 +237,23 @@ function SlotRegistryEditor({ data, onChange }: { data: Record<string, unknown>;
               className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
             <input key={`l${i}`} value={r.label} onChange={e => set(i, { label: e.target.value })}
               className="border border-base-300 rounded px-2 py-1 text-sm bg-base-100 outline-none focus:border-base-content/40" />
+            <select key={`s${i}`} value={r.scope} onChange={e => set(i, { scope: e.target.value as 'day' | 'week' })}
+              className="border border-base-300 rounded px-2 py-1 text-sm bg-base-100 outline-none focus:border-base-content/40">
+              <option value="day">day</option>
+              <option value="week">week</option>
+            </select>
             <input key={`o${i}`} value={r.offers} onChange={e => set(i, { offers: e.target.value })}
-              placeholder="e.g. in-shibuya morning"
+              placeholder="in-shibuya morning"
               className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
+            <input key={`tg${i}`} value={r.tags} onChange={e => set(i, { tags: e.target.value })}
+              placeholder="chores errands"
+              className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
+            <input key={`tr${i}`} value={r.target} onChange={e => set(i, { target: e.target.value })}
+              className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
+            <div key={`imp${i}`} className="flex justify-center">
+              <input type="checkbox" checked={r.important} onChange={e => set(i, { important: e.target.checked })}
+                className="checkbox checkbox-xs" />
+            </div>
             <button key={`d${i}`} onClick={() => remove(i)}
               className="text-base-content/30 hover:text-error text-lg leading-none px-1">×</button>
           </>
@@ -268,14 +314,12 @@ export default function AdminPage() {
   const { data: defaultTags } = useQuery({ queryKey: ['default-day-tags'], queryFn: fetchDefaultDayTags })
   const { data: defaultQuote } = useQuery({ queryKey: ['default-quote'], queryFn: fetchDefaultQuote })
   const { data: slotRegistry } = useQuery({ queryKey: ['slot-registry'], queryFn: fetchSlotRegistry })
-  const { data: defaultSlotTargets } = useQuery({ queryKey: ['default-slot-targets'], queryFn: fetchDefaultSlotTargets })
   const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchAllTags })
 
   // ── Draft state for defaults (populated on Edit, committed on confirm) ──────
   const [draftQuoteText, setDraftQuoteText] = useState('')
   const [draftQuoteAuthor, setDraftQuoteAuthor] = useState('')
   const draftRegistry = useRef<Record<string, unknown>>({})
-  const draftTargets = useRef<Record<string, unknown>>({})
   const [draftDayTags, setDraftDayTags] = useState<Record<string, string[]>>({})
 
   // ── Week creation ───────────────────────────────────────────────────────────
@@ -330,24 +374,6 @@ export default function AdminPage() {
               }}
             />
 
-            {/* Default Slot Targets */}
-            <DefaultSection
-              title="Default Slot Targets"
-              description="Week slot definitions — default for all weeks."
-              view={<SlotTargetsView data={defaultSlotTargets ?? {}} />}
-              editor={
-                <SlotTargetsEditor
-                  data={defaultSlotTargets ?? {}}
-                  onChange={d => { draftTargets.current = d }}
-                />
-              }
-              onEditStart={() => { draftTargets.current = defaultSlotTargets ?? {} }}
-              onSave={async () => {
-                await saveDefaultSlotTargets(draftTargets.current)
-                qc.invalidateQueries({ queryKey: ['default-slot-targets'] })
-              }}
-            />
-
             {/* Default Day Tags */}
             <DefaultSection
               title="Default Day Tags"
@@ -384,7 +410,7 @@ export default function AdminPage() {
             {/* Slot Registry */}
             <DefaultSection
               title="Slot Registry"
-              description="Day insertion slots — universal across all weeks. Offers = tags injected when the slot is active."
+              description="All insertion slots. Day slots: offers = tags injected when active. Week slots: tags = task tag matchers, target = weekly count goal."
               view={<SlotRegistryView data={slotRegistry ?? {}} />}
               editor={
                 <SlotRegistryEditor
@@ -396,6 +422,7 @@ export default function AdminPage() {
               onSave={async () => {
                 await saveSlotRegistry(draftRegistry.current)
                 qc.invalidateQueries({ queryKey: ['slot-registry'] })
+                qc.invalidateQueries({ queryKey: ['default-slot-targets'] })
               }}
             />
 

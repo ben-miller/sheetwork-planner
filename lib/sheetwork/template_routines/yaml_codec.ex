@@ -77,7 +77,12 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
     ["#{indent}- separator: #{encode_scalar(text)}"]
   end
 
-  defp encode_item(%Task{kind: :slot, slot_name: name} = task, indent) do
+  defp encode_item(%Task{kind: :slot} = task, indent) do
+    # slot_track.name is the DB-backed name; slot_name is the virtual field (from YAML parse).
+    name = case task.slot_track do
+      %Sheetwork.Schema.SlotTrack{name: n} when is_binary(n) -> n
+      _ -> task.slot_name || ""
+    end
     only = task.only_tags || []
     except = task.except_tags || []
     base = ["#{indent}- insert: #{name}"]

@@ -5,7 +5,7 @@ defmodule Sheetwork.ImporterDbTest do
   import Ecto.Query
 
   alias Sheetwork.{Importer, Repo, TemplateRoutines}
-  alias Sheetwork.Schema.{Container, Task, RoutineTemplate}
+  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack}
 
   @base_data %{
     "template" => "weekly",
@@ -26,7 +26,7 @@ defmodule Sheetwork.ImporterDbTest do
   # Seed a minimal routine template with an errands slot so insertion containers
   # get pre-created on import.
   defp seed_template_with_errands do
-    {:ok, container} = Repo.insert(%Container{kind: "routine_template", name: "routine_template"})
+    {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
     Repo.delete_all(RoutineTemplate)
     {:ok, template} = Repo.insert(%RoutineTemplate{container_id: container.id})
 
@@ -36,9 +36,10 @@ defmodule Sheetwork.ImporterDbTest do
       order_key: "0000", only_tags: [], except_tags: []
     })
 
-    # Slot task child → triggers errands insertion pre-creation
+    # Slot task child → creates slot_track + triggers errands insertion pre-creation
+    {:ok, errands_track} = Repo.insert(%SlotTrack{name: "errands", scope: "day"})
     Repo.insert!(%Task{
-      kind: :slot, slot_name: "errands", container_id: container.id,
+      kind: :slot, slot_track_id: errands_track.id, container_id: container.id,
       parent_id: routine_task.id, order_key: "0000", only_tags: [], except_tags: []
     })
 
@@ -46,10 +47,9 @@ defmodule Sheetwork.ImporterDbTest do
   end
 
   defp monday_errands_container(saved) do
-    week = Repo.preload(saved, days: [insertions: :container])
+    week = Repo.preload(saved, days: [insertion_containers: :slot_track])
     monday = Enum.find(week.days, &(&1.day_of_week == 1))
-    errands = Enum.find(monday.insertions, &(&1.name == "errands"))
-    errands.container
+    Enum.find(monday.insertion_containers, &(&1.slot_track.name == "errands"))
   end
 
   describe "import_weekly_map/1 — container creation" do
@@ -59,7 +59,7 @@ defmodule Sheetwork.ImporterDbTest do
 
       container = monday_errands_container(saved)
       assert container.kind == "insertion"
-      assert container.name == "errands"
+      assert container.slot_track.name == "errands"
     end
 
     test "insertion container is created but starts empty (tasks are DB-owned)" do
@@ -83,18 +83,18 @@ defmodule Sheetwork.ImporterDbTest do
       seed_template_with_errands()
       {:ok, saved} = Importer.import_weekly_map(@base_data)
 
-      week = Repo.preload(saved, days: [insertions: :container])
+      week = Repo.preload(saved, days: [insertion_containers: :slot_track])
       monday = Enum.find(week.days, &(&1.day_of_week == 1))
-      errands = Enum.find(monday.insertions, &(&1.name == "errands"))
+      errands = Enum.find(monday.insertion_containers, &(&1.slot_track.name == "errands"))
 
       # Seed a second insertion container on monday
-      {:ok, other_container} = Repo.insert(%Container{kind: "insertion", name: "appointments"})
+      {:ok, other_container} = Repo.insert(%Container{kind: "insertion"})
 
       {:ok, task} = Repo.insert(%Task{
         text: "Mail slip",
         kind: :item,
         order_key: "000001",
-        container_id: errands.container_id,
+        container_id: errands.id,
         only_tags: [], except_tags: []
       })
 
@@ -104,7 +104,7 @@ defmodule Sheetwork.ImporterDbTest do
         |> Repo.update()
 
       assert moved.container_id == other_container.id
-      assert Repo.all(from t in Task, where: t.container_id == ^errands.container_id) == []
+      assert Repo.all(from t in Task, where: t.container_id == ^errands.id) == []
     end
   end
 end

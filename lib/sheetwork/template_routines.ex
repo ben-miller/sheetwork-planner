@@ -7,8 +7,10 @@ defmodule Sheetwork.TemplateRoutines do
   Days that have no DailySchedule routines receive these template routines instead.
   """
 
+  import Ecto.Query
+
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{RoutineTemplate, Routine}
+  alias Sheetwork.Schema.{RoutineTemplate, Routine, SlotTrack, Task}
   alias Sheetwork.TemplateRoutines.Snapshots
 
   @doc """
@@ -21,7 +23,7 @@ defmodule Sheetwork.TemplateRoutines do
         []
 
       template ->
-        template = Repo.preload(template, container: [tasks: [children: :children]])
+        template = Repo.preload(template, container: [tasks: [children: [:slot_track, children: :slot_track]]])
 
         template.container.tasks
         |> Enum.filter(&is_nil(&1.parent_id))
@@ -50,23 +52,38 @@ defmodule Sheetwork.TemplateRoutines do
   end
 
   @doc """
-  Return all slot names referenced by `:slot` tasks within the template routines.
-  Used by the Importer to pre-create Insertion records for each day.
+  Return all `%SlotTrack{}` records referenced by `:slot` tasks within the
+  template routines. Used by the Importer to pre-create insertion containers
+  for each day (scope=day) or week (scope=week).
   """
-  def slot_names do
+  def slot_tracks do
     case Repo.one(RoutineTemplate) do
       nil ->
         []
 
       template ->
-        template = Repo.preload(template, container: [tasks: [children: :children]])
+        template = Repo.preload(template, container: [tasks: [children: [:children, :slot_track]]])
 
-        template.container.tasks
-        |> Enum.filter(&is_nil(&1.parent_id))
-        |> Enum.flat_map(fn rt -> loaded_children(rt.children) end)
-        |> Enum.flat_map(&collect_slot_names/1)
-        |> Enum.uniq()
+        slot_track_ids =
+          template.container.tasks
+          |> Enum.filter(&is_nil(&1.parent_id))
+          |> Enum.flat_map(fn rt -> loaded_children(rt.children) end)
+          |> Enum.flat_map(&collect_slot_track_ids/1)
+          |> Enum.uniq()
+
+        if slot_track_ids == [] do
+          []
+        else
+          Repo.all(from st in SlotTrack, where: st.id in ^slot_track_ids)
+        end
     end
+  end
+
+  @doc """
+  Legacy: return slot names as strings. Used by older code paths.
+  """
+  def slot_names do
+    slot_tracks() |> Enum.map(& &1.name)
   end
 
   # Adapt a Task (kind: :routine | :hint_block) into a %Routine{} struct so
@@ -91,9 +108,9 @@ defmodule Sheetwork.TemplateRoutines do
   defp loaded_children(list) when is_list(list), do: list
   defp loaded_children(_), do: []
 
-  defp collect_slot_names(%{kind: :slot, slot_name: name}) when is_binary(name), do: [name]
-  defp collect_slot_names(%{kind: :item, children: children}) when is_list(children) do
-    Enum.flat_map(children, &collect_slot_names/1)
+  defp collect_slot_track_ids(%Task{kind: :slot, slot_track_id: id}) when not is_nil(id), do: [id]
+  defp collect_slot_track_ids(%Task{kind: :item, children: children}) when is_list(children) do
+    Enum.flat_map(children, &collect_slot_track_ids/1)
   end
-  defp collect_slot_names(_), do: []
+  defp collect_slot_track_ids(_), do: []
 end

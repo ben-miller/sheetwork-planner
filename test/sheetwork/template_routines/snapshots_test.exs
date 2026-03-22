@@ -9,7 +9,7 @@ defmodule Sheetwork.TemplateRoutines.SnapshotsTest do
   # ── Helpers ──────────────────────────────────────────────────────────────────
 
   defp seed_template_with(routines_fn \\ nil) do
-    {:ok, container} = Repo.insert(%Container{kind: "routine_template", name: "routine_template"})
+    {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
     Repo.delete_all(RoutineTemplate)
     {:ok, _} = Repo.insert(%RoutineTemplate{container_id: container.id})
 

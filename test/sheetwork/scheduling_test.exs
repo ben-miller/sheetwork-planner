@@ -3,7 +3,7 @@ defmodule Sheetwork.SchedulingTest do
 
   alias Sheetwork.Scheduling
   alias Sheetwork.Scheduling.{ResolvedWeek, ResolvedDay}
-  alias Sheetwork.Schema.{Week, Day, DailySchedule, Routine, Task, Insertion, WeekSlot, Tag}
+  alias Sheetwork.Schema.{Week, Day, DailySchedule, Routine, Task, Container, SlotTrack, Tag}
 
   # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -40,13 +40,28 @@ defmodule Sheetwork.SchedulingTest do
     }, attrs))
   end
 
+  # Deterministic fake slot_track_id from name (no DB needed in unit tests).
+  defp fake_track_id(name), do: :erlang.phash2(name, 1_000_000)
+
   defp make_insertion(attrs) do
-    struct(Insertion, Map.merge(%{
+    name = attrs[:name] || "slot"
+    display_name = attrs[:display_name]
+    id = fake_track_id(name)
+    slot_track = %SlotTrack{id: id, name: name, display_name: display_name, scope: "day"}
+    struct(Container, %{
       id: nil,
-      name: "slot",
-      display_name: nil,
-      tasks: []
-    }, attrs))
+      kind: "insertion",
+      slot_track_id: id,
+      slot_track: slot_track,
+      tasks: attrs[:tasks] || []
+    })
+  end
+
+  # Use make_slot_task for :slot tasks so slot_track_id is set to match insertions.
+  defp make_slot_task(attrs) do
+    slot_name = attrs[:slot_name]
+    id = if slot_name, do: fake_track_id(slot_name), else: nil
+    make_task(Map.put(attrs, :slot_track_id, id))
   end
 
   defp make_day(attrs) do
@@ -58,7 +73,8 @@ defmodule Sheetwork.SchedulingTest do
       date: ~D[2026-03-09],
       day_of_week: 1,
       tags: tag_structs,
-      insertions: [],
+      insertion_containers: [],
+      day_tags_container: nil,
       schedule: %DailySchedule{id: nil, routines: []}
     }
 
@@ -74,7 +90,7 @@ defmodule Sheetwork.SchedulingTest do
       quote: nil,
       days: days,
       reflection_prompts: Keyword.get(opts, :reflection_prompts, []),
-      week_slots: Keyword.get(opts, :week_slots, [])
+      week_slot_containers: Keyword.get(opts, :week_slot_containers, [])
     })
   end
 
@@ -211,11 +227,11 @@ defmodule Sheetwork.SchedulingTest do
 
   describe "slot expansion in resolve_day/2" do
     test ":slot task replaced with insertion tasks" do
-      slot_task = make_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      slot_task = make_slot_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
       ins_task = make_task(%{text: "Mail slip", order_key: "0001"})
       ins = make_insertion(%{name: "errands", tasks: [ins_task]})
       r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
-      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
 
       rd = Scheduling.resolve_day(day)
       [routine] = rd.routines
@@ -226,11 +242,11 @@ defmodule Sheetwork.SchedulingTest do
     end
 
     test ":slot task with display_name wraps items under parent" do
-      slot_task = make_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      slot_task = make_slot_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
       ins_task = make_task(%{text: "Mail slip", order_key: "0001"})
       ins = make_insertion(%{name: "errands", display_name: "Errands", tasks: [ins_task]})
       r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
-      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
 
       rd = Scheduling.resolve_day(day)
       [routine] = rd.routines
@@ -242,9 +258,9 @@ defmodule Sheetwork.SchedulingTest do
     end
 
     test ":slot task with empty/missing insertion → empty list" do
-      slot_task = make_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      slot_task = make_slot_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
       r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
-      day = make_day(%{insertions: [], schedule: %DailySchedule{id: nil, routines: [r]}})
+      day = make_day(%{insertion_containers: [], schedule: %DailySchedule{id: nil, routines: [r]}})
 
       rd = Scheduling.resolve_day(day)
       [routine] = rd.routines
@@ -252,11 +268,11 @@ defmodule Sheetwork.SchedulingTest do
     end
 
     test ":slot task important flag propagates to insertion tasks" do
-      slot_task = make_task(%{kind: :slot, slot_name: "errands", important: true, order_key: "0001", text: nil})
+      slot_task = make_slot_task(%{kind: :slot, slot_name: "errands", important: true, order_key: "0001", text: nil})
       ins_task = make_task(%{text: "Buy milk", order_key: "0001", important: false})
       ins = make_insertion(%{name: "errands", tasks: [ins_task]})
       r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
-      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
 
       rd = Scheduling.resolve_day(day)
       [routine] = rd.routines
@@ -269,22 +285,22 @@ defmodule Sheetwork.SchedulingTest do
 
   describe "agenda_items in resolve_day/2" do
     test "bold insertion task produces bold agenda item" do
-      slot_task = make_task(%{kind: :slot, slot_name: "appointments", order_key: "0001", text: nil})
+      slot_task = make_slot_task(%{kind: :slot, slot_name: "appointments", order_key: "0001", text: nil})
       appt_task = make_task(%{text: "Doctor", appointment: true, order_key: "0001"})
       ins = make_insertion(%{name: "appointments", tasks: [appt_task]})
       r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
-      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
 
       rd = Scheduling.resolve_day(day)
       assert [%{text: "Doctor", bold: true}] = rd.agenda_items
     end
 
     test "regular insertion task produces non-bold agenda item" do
-      slot_task = make_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      slot_task = make_slot_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
       errand = make_task(%{text: "Groceries", order_key: "0001"})
       ins = make_insertion(%{name: "errands", tasks: [errand]})
       r = make_routine(%{name: "Morning", position: 1, tasks: [slot_task]})
-      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
 
       rd = Scheduling.resolve_day(day)
       assert [%{text: "Groceries", bold: false}] = rd.agenda_items
@@ -312,7 +328,7 @@ defmodule Sheetwork.SchedulingTest do
       t = make_task(%{text: "Cook", highlight: true, only_insert: ["cook_dinner"], order_key: "0001"})
       r = make_routine(%{name: "Evening", position: 1, tasks: [t]})
       empty_ins = make_insertion(%{name: "cook_dinner", tasks: []})
-      day = make_day(%{insertions: [empty_ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+      day = make_day(%{insertion_containers: [empty_ins], schedule: %DailySchedule{id: nil, routines: [r]}})
 
       rd = Scheduling.resolve_day(day)
       assert rd.agenda_items == []
@@ -322,17 +338,17 @@ defmodule Sheetwork.SchedulingTest do
       t = make_task(%{text: "Cook", highlight: true, only_insert: ["cook_dinner"], order_key: "0001"})
       r = make_routine(%{name: "Evening", position: 1, tasks: [t]})
       ins = make_insertion(%{name: "cook_dinner", tasks: [make_task(%{text: "Pasta", order_key: "0001"})]})
-      day = make_day(%{insertions: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
 
       rd = Scheduling.resolve_day(day)
       assert [%{text: "Cook", bold: true}] = rd.agenda_items
     end
 
     test "only_insert does not remove slot from slot_order — slot always available for drop" do
-      slot = make_task(%{kind: :slot, slot_name: "cook_dinner", only_insert: ["cook_dinner"], order_key: "0001", text: nil})
+      slot = make_slot_task(%{kind: :slot, slot_name: "cook_dinner", only_insert: ["cook_dinner"], order_key: "0001", text: nil})
       r = make_routine(%{name: "Evening", position: 1, tasks: [slot]})
       empty_ins = make_insertion(%{name: "cook_dinner", tasks: []})
-      day = make_day(%{insertions: [empty_ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+      day = make_day(%{insertion_containers: [empty_ins], schedule: %DailySchedule{id: nil, routines: [r]}})
 
       rd = Scheduling.resolve_day(day)
       assert rd.slot_order == ["cook_dinner"]
@@ -343,10 +359,10 @@ defmodule Sheetwork.SchedulingTest do
 
   describe "slot_order in resolve_day/2" do
     test "slot names collected in routine/task order" do
-      t1 = make_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
-      t2 = make_task(%{kind: :slot, slot_name: "appointments", order_key: "0002", text: nil})
+      t1 = make_slot_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      t2 = make_slot_task(%{kind: :slot, slot_name: "appointments", order_key: "0002", text: nil})
       r = make_routine(%{name: "Morning", position: 1, tasks: [t1, t2]})
-      day = make_day(%{insertions: [], schedule: %DailySchedule{id: nil, routines: [r]}})
+      day = make_day(%{insertion_containers: [], schedule: %DailySchedule{id: nil, routines: [r]}})
 
       rd = Scheduling.resolve_day(day)
       assert rd.slot_order == ["errands", "appointments"]
@@ -456,12 +472,12 @@ defmodule Sheetwork.SchedulingTest do
     end
 
     test "week_slots sorted by position" do
-      s2 = struct(WeekSlot, %{id: nil, slot_type: "movies", position: 2, tasks: [], container: nil})
-      s1 = struct(WeekSlot, %{id: nil, slot_type: "albums", position: 1, tasks: [], container: nil})
-      week = make_week([make_day(%{})], week_slots: [s2, s1])
+      s2 = struct(Container, %{id: nil, kind: "week_slot", slot_track: %SlotTrack{name: "movies"}, slot_track_id: 2, position: 2, tasks: []})
+      s1 = struct(Container, %{id: nil, kind: "week_slot", slot_track: %SlotTrack{name: "albums"}, slot_track_id: 1, position: 1, tasks: []})
+      week = make_week([make_day(%{})], week_slot_containers: [s2, s1])
 
       rw = Scheduling.resolve_week(week)
-      types = Enum.map(rw.week_slots, & &1.slot_type)
+      types = Enum.map(rw.week_slots, & &1.slot_track.name)
       assert types == ["albums", "movies"]
     end
 

@@ -60,7 +60,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
           )
           |> Repo.insert()
 
-        task = Repo.preload(task, [children: :children], force: true)
+        task = Repo.preload(task, [children: [:slot_track, children: :slot_track]], force: true)
         Snapshots.upsert_today_snapshot()
         Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
         conn |> put_status(201) |> json(serialize_routine(task, template.container_id))
@@ -93,7 +93,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
          :ok <- validate_routine_map(map),
          routine <- Importer.build_daily_routine(normalize_routine_map(map), %{}),
          {:ok, updated_task} <- apply_routine_update(task, routine) do
-      updated_task = Repo.preload(updated_task, [children: :children], force: true)
+      updated_task = Repo.preload(updated_task, [children: [:slot_track, children: :slot_track]], force: true)
       container_id = updated_task.container_id
       Snapshots.upsert_today_snapshot()
       Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
@@ -203,7 +203,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         nil
 
       template ->
-        template = Repo.preload(template, container: [tasks: [children: :children]])
+        template = Repo.preload(template, container: [tasks: [children: [:slot_track, children: :slot_track]]])
         container_id = template.container_id
 
         all_roots =
@@ -275,7 +275,8 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         )
         |> Repo.update()
 
-      # Insert new children
+      # Insert new children — persist_tasks auto-upserts slot_tracks and creates
+      # insertion containers for all existing days when new slot names appear.
       Importer.persist_tasks(routine.tasks, task.container_id, task.id)
 
       updated
@@ -363,10 +364,14 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       |> Enum.sort_by(& &1.order_key)
       |> Enum.map(&serialize_item_preview/1)
 
+    slot_name = case task.slot_track do
+      %Sheetwork.Schema.SlotTrack{name: n} when is_binary(n) -> n
+      _ -> task.slot_name
+    end
     base = %{
       text: task.text,
       kind: task.kind,
-      slot_name: task.slot_name,
+      slot_name: slot_name,
       important: task.important,
       only_tags: task.only_tags,
       except_tags: task.except_tags
@@ -406,10 +411,14 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       |> Enum.sort_by(& &1.order_key)
       |> Enum.map(&serialize_item_from_task/1)
 
+    slot_name = case task.slot_track do
+      %Sheetwork.Schema.SlotTrack{name: n} when is_binary(n) -> n
+      _ -> task.slot_name
+    end
     base = %{
       text: task.text,
       kind: task.kind,
-      slot_name: task.slot_name,
+      slot_name: slot_name,
       important: task.important,
       only_tags: task.only_tags || [],
       except_tags: task.except_tags || []

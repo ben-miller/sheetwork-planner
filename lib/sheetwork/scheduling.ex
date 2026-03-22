@@ -40,7 +40,7 @@ defmodule Sheetwork.Scheduling do
 
     days = Enum.map(sorted_days, &resolve_day(&1, week.reflection_prompts || []))
 
-    week_slots = Enum.sort_by(week.week_slots || [], & &1.position)
+    week_slots = Enum.sort_by(week.week_slot_containers || [], & &1.position)
 
     core_habits = extract_core_habits(sorted_days)
 
@@ -64,7 +64,7 @@ defmodule Sheetwork.Scheduling do
   """
   def resolve_day(%Day{} = day, reflection_prompts \\ []) do
     applied_tags =
-      ((day.insertions |> Enum.flat_map(&source_tasks/1)) ++ source_tasks(day.day_tags_container))
+      ((day.insertion_containers |> Enum.flat_map(&source_tasks/1)) ++ source_tasks(day.day_tags_container))
       |> Enum.flat_map(& &1.applies)
       |> MapSet.new()
 
@@ -87,8 +87,8 @@ defmodule Sheetwork.Scheduling do
     # agenda_items: only_insert gates visibility — don't show unless insertion has items
     agenda_items =
       tag_filtered_tasks
-      |> Enum.filter(&matches_only_insert?(&1, day.insertions))
-      |> Enum.flat_map(&compute_agenda_item(&1, day.insertions))
+      |> Enum.filter(&matches_only_insert?(&1, day.insertion_containers))
+      |> Enum.flat_map(&compute_agenda_item(&1, day.insertion_containers))
 
     # Expand routines: filter by only_insert, expand :slot tasks
     resolved_routines =
@@ -96,8 +96,8 @@ defmodule Sheetwork.Scheduling do
         tasks =
           source_tasks(routine)
           |> Enum.filter(&matches_tags?(&1, day_tag_set))
-          |> Enum.filter(&matches_only_insert?(&1, day.insertions))
-          |> Enum.flat_map(&expand_slot_task(&1, day.insertions))
+          |> Enum.filter(&matches_only_insert?(&1, day.insertion_containers))
+          |> Enum.flat_map(&expand_slot_task(&1, day.insertion_containers))
 
         %{routine | tasks: tasks}
       end)
@@ -146,11 +146,14 @@ defmodule Sheetwork.Scheduling do
 
   # ── Private: only_insert matching ────────────────────────────────────────────
 
-  defp matches_only_insert?(%Task{only_insert: []}, _insertions), do: true
+  defp matches_only_insert?(%Task{only_insert: []}, _insertion_containers), do: true
 
-  defp matches_only_insert?(%Task{only_insert: names}, insertions) do
+  # only_insert contains slot names (strings); match against slot_track.name on container.
+  defp matches_only_insert?(%Task{only_insert: names}, insertion_containers) do
     Enum.any?(names, fn name ->
-      Enum.any?(insertions, &(&1.name == name and source_tasks(&1) != []))
+      Enum.any?(insertion_containers, fn c ->
+        slot_track_name(c) == name and source_tasks(c) != []
+      end)
     end)
   end
 
@@ -158,26 +161,38 @@ defmodule Sheetwork.Scheduling do
 
   # ── Private: slot expansion ───────────────────────────────────────────────────
 
+  # Find the insertion container for a slot task.
+  # Primary match: by slot_track_id (DB-backed tasks).
+  # Fallback: by slot_track.name == slot_name (snapshot/template path where slot_track_id is nil).
+  defp find_insertion(insertion_containers, item) do
+    if not is_nil(item.slot_track_id) do
+      Enum.find(insertion_containers, &(&1.slot_track_id == item.slot_track_id))
+    else
+      Enum.find(insertion_containers, &(slot_track_name(&1) == item.slot_name))
+    end
+  end
+
   # Expand a :slot task into insertion tasks (Task structs, children preserved).
   # Non-slot tasks pass through unchanged.
-  defp expand_slot_task(%Task{kind: :slot} = item, insertions) do
-    case Enum.find(insertions, &(&1.name == item.slot_name)) do
+  defp expand_slot_task(%Task{kind: :slot} = item, insertion_containers) do
+    case find_insertion(insertion_containers, item) do
       nil ->
         []
 
       ins ->
         ins_tasks = source_tasks(ins)
+        display = slot_track_display_name(ins)
 
         items =
           Enum.map(ins_tasks, fn t ->
             %{t | important: item.important or t.important, only_tags: [], except_tags: []}
           end)
 
-        if ins.display_name && items != [] do
+        if display && items != [] do
           [%Task{
             kind: :item,
             order_key: item.order_key,
-            text: ins.display_name,
+            text: display,
             important: item.important,
             only_tags: [],
             except_tags: [],
@@ -194,8 +209,8 @@ defmodule Sheetwork.Scheduling do
   # ── Private: agenda + slot order ─────────────────────────────────────────────
 
   # Produces [%{text: t, bold: b}] from a single task (pre-tag-filtering).
-  defp compute_agenda_item(%Task{kind: :slot} = item, insertions) do
-    case Enum.find(insertions, &(&1.name == item.slot_name)) do
+  defp compute_agenda_item(%Task{kind: :slot} = item, insertion_containers) do
+    case find_insertion(insertion_containers, item) do
       nil ->
         []
 
@@ -219,7 +234,14 @@ defmodule Sheetwork.Scheduling do
 
   defp compute_agenda_item(_, _), do: []
 
-  defp collect_slot_names(%Task{kind: :slot} = item), do: [item.slot_name]
+  defp collect_slot_names(%Task{kind: :slot} = item) do
+    # Return the slot_track name if available; fall back to slot_name virtual field.
+    case item do
+      %{slot_track: %{name: name}} when not is_nil(name) -> [name]
+      %{slot_name: name} when is_binary(name) -> [name]
+      _ -> []
+    end
+  end
 
   defp collect_slot_names(%Task{kind: :item} = item) do
     item |> loaded_children_field() |> Enum.flat_map(&collect_slot_names/1)
@@ -229,6 +251,16 @@ defmodule Sheetwork.Scheduling do
 
   defp loaded_children_field(%{children: children}), do: loaded_children(children)
   defp loaded_children_field(_), do: []
+
+  # ── Private: slot track accessors ────────────────────────────────────────────
+
+  # Name of a slot container (via preloaded slot_track).
+  defp slot_track_name(%{slot_track: %{name: name}}) when is_binary(name), do: name
+  defp slot_track_name(_), do: nil
+
+  # Display name of a slot container (via preloaded slot_track).
+  defp slot_track_display_name(%{slot_track: %{display_name: name}}) when is_binary(name), do: name
+  defp slot_track_display_name(_), do: nil
 
   # ── Private: core habits ──────────────────────────────────────────────────────
 

@@ -6,29 +6,60 @@ defmodule Sheetwork.Doc.BuilderDbTest do
   alias Sheetwork.Doc.Builder
   alias Sheetwork.Importer
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{Container, Task, RoutineTemplate}
+  import Ecto.Query
+
+  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack}
 
   # Insert tasks directly into an insertion container (simulating channel mutations).
   defp seed_insertion_tasks(saved, day_of_week, insertion_name, tasks) do
-    week = Repo.preload(saved, days: [insertions: :container])
+    week = Repo.preload(saved, days: [insertion_containers: :slot_track])
     day = Enum.find(week.days, &(&1.day_of_week == day_of_week))
-    ins = Enum.find(day.insertions, &(&1.name == insertion_name))
+    ins = Enum.find(day.insertion_containers, &(&1.slot_track.name == insertion_name))
     Enum.each(Enum.with_index(tasks, 1), fn {attrs, pos} ->
-      Repo.insert!(struct(Task, Map.merge(%{container_id: ins.container_id, kind: :item, order_key: Importer.order_key(pos)}, attrs)))
+      Repo.insert!(struct(Task, Map.merge(%{container_id: ins.id, kind: :item, order_key: Importer.order_key(pos)}, attrs)))
     end)
   end
 
-  defp seed_week_slot_tasks(saved, slot_type, tasks) do
-    week = Repo.preload(saved, week_slots: :container)
-    slot = Enum.find(week.week_slots, &(&1.slot_type == slot_type))
+  defp seed_week_slot_tasks(saved, slot_name, tasks) do
+    # Ensure slot_track + week_slot_container exist for this slot name.
+    slot_track =
+      case Repo.get_by(SlotTrack, name: slot_name) do
+        nil ->
+          {:ok, st} = Repo.insert(%SlotTrack{name: slot_name, scope: "week"})
+          st
+        st -> st
+      end
+
+    container =
+      case Repo.one(from c in Container,
+             where: c.slot_track_id == ^slot_track.id and c.week_id == ^saved.id and c.kind == "week_slot") do
+        nil ->
+          {:ok, c} = Repo.insert(%Container{kind: "week_slot", slot_track_id: slot_track.id, week_id: saved.id})
+          c
+        c -> c
+      end
+
     Enum.each(Enum.with_index(tasks, 1), fn {attrs, pos} ->
-      Repo.insert!(struct(Task, Map.merge(%{container_id: slot.container_id, kind: :item, order_key: Importer.order_key(pos)}, attrs)))
+      Repo.insert!(struct(Task, Map.merge(%{container_id: container.id, kind: :item, order_key: Importer.order_key(pos)}, attrs)))
     end)
+  end
+
+  # Resolve slot_name to slot_track_id for task insertion (slot_name is virtual).
+  defp resolve_slot_name(attrs) do
+    case Map.pop(attrs, :slot_name) do
+      {nil, attrs} -> attrs
+      {slot_name, attrs} ->
+        slot_track = case Repo.get_by(SlotTrack, name: slot_name) do
+          nil -> elem(Repo.insert(%SlotTrack{name: slot_name, scope: "day"}), 1)
+          st -> st
+        end
+        Map.put(attrs, :slot_track_id, slot_track.id)
+    end
   end
 
   # Seed a routine template so Builder.from_week uses it for days without DB routines.
   defp seed_template(routines) do
-    {:ok, container} = Repo.insert(%Container{kind: "routine_template", name: "routine_template"})
+    {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
     Repo.delete_all(RoutineTemplate)
     {:ok, _} = Repo.insert(%RoutineTemplate{container_id: container.id})
 
@@ -46,11 +77,12 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
       Enum.with_index(children, 0)
       |> Enum.each(fn {{child_kind, child_attrs}, cpos} ->
+        resolved = resolve_slot_name(child_attrs)
         Repo.insert!(struct(Task, Map.merge(
           %{kind: child_kind, container_id: container.id, parent_id: routine_task.id,
             order_key: String.pad_leading(Integer.to_string(cpos), 4, "0"),
             only_tags: [], except_tags: []},
-          child_attrs
+          resolved
         )))
       end)
     end)
@@ -150,15 +182,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "week_slots resolved correctly from DB" do
-      data =
-        Map.merge(@base_data, %{
-          "slot_targets" => %{
-            "movies" => %{"scope" => "week", "label" => "Movies"}
-          },
-          "movies" => ["Stalker", "Rashomon"]
-        })
-
-      {:ok, saved} = Importer.import_weekly_map(data)
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
       seed_week_slot_tasks(saved, "movies", [%{text: "Stalker"}, %{text: "Rashomon"}])
 
       doc = Builder.from_week(saved.id)
