@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchWeeks, createWeek } from '../api/weeks'
@@ -141,166 +141,110 @@ function DayTagsView({ tags }: { tags: Record<string, string[]> }) {
   )
 }
 
-// ── Slot Tracks Editor ────────────────────────────────────────────────────────
+// ── Generic keyed-row view + editor ──────────────────────────────────────────
 
-type RegistryRow = {
-  key: string; label: string; scope: 'day' | 'week'; offers: string
+type ColSpec = {
+  field: string; header: string; width: string
+  mono?: boolean; required?: boolean
+  renderView?: (value: string) => React.ReactNode
 }
+type KRow = { key: string } & Record<string, string>
 
-function tracksFromData(data: Record<string, unknown>): RegistryRow[] {
-  return Object.entries(data).map(([key, cfg]) => {
-    const c = cfg as Record<string, unknown>
-    const offers = (c.offers as string[] | undefined) ?? []
-    const scope = (c.scope as string | undefined) === 'week' ? 'week' : 'day'
-    return { key, label: String(c.label ?? ''), scope, offers: offers.join(' ') }
-  })
-}
-
-function tracksToData(rows: RegistryRow[]): Record<string, unknown> {
-  return Object.fromEntries(rows.map(r => {
-    const offers = r.offers.trim().split(/\s+/).filter(Boolean)
-    return [r.key, { label: r.label, scope: r.scope, offers }]
-  }))
-}
-
-function SlotTracksView({ data }: { data: Record<string, unknown> }) {
-  const entries = Object.entries(data).filter(([, c]) => (c as Record<string, unknown>).scope !== 'week')
-  if (!entries.length) return <p className="text-sm text-base-content/30 italic">(none)</p>
+function KeyedRowView({ rows, columns }: { rows: KRow[]; columns: ColSpec[] }) {
+  if (!rows.length) return <p className="text-sm text-base-content/30 italic">(none)</p>
+  const cols = `8rem ${columns.map(c => c.width).join(' ')}`
   return (
-    <div className="flex flex-col gap-0.5">
-      {entries.map(([key, cfg]) => {
-        const c = cfg as Record<string, unknown>
-        const offers = (c.offers as string[] | undefined) ?? []
-        return (
-          <div key={key} className="flex gap-3 text-sm items-baseline flex-wrap">
-            <span className="font-mono text-base-content/60 w-32 shrink-0">{key}</span>
-            <span className="w-32 shrink-0">{String(c.label ?? '')}</span>
-            {offers.length > 0 && <div className="flex flex-wrap gap-1">{offers.map(o => <TagChip key={o} label={o} />)}</div>}
-          </div>
-        )
-      })}
+    <div className="grid w-fit gap-y-0.5 gap-x-3 items-baseline" style={{ gridTemplateColumns: cols }}>
+      {rows.map(r => (
+        <React.Fragment key={r.key}>
+          <span className="font-mono text-sm text-base-content/60">{r.key}</span>
+          {columns.map(col => (
+            <span key={col.field} className={col.mono ? 'font-mono text-xs text-base-content/60' : 'text-sm'}>
+              {col.renderView ? col.renderView(r[col.field] ?? '') : (r[col.field] ?? '')}
+            </span>
+          ))}
+        </React.Fragment>
+      ))}
     </div>
   )
 }
 
-function SlotTracksEditor({ data, onChange, onValidChange }: { data: Record<string, unknown>; onChange: (d: Record<string, unknown>) => void; onValidChange?: (valid: boolean) => void }) {
-  const [rows, setRows] = useState<RegistryRow[]>(() => tracksFromData(data))
-
-  const update = (next: RegistryRow[]) => {
-    setRows(next)
-    onChange(tracksToData(next))
-    onValidChange?.(next.every(r => r.label.trim() !== ''))
+function KeyedRowEditor({ rows: initialRows, columns, onChange, onValidChange, addLabel = '+ Add' }: {
+  rows: KRow[]; columns: ColSpec[]
+  onChange: (rows: KRow[]) => void; onValidChange?: (valid: boolean) => void
+  addLabel?: string
+}) {
+  const [rows, setRows] = useState<KRow[]>(initialRows)
+  const update = (next: KRow[]) => {
+    setRows(next); onChange(next)
+    onValidChange?.(next.every(r => columns.filter(c => c.required).every(c => (r[c.field] ?? '').trim() !== '')))
   }
   const remove = (i: number) => update(rows.filter((_, j) => j !== i))
-  const set = (i: number, patch: Partial<RegistryRow>) =>
-    update(rows.map((r, j) => j === i ? { ...r, ...patch } : r))
-
-  const dayRows = rows.filter(r => r.scope === 'day')
-
+  const set = (i: number, patch: Partial<KRow>) => update(rows.map((r, j) => j === i ? { ...r, ...patch } : r))
+  const add = () => update([...rows, { key: '', ...Object.fromEntries(columns.map(c => [c.field, ''])) }])
+  const cols = `8rem ${columns.map(c => c.width).join(' ')} auto`
   return (
     <div>
-      <div className="grid gap-1 items-center" style={{ gridTemplateColumns: '8rem 9rem 1fr auto' }}>
+      <div className="grid gap-1 items-center" style={{ gridTemplateColumns: cols }}>
         <span className="text-xs font-medium text-base-content/40 pb-1">Key</span>
-        <span className="text-xs font-medium text-base-content/40 pb-1">Label</span>
-        <span className="text-xs font-medium text-base-content/40 pb-1">Offers</span>
+        {columns.map(col => <span key={col.field} className="text-xs font-medium text-base-content/40 pb-1">{col.header}</span>)}
         <span />
-        {dayRows.map((r) => {
-          const i = rows.indexOf(r)
-          return (
-            <>
-              <input key={`k${i}`} value={r.key} onChange={e => set(i, { key: e.target.value })}
-                className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
-              <input key={`l${i}`} value={r.label} onChange={e => set(i, { label: e.target.value })}
-                className={`border rounded px-2 py-1 text-sm bg-base-100 outline-none focus:border-base-content/40 ${r.label.trim() === '' ? 'border-error' : 'border-base-300'}`} />
-              <input key={`o${i}`} value={r.offers} onChange={e => set(i, { offers: e.target.value })}
-                className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
-              <button key={`d${i}`} onClick={() => remove(i)}
-                className="text-base-content/30 hover:text-error text-lg leading-none px-1">×</button>
-            </>
-          )
-        })}
+        {rows.map((r, i) => (
+          <React.Fragment key={i}>
+            <input value={r.key} onChange={e => set(i, { key: e.target.value })}
+              className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
+            {columns.map(col => (
+              <input key={col.field} value={r[col.field] ?? ''} onChange={e => set(i, { [col.field]: e.target.value })}
+                className={`border rounded px-2 py-1 text-sm bg-base-100 outline-none focus:border-base-content/40 ${col.mono ? 'font-mono' : ''} ${col.required && !(r[col.field] ?? '').trim() ? 'border-error' : 'border-base-300'}`} />
+            ))}
+            <button onClick={() => remove(i)} className="text-base-content/30 hover:text-error text-lg leading-none px-1">×</button>
+          </React.Fragment>
+        ))}
       </div>
-      <button onClick={() => update([...rows, { key: '', label: '', scope: 'day', offers: '' }])}
-        className="mt-1 text-xs text-base-content/40 hover:text-base-content">+ Add slot</button>
+      <button onClick={add} className="mt-1 text-xs text-base-content/40 hover:text-base-content">{addLabel}</button>
     </div>
   )
 }
 
-// ── Scheduling Targets Editor ─────────────────────────────────────────────────
+// ── Slot Tracks ───────────────────────────────────────────────────────────────
 
-type TargetRow = { key: string; label: string; target: string }
+const TRACK_COLS: ColSpec[] = [
+  { field: 'label', header: 'Label', width: '9rem', required: true },
+  { field: 'offers', header: 'Offers', width: '1fr', mono: true,
+    renderView: (v) => v ? <div className="flex flex-wrap gap-1">{v.split(/\s+/).filter(Boolean).map(o => <TagChip key={o} label={o} />)}</div> : <></> },
+]
 
-function targetsFromData(data: Record<string, unknown>): TargetRow[] {
+function tracksFromData(data: Record<string, unknown>): KRow[] {
   return Object.entries(data).map(([key, cfg]) => {
     const c = cfg as Record<string, unknown>
-    return {
-      key,
-      label: c.label != null ? String(c.label) : '',
-      target: c.target != null ? String(c.target) : '',
-    }
+    return { key, label: String(c.label ?? ''), offers: ((c.offers as string[] | undefined) ?? []).join(' '), _scope: String((c.scope as string | undefined) ?? 'day') }
   })
 }
 
-function targetsToData(rows: TargetRow[]): Record<string, unknown> {
+function tracksToData(rows: KRow[]): Record<string, unknown> {
+  return Object.fromEntries(rows.map(r => [r.key, { label: r.label, scope: r._scope || 'day', offers: r.offers.trim().split(/\s+/).filter(Boolean) }]))
+}
+
+// ── Scheduling Targets ────────────────────────────────────────────────────────
+
+const TARGET_COLS: ColSpec[] = [
+  { field: 'label', header: 'Label', width: '9rem' },
+  { field: 'target', header: 'Target', width: '6rem', mono: true },
+]
+
+function targetsFromData(data: Record<string, unknown>): KRow[] {
+  return Object.entries(data).map(([key, cfg]) => {
+    const c = cfg as Record<string, unknown>
+    return { key, label: String(c.label ?? ''), target: String(c.target ?? '') }
+  })
+}
+
+function targetsToData(rows: KRow[]): Record<string, unknown> {
   return Object.fromEntries(rows.map(r => {
     const entry: Record<string, unknown> = { label: r.label }
     if (r.target.trim() !== '') entry.target = r.target.trim()
     return [r.key, entry]
   }))
-}
-
-function SchedulingTargetsView({ data }: { data: Record<string, unknown> }) {
-  const entries = Object.entries(data)
-  if (!entries.length) return <p className="text-sm text-base-content/30 italic">(none)</p>
-  return (
-    <div className="grid w-fit gap-y-0.5 gap-x-3 items-center" style={{ gridTemplateColumns: '8rem 1fr auto' }}>
-      {entries.map(([key, cfg]) => {
-        const c = cfg as Record<string, unknown>
-        const label = c.label != null ? String(c.label) : ''
-        const target = c.target != null ? String(c.target) : ''
-        return (
-          <>
-            <span key={`k-${key}`} className="font-mono text-sm text-base-content/60 self-center">{key}</span>
-            <span key={`l-${key}`} className="text-sm self-center">{label}</span>
-            <span key={`v-${key}`} className="text-base-content/40 tabular-nums text-xs self-center">{target}</span>
-          </>
-        )
-      })}
-    </div>
-  )
-}
-
-function SchedulingTargetsEditor({ data, onChange }: { data: Record<string, unknown>; onChange: (d: Record<string, unknown>) => void }) {
-  const [rows, setRows] = useState<TargetRow[]>(() => targetsFromData(data))
-
-  const update = (next: TargetRow[]) => { setRows(next); onChange(targetsToData(next)) }
-  const remove = (i: number) => update(rows.filter((_, j) => j !== i))
-  const set = (i: number, patch: Partial<TargetRow>) => update(rows.map((r, j) => j === i ? { ...r, ...patch } : r))
-
-  return (
-    <div>
-      <div className="grid gap-1 items-center" style={{ gridTemplateColumns: '8rem 9rem 6rem auto' }}>
-        <span className="text-xs font-medium text-base-content/40 pb-1">Key</span>
-        <span className="text-xs font-medium text-base-content/40 pb-1">Label</span>
-        <span className="text-xs font-medium text-base-content/40 pb-1">Target</span>
-        <span />
-        {rows.map((r, i) => (
-          <>
-            <input key={`k${i}`} value={r.key} onChange={e => set(i, { key: e.target.value })}
-              className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
-            <input key={`l${i}`} value={r.label} onChange={e => set(i, { label: e.target.value })}
-              className="border border-base-300 rounded px-2 py-1 text-sm bg-base-100 outline-none focus:border-base-content/40" />
-            <input key={`tr${i}`} value={r.target} onChange={e => set(i, { target: e.target.value })}
-              className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
-            <button key={`d${i}`} onClick={() => remove(i)}
-              className="text-base-content/30 hover:text-error text-lg leading-none px-1">×</button>
-          </>
-        ))}
-      </div>
-      <button onClick={() => update([...rows, { key: '', label: '', target: '' }])}
-        className="mt-2 text-xs text-base-content/40 hover:text-base-content">+ Add target</button>
-    </div>
-  )
 }
 
 // ── Week Dropdown ─────────────────────────────────────────────────────────────
@@ -359,9 +303,10 @@ export default function AdminPage() {
   // ── Draft state for defaults (populated on Edit, committed on confirm) ──────
   const [draftQuoteText, setDraftQuoteText] = useState('')
   const [draftQuoteAuthor, setDraftQuoteAuthor] = useState('')
-  const draftTracks = useRef<Record<string, unknown>>({})
+  const draftTrackRows = useRef<KRow[]>([])
+  const stashedWeekRows = useRef<KRow[]>([])
   const [tracksValid, setTracksValid] = useState(true)
-  const draftTargets = useRef<Record<string, unknown>>({})
+  const draftTargetRows = useRef<KRow[]>([])
   const [draftDayTags, setDraftDayTags] = useState<Record<string, string[]>>({})
 
   // ── Week creation ───────────────────────────────────────────────────────────
@@ -452,16 +397,18 @@ export default function AdminPage() {
             {/* Scheduling Targets */}
             <DefaultSection
               title="Scheduling Targets"
-              view={<SchedulingTargetsView data={schedulingTargets ?? {}} />}
+              view={<KeyedRowView rows={targetsFromData(schedulingTargets ?? {})} columns={TARGET_COLS} />}
               editor={
-                <SchedulingTargetsEditor
-                  data={schedulingTargets ?? {}}
-                  onChange={d => { draftTargets.current = d }}
+                <KeyedRowEditor
+                  rows={targetsFromData(schedulingTargets ?? {})}
+                  columns={TARGET_COLS}
+                  onChange={rows => { draftTargetRows.current = rows }}
+                  addLabel="+ Add target"
                 />
               }
-              onEditStart={() => { draftTargets.current = schedulingTargets ?? {} }}
+              onEditStart={() => { draftTargetRows.current = targetsFromData(schedulingTargets ?? {}) }}
               onSave={async () => {
-                await saveDefaultSlotTargets(draftTargets.current)
+                await saveDefaultSlotTargets(targetsToData(draftTargetRows.current))
                 qc.invalidateQueries({ queryKey: ['default-slot-targets'] })
               }}
             />
@@ -490,18 +437,25 @@ export default function AdminPage() {
             {/* Slot Tracks */}
             <DefaultSection
               title="Slot Tracks"
-              view={<SlotTracksView data={slotTracks ?? {}} />}
+              view={<KeyedRowView rows={tracksFromData(slotTracks ?? {}).filter(r => r._scope !== 'week')} columns={TRACK_COLS} />}
               editor={
-                <SlotTracksEditor
-                  data={slotTracks ?? {}}
-                  onChange={d => { draftTracks.current = d }}
+                <KeyedRowEditor
+                  rows={tracksFromData(slotTracks ?? {}).filter(r => r._scope !== 'week')}
+                  columns={TRACK_COLS}
+                  onChange={rows => { draftTrackRows.current = rows }}
                   onValidChange={setTracksValid}
+                  addLabel="+ Add slot"
                 />
               }
               canSave={tracksValid}
-              onEditStart={() => { draftTracks.current = slotTracks ?? {}; setTracksValid(true) }}
+              onEditStart={() => {
+                const all = tracksFromData(slotTracks ?? {})
+                stashedWeekRows.current = all.filter(r => r._scope === 'week')
+                draftTrackRows.current = all.filter(r => r._scope !== 'week')
+                setTracksValid(true)
+              }}
               onSave={async () => {
-                await saveSlotTracks(draftTracks.current)
+                await saveSlotTracks(tracksToData([...stashedWeekRows.current, ...draftTrackRows.current]))
                 qc.invalidateQueries({ queryKey: ['slot-tracks'] })
               }}
             />
