@@ -71,7 +71,7 @@ export interface SlotTypeCfg {
   except_tags?: string[]
 }
 
-export interface SlotRegistryCfg {
+export interface SlotTrackCfg {
   label?: string
   scope: 'day'
   tags: string[]
@@ -84,7 +84,7 @@ export interface Week {
   end_date: string
   quote: { text: string; author: string | null } | null
   config: Record<string, unknown>
-  slot_registry: Record<string, SlotRegistryCfg>
+  slot_registry: Record<string, SlotTrackCfg>
   slot_targets: Record<string, SlotTypeCfg>
   days: Day[]
   week_slots: WeekSlot[]

@@ -41,18 +41,18 @@ export async function saveDefaultDayTags(tags: DefaultDayTags): Promise<void> {
   if (!res.ok) throw new Error(`${res.status}`)
 }
 
-export async function fetchSlotRegistry(): Promise<Record<string, unknown>> {
+export async function fetchSlotTracks(): Promise<Record<string, unknown>> {
   const res = await fetch(`${BASE}/slot-registry`)
   if (!res.ok) throw new Error(`${res.status}`)
   const data = await res.json() as { slot_registry: Record<string, unknown> }
   return data.slot_registry
 }
 
-export async function saveSlotRegistry(registry: Record<string, unknown>): Promise<void> {
+export async function saveSlotTracks(tracks: Record<string, unknown>): Promise<void> {
   const res = await fetch(`${BASE}/slot-registry`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ slot_registry: registry }),
+    body: JSON.stringify({ slot_registry: tracks }),
   })
   if (!res.ok) throw new Error(`${res.status}`)
 }

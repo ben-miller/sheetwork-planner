@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { fetchWeek, fetchWeeks } from '../api/weeks'
 import { joinPlannerChannel, dndDebug, type PlannerPush } from '../api/planner_channel'
 import { fetchAllTags } from '../api/config'
-import type { Week, SlotRegistryCfg } from '../types'
+import type { Week, SlotTrackCfg } from '../types'
 import { WeekDayColumn } from '../components/WeekDayColumn'
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
@@ -44,7 +44,7 @@ function sortedItems(tasks: { id: number; container_id: number; order_key: strin
 
 function prefersMatch(offers: string[], wanted: string[]) { return wanted.length > 0 && (offers.includes('*') || wanted.some(p => offers.includes(p))) }
 
-function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<string, SlotRegistryCfg>): DayCol[] {
+function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<string, SlotTrackCfg>): DayCol[] {
   const inbox = week.week_slots.find(s => s.slot_type === 'inbox')
   const nextInbox = nextWeek?.week_slots.find(s => s.slot_type === 'inbox')
 
