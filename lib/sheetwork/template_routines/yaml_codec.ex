@@ -77,12 +77,14 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
     ["#{indent}- separator: #{encode_scalar(text)}"]
   end
 
-  defp encode_item(%Task{kind: :slot, slot_name: name, important: true}, indent) do
-    ["#{indent}- insert: #{name}", "#{indent}  important: true"]
-  end
-
-  defp encode_item(%Task{kind: :slot, slot_name: name}, indent) do
-    ["#{indent}- insert: #{name}"]
+  defp encode_item(%Task{kind: :slot, slot_name: name} = task, indent) do
+    only = task.only_tags || []
+    except = task.except_tags || []
+    base = ["#{indent}- insert: #{name}"]
+    base = if task.important, do: base ++ ["#{indent}  important: true"], else: base
+    base = if only != [], do: base ++ ["#{indent}  only: #{encode_string_list(only)}"], else: base
+    base = if except != [], do: base ++ ["#{indent}  except: #{encode_string_list(except)}"], else: base
+    base
   end
 
   defp encode_item(%Task{kind: :item} = task, indent) do
