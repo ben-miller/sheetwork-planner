@@ -623,6 +623,20 @@ defmodule Sheetwork.SchedulingTest do
       assert dates == [~D[2026-03-09], ~D[2026-03-11], ~D[2026-03-13]]
     end
 
+    test "days sorted correctly across a month boundary (regression: day-of-month must not precede month)" do
+      # March 30 (day=30) must come before April 1 (day=1).
+      # Sorting %Date{} structs directly uses map term order (:day before :month),
+      # which incorrectly puts April 1 first. Date.to_erl/1 fixes this.
+      d_mon = make_day(%{date: ~D[2026-03-30]})
+      d_tue = make_day(%{date: ~D[2026-03-31]})
+      d_wed = make_day(%{date: ~D[2026-04-01]})
+      week = make_week([d_wed, d_mon, d_tue])
+
+      rw = Scheduling.resolve_week(week)
+      dates = Enum.map(rw.days, & &1.day.date)
+      assert dates == [~D[2026-03-30], ~D[2026-03-31], ~D[2026-04-01]]
+    end
+
     test "week_slots sorted by position" do
       s2 = struct(Container, %{id: nil, kind: "week_slot", slot_track: %SlotTrack{name: "movies"}, slot_track_id: 2, position: 2, tasks: []})
       s1 = struct(Container, %{id: nil, kind: "week_slot", slot_track: %SlotTrack{name: "albums"}, slot_track_id: 1, position: 1, tasks: []})

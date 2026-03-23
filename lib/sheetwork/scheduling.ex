@@ -36,7 +36,7 @@ defmodule Sheetwork.Scheduling do
   position. Extracts core_habits from first day.
   """
   def resolve_week(%Week{} = week) do
-    sorted_days = Enum.sort_by(week.days, & &1.date)
+    sorted_days = Enum.sort_by(week.days, & Date.to_erl(&1.date))
 
     days = Enum.map(sorted_days, &resolve_day(&1, week.reflection_prompts || []))
 
