@@ -8,7 +8,16 @@ defmodule Sheetwork.Doc.BuilderDbTest do
   alias Sheetwork.Repo
   import Ecto.Query
 
-  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack}
+  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack, Tag}
+
+  defp add_day_tag(saved, day_of_week, tag_name) do
+    week = Repo.preload(saved, :days)
+    day = Enum.find(week.days, &(&1.day_of_week == day_of_week))
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    Repo.insert_all(Tag, [%{name: tag_name, label: tag_name, inserted_at: now, updated_at: now}], on_conflict: :nothing)
+    tag = Repo.get_by!(Tag, name: tag_name)
+    Repo.insert_all("day_tags", [%{day_id: day.id, tag_id: tag.id}], on_conflict: :nothing)
+  end
 
   # Insert tasks directly into an insertion container (simulating channel mutations).
   defp seed_insertion_tasks(saved, day_of_week, insertion_name, tasks) do
@@ -258,6 +267,30 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         %{"text" => "--- Priorities ---", "important" => true} -> true
         _ -> false
       end), "important routine separator missing from checklist"
+    end
+  end
+
+  describe "exclude-agenda tag" do
+    setup do
+      seed_template([{:routine, "Morning", [{:item, %{text: "Important thing", highlight: true}}], []}])
+      :ok
+    end
+
+    test "day without exclude-agenda has day_items when there are agenda-worthy items" do
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      assert Map.has_key?(monday, "day_items")
+    end
+
+    test "day with exclude-agenda tag has no day_items even with agenda-worthy items" do
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      add_day_tag(saved, 1, "exclude-agenda")
+
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      refute Map.has_key?(monday, "day_items")
     end
   end
 end

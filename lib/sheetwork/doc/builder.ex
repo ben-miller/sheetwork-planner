@@ -186,7 +186,8 @@ defmodule Sheetwork.Doc.Builder do
       "reflection_items" => rd.reflection_items
     }
 
-    if day_items != [], do: Map.put(day_map, "day_items", day_items), else: day_map
+    exclude_agenda = MapSet.member?(rd.tag_set, "exclude-agenda")
+    if day_items != [] and not exclude_agenda, do: Map.put(day_map, "day_items", day_items), else: day_map
   end
 
   # ── Item expansion (Typst map format) ────────────────────────────────────────
