@@ -429,6 +429,32 @@ defmodule Sheetwork.SchedulingTest do
       assert [%{text: "Rice", bold: false}] = rd.agenda_items
     end
 
+    test "routine with highlight: true adds routine name as bold agenda item" do
+      t = make_task(%{text: "Meditate", order_key: "0001"})
+      r = make_routine(%{name: "Morning Zen", position: 1, tasks: [t], highlight: true})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert Enum.any?(rd.agenda_items, &(&1 == %{text: "Morning Zen", bold: true}))
+    end
+
+    test "routine with important: true adds routine name as bold agenda item" do
+      t = make_task(%{text: "Review goals", order_key: "0001"})
+      r = make_routine(%{name: "Priorities", position: 1, tasks: [t], important: true})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert Enum.any?(rd.agenda_items, &(&1 == %{text: "Priorities", bold: true}))
+    end
+
+    test "routine with highlight: true but no tasks does not appear in agenda" do
+      r = make_routine(%{name: "Empty Zen", position: 1, tasks: [], highlight: true})
+      day = make_day(%{schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      refute Enum.any?(rd.agenda_items, &(&1.text == "Empty Zen"))
+    end
+
     test "only_insert does not remove slot from slot_order — slot always available for drop" do
       slot = make_slot_task(%{kind: :slot, slot_name: "cook_dinner", only_insert: ["cook_dinner"], order_key: "0001", text: nil})
       r = make_routine(%{name: "Evening", position: 1, tasks: [slot]})

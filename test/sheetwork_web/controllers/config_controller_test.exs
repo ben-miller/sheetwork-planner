@@ -88,13 +88,39 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       assert json_response(conn, 422)["error"] =~ "label required"
     end
 
-    test "silently ignores names not in slot_tracks", %{conn: conn} do
+    test "creates new slot_track when name does not exist", %{conn: conn} do
       Repo.delete_all(SlotTrack)
 
       conn = put(conn, "/api/slot-registry", %{
-        slot_registry: %{nonexistent: %{label: "Ghost", scope: "day"}}
+        slot_registry: %{new_slot: %{label: "New Slot", scope: "day", offers: ["at-home"]}}
       })
       assert json_response(conn, 200)["ok"] == true
+
+      track = Repo.get_by!(SlotTrack, name: "new_slot")
+      assert track.display_name == "New Slot"
+      assert track.scope == "day"
+      assert track.offers == ["at-home"]
+    end
+
+    test "creates insertion containers for existing days when new slot_track is added", %{conn: conn} do
+      import Ecto.Query
+      alias Sheetwork.Schema.{Week, Container, Day}
+
+      Repo.delete_all(SlotTrack)
+      Repo.delete_all(Week)
+
+      {:ok, week} = Repo.insert(%Week{start_date: ~D[2026-03-17], end_date: ~D[2026-03-23]})
+      {:ok, tags_container} = Repo.insert(%Container{kind: "day_tags"})
+      {:ok, day} = Repo.insert(%Sheetwork.Schema.Day{date: ~D[2026-03-17], day_of_week: 1, week_id: week.id, day_tags_container_id: tags_container.id})
+
+      conn = put(conn, "/api/slot-registry", %{
+        slot_registry: %{cook_dinner: %{label: "Cook Dinner", scope: "day"}}
+      })
+      assert json_response(conn, 200)["ok"] == true
+
+      track = Repo.get_by!(SlotTrack, name: "cook_dinner")
+      containers = Repo.all(from c in Container, where: c.kind == "insertion" and c.slot_track_id == ^track.id)
+      assert Enum.any?(containers, &(&1.day_id == day.id))
     end
 
     test "does not overwrite fields with nil when key absent from payload", %{conn: conn} do

@@ -290,6 +290,8 @@ defmodule Sheetwork.Importer do
       separator: nil,
       only_tags: List.wrap(r["only"]),
       except_tags: List.wrap(r["except"]),
+      highlight: Map.get(r, "highlight", false) || false,
+      important: Map.get(r, "important", false) || false,
       tasks: tasks
     }
   end
@@ -730,7 +732,8 @@ defmodule Sheetwork.Importer do
   defp resolve_slot_track_id(_task), do: nil
 
   # When a new slot_track is encountered, create insertion containers for all existing days.
-  defp ensure_insertion_containers_for_track(slot_track_id) do
+  # Public so ConfigController can call it after upserting slot tracks via the admin UI.
+  def ensure_insertion_containers_for_track(slot_track_id) do
     all_day_ids = Repo.all(from d in Day, select: d.id)
 
     existing_day_ids =

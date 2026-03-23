@@ -201,5 +201,23 @@ defmodule Sheetwork.TemplateRoutines.YamlCodecTest do
       yaml = YamlCodec.serialize(task)
       refute yaml =~ "hide_when_empty"
     end
+
+    test "routine with highlight: true serializes the flag and round-trips" do
+      task = %Task{kind: :routine, text: "Morning Zen", only_tags: ["morning-zen"], except_tags: [],
+                   highlight: true, important: false, children: [], separator: nil}
+
+      yaml = YamlCodec.serialize(task)
+      assert yaml =~ "highlight: true"
+      {:ok, map} = YamlCodec.parse(yaml)
+      assert map["highlight"] == true
+    end
+
+    test "routine with highlight: false omits the flag" do
+      task = %Task{kind: :routine, text: "Daily", only_tags: [], except_tags: [],
+                   highlight: false, important: false, children: [], separator: nil}
+
+      yaml = YamlCodec.serialize(task)
+      refute yaml =~ "highlight"
+    end
   end
 end

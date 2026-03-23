@@ -101,6 +101,8 @@ defmodule Sheetwork.TemplateRoutines do
       only_tags:   task.only_tags,
       except_tags: task.except_tags,
       separator:   task.separator,
+      highlight:   task.highlight || false,
+      important:   task.important || false,
       tasks:       children
     }
   end

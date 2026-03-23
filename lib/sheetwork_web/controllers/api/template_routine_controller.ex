@@ -271,7 +271,9 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
           kind: kind,
           only_tags: routine.only_tags,
           except_tags: routine.except_tags,
-          separator: routine.separator
+          separator: routine.separator,
+          highlight: routine.highlight || false,
+          important: routine.important || false
         )
         |> Repo.update()
 

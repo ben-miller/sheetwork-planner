@@ -60,17 +60,36 @@ defmodule SheetworkWeb.Api.ConfigController do
       names = blank |> Enum.map(&elem(&1, 0)) |> Enum.join(", ")
       conn |> put_status(422) |> json(%{error: "label required for: #{names}"})
     else
-      Repo.transaction(fn ->
-        Enum.each(data, fn {name, cfg} ->
-          updates =
-            [display_name: cfg["label"], scope: cfg["scope"], offers: cfg["offers"]]
-            |> Enum.reject(fn {_, v} -> is_nil(v) end)
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
 
-          if updates != [] do
-            Repo.update_all(from(st in SlotTrack, where: st.name == ^name), set: updates)
-          end
+      track_ids =
+        Repo.transaction(fn ->
+          Enum.map(data, fn {name, cfg} ->
+            existing_id = Repo.one(from st in SlotTrack, where: st.name == ^name, select: st.id)
+
+            if is_nil(existing_id) do
+              {:ok, track} =
+                Repo.insert(%SlotTrack{
+                  name: name,
+                  display_name: cfg["label"] || name,
+                  scope: cfg["scope"] || "day",
+                  offers: cfg["offers"] || []
+                })
+              track.id
+            else
+              updates =
+                [display_name: cfg["label"], scope: cfg["scope"], offers: cfg["offers"]]
+                |> Enum.reject(fn {_, v} -> is_nil(v) end)
+                |> Keyword.put(:updated_at, now)
+              Repo.update_all(from(st in SlotTrack, where: st.id == ^existing_id), set: updates)
+              existing_id
+            end
+          end)
         end)
-      end)
+
+      {:ok, track_ids} = track_ids
+      Enum.each(track_ids, &Sheetwork.Importer.ensure_insertion_containers_for_track/1)
+
       Sheetwork.PdfWorker.invalidate_weekly_cache()
       json(conn, %{ok: true})
     end

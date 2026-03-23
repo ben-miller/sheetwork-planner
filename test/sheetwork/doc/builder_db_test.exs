@@ -72,7 +72,9 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         order_key: String.pad_leading(Integer.to_string(pos), 4, "0"),
         only_tags: Keyword.get(opts, :only_tags, []),
         except_tags: Keyword.get(opts, :except_tags, []),
-        separator: Keyword.get(opts, :separator)
+        separator: Keyword.get(opts, :separator),
+        highlight: Keyword.get(opts, :highlight, false),
+        important: Keyword.get(opts, :important, false)
       })
 
       Enum.with_index(children, 0)
@@ -222,6 +224,40 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
       assert routine_items.(monday_memory["checklist_section"]["items"]) ==
              routine_items.(monday_db["checklist_section"]["items"])
+    end
+  end
+
+  describe "highlight and important on routine root task" do
+    setup do
+      seed_template([
+        {:routine, "Morning Zen", [{:item, %{text: "Wake up"}}], [highlight: true]},
+        {:routine, "Priorities", [{:item, %{text: "Top task"}}], [important: true]}
+      ])
+      :ok
+    end
+
+    test "highlight: true on routine emits highlighted separator in checklist" do
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+        %{"text" => "--- Morning Zen ---", "highlight" => true} -> true
+        _ -> false
+      end), "highlighted routine separator missing from checklist"
+    end
+
+    test "important: true on routine emits important separator in checklist" do
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+        %{"text" => "--- Priorities ---", "important" => true} -> true
+        _ -> false
+      end), "important routine separator missing from checklist"
     end
   end
 end

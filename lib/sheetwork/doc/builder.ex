@@ -149,7 +149,17 @@ defmodule Sheetwork.Doc.Builder do
 
           _ ->
             items = Enum.flat_map(routine.tasks, &expand_item/1)
-            if routine.name && items != [], do: ["--- #{routine.name} ---" | items], else: items
+            if routine.name && items != [] do
+              sep =
+                cond do
+                  Map.get(routine, :highlight) -> %{"text" => "--- #{routine.name} ---", "highlight" => true}
+                  Map.get(routine, :important) -> %{"text" => "--- #{routine.name} ---", "important" => true}
+                  true -> "--- #{routine.name} ---"
+                end
+              [sep | items]
+            else
+              items
+            end
         end
       end)
 

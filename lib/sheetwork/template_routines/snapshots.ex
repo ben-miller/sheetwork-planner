@@ -84,6 +84,8 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       "only_tags" => routine.only_tags || [],
       "except_tags" => routine.except_tags || [],
       "separator" => routine.separator,
+      "highlight" => routine.highlight || false,
+      "important" => routine.important || false,
       "tasks" => Enum.map(routine.tasks || [], &serialize_task/1)
     }
   end
@@ -141,6 +143,8 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       only_tags: m["only_tags"] || [],
       except_tags: m["except_tags"] || [],
       separator: m["separator"],
+      highlight: m["highlight"] || false,
+      important: m["important"] || false,
       tasks: Enum.map(m["tasks"] || [], &deserialize_task/1)
     }
   end

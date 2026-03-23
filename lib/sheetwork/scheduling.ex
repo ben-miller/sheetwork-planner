@@ -90,11 +90,28 @@ defmodule Sheetwork.Scheduling do
       |> Enum.flat_map(&collect_all_slot_names/1)
       |> Enum.uniq()
 
-    # agenda_items: only_insert gates visibility — don't show unless insertion has items
-    agenda_items =
+    # agenda_items: only_insert gates visibility — don't show unless insertion has items.
+    # Routines with highlight/important also contribute their name as an agenda entry.
+    routine_header_items =
+      Enum.flat_map(filtered_routines, fn routine ->
+        if (routine.highlight || routine.important) do
+          routine_tasks = source_tasks(routine) |> Enum.filter(&matches_tags?(&1, day_tag_set))
+          if routine_tasks != [] do
+            [%{text: routine.name, bold: true}]
+          else
+            []
+          end
+        else
+          []
+        end
+      end)
+
+    task_agenda_items =
       tag_filtered_tasks
       |> Enum.filter(&matches_only_insert?(&1, day.insertion_containers))
       |> Enum.flat_map(&compute_agenda_item(&1, day.insertion_containers))
+
+    agenda_items = routine_header_items ++ task_agenda_items
 
     # Expand routines: filter by only_insert, expand :slot tasks
     resolved_routines =
