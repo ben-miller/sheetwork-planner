@@ -7,6 +7,10 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   alias Sheetwork.Schema.{RoutineTemplate, Task}
   alias Sheetwork.TemplateRoutines.{YamlCodec, Snapshots}
 
+  defp broadcast_template_changed do
+    Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
+  end
+
   # GET /api/template
   # Returns all root routine tasks with yaml blob + item preview.
   def index(conn, _params) do
@@ -63,6 +67,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         task = Repo.preload(task, [children: [:slot_track, children: :slot_track]], force: true)
         Snapshots.upsert_today_snapshot()
         Sheetwork.PdfWorker.rerender_and_notify()
+        broadcast_template_changed()
         conn |> put_status(201) |> json(serialize_routine(task, template.container_id))
         end
     end
@@ -74,6 +79,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
          {:ok, _} <- delete_routine_task(task) do
       Snapshots.upsert_today_snapshot()
       Sheetwork.PdfWorker.rerender_and_notify()
+      broadcast_template_changed()
       json(conn, %{ok: true})
     else
       {:error, :not_found} ->
@@ -97,6 +103,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       container_id = updated_task.container_id
       Snapshots.upsert_today_snapshot()
       Sheetwork.PdfWorker.rerender_and_notify()
+      broadcast_template_changed()
       serialized =
         if updated_task.text == "Core Habits" do
           serialize_core_habits_routine(updated_task)
@@ -132,6 +139,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       with {:ok, _} <- TaskMover.move_and_reorder(task, task.container_id, abs_position) do
         Snapshots.upsert_today_snapshot()
         Sheetwork.PdfWorker.rerender_and_notify()
+        broadcast_template_changed()
         json(conn, %{ok: true})
       else
         {:error, :not_found} ->

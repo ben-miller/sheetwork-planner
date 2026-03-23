@@ -188,6 +188,13 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
       assert snap.valid_from == Date.utc_today() |> Date.add(1)
     end
 
+    test "broadcasts template change on success", %{conn: conn} do
+      {_container, _morning, gym} = seed_template()
+      Phoenix.PubSub.subscribe(Sheetwork.PubSub, "worksheets:changed")
+      put(conn, ~p"/api/template/routines/#{gym.id}/position", %{position: 1})
+      assert_receive %{path: "template"}, 500
+    end
+
     test "returns 404 for unknown id", %{conn: conn} do
       seed_template()
       conn = put(conn, ~p"/api/template/routines/999999/position", %{position: 1})
