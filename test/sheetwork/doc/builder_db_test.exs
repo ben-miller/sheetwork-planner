@@ -270,6 +270,28 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
   end
 
+  describe "cram-columns tag" do
+    setup do
+      seed_template([{:routine, "Morning", [{:item, %{text: "Wake up"}}], []}])
+      :ok
+    end
+
+    test "day without cram-columns has cram: false in checklist_section" do
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      refute monday["checklist_section"]["cram"]
+    end
+
+    test "day with cram-columns tag has cram: true in checklist_section" do
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      add_day_tag(saved, 1, "cram-columns")
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      assert monday["checklist_section"]["cram"] == true
+    end
+  end
+
   describe "exclude-agenda tag" do
     setup do
       seed_template([{:routine, "Morning", [{:item, %{text: "Important thing", highlight: true}}], []}])

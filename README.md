@@ -53,6 +53,16 @@ Source entities carry metadata that doesn't belong on containers:
 - `insertions` — `name`, `display_name`, `day_id`
 - `week_slots` — `slot_type`, `position`, `week_id`
 
+## Special day tags
+
+Some tag names are recognized by the rendering pipeline as behavioral flags.
+They are not pre-defined in the DB — just add them to a day like any other tag.
+
+| Tag | Effect |
+|-----|--------|
+| `exclude-agenda` | Suppresses the agenda line (day items) in the PDF for that day. |
+| `cram-columns` | Disables routine-grouping in the flow layout. Items are distributed across columns individually, so column cuts can fall mid-routine. |
+
 ## Development
 
 ```bash
