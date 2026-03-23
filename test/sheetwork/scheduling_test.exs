@@ -241,7 +241,7 @@ defmodule Sheetwork.SchedulingTest do
       assert expanded.kind == :item
     end
 
-    test ":slot task with display_name wraps items under parent" do
+    test ":slot task with display_name inlines items (display_name no longer wraps)" do
       slot_task = make_slot_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
       ins_task = make_task(%{text: "Mail slip", order_key: "0001"})
       ins = make_insertion(%{name: "errands", display_name: "Errands", tasks: [ins_task]})
@@ -250,11 +250,72 @@ defmodule Sheetwork.SchedulingTest do
 
       rd = Scheduling.resolve_day(day)
       [routine] = rd.routines
+      assert length(routine.tasks) == 1
+      [expanded] = routine.tasks
+      assert expanded.text == "Mail slip"
+      assert expanded.kind == :item
+    end
+
+    test "nested :slot inside :item children expands inline" do
+      ins_task = make_task(%{text: "Buy milk", order_key: "0001"})
+      ins = make_insertion(%{name: "errands", tasks: [ins_task]})
+      slot_child = make_slot_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      parent_item = make_task(%{kind: :item, text: "Morning routine", order_key: "0001", children: [slot_child]})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [parent_item]})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      [routine] = rd.routines
       [parent] = routine.tasks
-      assert parent.text == "Errands"
-      assert parent.kind == :item
+      assert parent.text == "Morning routine"
       assert length(parent.children) == 1
-      assert hd(parent.children).text == "Mail slip"
+      assert hd(parent.children).text == "Buy milk"
+    end
+
+    test "hide_when_empty: true hides parent when slot children expand to empty" do
+      ins = make_insertion(%{name: "errands", tasks: []})
+      slot_child = make_slot_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      parent_item = make_task(%{kind: :item, text: "Kichijoji", hide_when_empty: true, order_key: "0001", children: [slot_child]})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [parent_item]})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      [routine] = rd.routines
+      assert routine.tasks == []
+    end
+
+    test "hide_when_empty: true keeps parent with children when slot non-empty" do
+      ins_task = make_task(%{text: "Buy milk", order_key: "0001"})
+      ins = make_insertion(%{name: "errands", tasks: [ins_task]})
+      slot_child = make_slot_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      parent_item = make_task(%{kind: :item, text: "Kichijoji", hide_when_empty: true, order_key: "0001", children: [slot_child]})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [parent_item]})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      [routine] = rd.routines
+      assert length(routine.tasks) == 1
+      [parent] = routine.tasks
+      assert parent.text == "Kichijoji"
+      assert length(parent.children) == 1
+      assert hd(parent.children).text == "Buy milk"
+    end
+
+    test "hide_when_empty: false (default) keeps parent with expanded children" do
+      ins_task = make_task(%{text: "Buy milk", order_key: "0001"})
+      ins = make_insertion(%{name: "errands", tasks: [ins_task]})
+      slot_child = make_slot_task(%{kind: :slot, slot_name: "errands", order_key: "0001", text: nil})
+      parent_item = make_task(%{kind: :item, text: "Morning routine", hide_when_empty: false, order_key: "0001", children: [slot_child]})
+      r = make_routine(%{name: "Morning", position: 1, tasks: [parent_item]})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      [routine] = rd.routines
+      assert length(routine.tasks) == 1
+      [parent] = routine.tasks
+      assert parent.text == "Morning routine"
+      assert length(parent.children) == 1
+      assert hd(parent.children).text == "Buy milk"
     end
 
     test ":slot task with empty/missing insertion → empty list" do

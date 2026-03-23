@@ -394,34 +394,36 @@ defmodule Sheetwork.Importer do
     children = build_tasks(sub_items, tag_map)
 
     %Task{
-      order_key:   order_key(pos),
-      kind:        :item,
-      text:        to_string(text),
-      important:   Map.get(item, "important", false),
-      appointment: Map.get(item, "appointment", false),
-      core_task:   Map.get(item, "core_task", false),
-      highlight:   Map.get(item, "highlight", false),
-      only_insert: Map.get(item, "only_insert", []) |> List.wrap(),
-      only_tags:   List.wrap(item["only"]),
-      except_tags: List.wrap(item["except"]),
-      children:    children
+      order_key:       order_key(pos),
+      kind:            :item,
+      text:            to_string(text),
+      important:       Map.get(item, "important", false),
+      appointment:     Map.get(item, "appointment", false),
+      core_task:       Map.get(item, "core_task", false),
+      highlight:       Map.get(item, "highlight", false),
+      hide_when_empty: Map.get(item, "hide_when_empty", false),
+      only_insert:     Map.get(item, "only_insert", []) |> List.wrap(),
+      only_tags:       List.wrap(item["only"]),
+      except_tags:     List.wrap(item["except"]),
+      children:        children
     }
   end
 
   # Dict with text → :item
   defp build_task(%{"text" => text} = item, pos, _tag_map) do
     %Task{
-      order_key:   order_key(pos),
-      kind:        :item,
-      text:        to_string(text),
-      important:   Map.get(item, "important", false),
-      appointment: Map.get(item, "appointment", false),
-      core_task:   Map.get(item, "core_task", false),
-      highlight:   Map.get(item, "highlight", false),
-      only_insert: Map.get(item, "only_insert", []) |> List.wrap(),
-      only_tags:   List.wrap(item["only"]),
-      except_tags: List.wrap(item["except"]),
-      children:    []
+      order_key:       order_key(pos),
+      kind:            :item,
+      text:            to_string(text),
+      important:       Map.get(item, "important", false),
+      appointment:     Map.get(item, "appointment", false),
+      core_task:       Map.get(item, "core_task", false),
+      highlight:       Map.get(item, "highlight", false),
+      hide_when_empty: Map.get(item, "hide_when_empty", false),
+      only_insert:     Map.get(item, "only_insert", []) |> List.wrap(),
+      only_tags:       List.wrap(item["only"]),
+      except_tags:     List.wrap(item["except"]),
+      children:        []
     }
   end
 
@@ -675,14 +677,15 @@ defmodule Sheetwork.Importer do
 
       {:ok, saved} =
         Repo.insert(%Task{
-          kind:          task.kind,
-          text:          task.text,
-          order_key:     task.order_key,
-          important:     task.important || false,
-          appointment:   task.appointment || false,
-          core_task:     task.core_task || false,
-          highlight:     task.highlight || false,
-          slot_track_id: slot_track_id,
+          kind:            task.kind,
+          text:            task.text,
+          order_key:       task.order_key,
+          important:       task.important || false,
+          appointment:     task.appointment || false,
+          core_task:       task.core_task || false,
+          highlight:       task.highlight || false,
+          hide_when_empty: task.hide_when_empty || false,
+          slot_track_id:   slot_track_id,
           satisfies:     task.satisfies || [],
           applies:       task.applies || [],
           requires:      normalize_requires(task.requires),

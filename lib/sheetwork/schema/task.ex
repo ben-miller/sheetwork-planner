@@ -9,10 +9,11 @@ defmodule Sheetwork.Schema.Task do
     field :text,      :string
     field :order_key, :string
 
-    field :important,   :boolean, default: false
-    field :appointment, :boolean, default: false
-    field :core_task,   :boolean, default: false
-    field :highlight,   :boolean, default: false
+    field :important,       :boolean, default: false
+    field :appointment,     :boolean, default: false
+    field :core_task,       :boolean, default: false
+    field :highlight,       :boolean, default: false
+    field :hide_when_empty, :boolean, default: false
 
     field :only_insert, {:array, :string}, default: []
     field :only_tags,   {:array, :string}, default: []

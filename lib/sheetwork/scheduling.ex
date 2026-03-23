@@ -179,35 +179,25 @@ defmodule Sheetwork.Scheduling do
     end
   end
 
-  # Expand a :slot task into insertion tasks (Task structs, children preserved).
-  # Non-slot tasks pass through unchanged.
+  # :slot → always inline; important flag propagates to inserted tasks.
   defp expand_slot_task(%Task{kind: :slot} = item, insertion_containers) do
     case find_insertion(insertion_containers, item) do
-      nil ->
-        []
-
+      nil -> []
       ins ->
-        ins_tasks = source_tasks(ins)
-        display = slot_track_display_name(ins)
+        Enum.map(source_tasks(ins), fn t ->
+          %{t | important: item.important or t.important, only_tags: [], except_tags: []}
+        end)
+    end
+  end
 
-        items =
-          Enum.map(ins_tasks, fn t ->
-            %{t | important: item.important or t.important, only_tags: [], except_tags: []}
-          end)
+  # :item with children → recurse; hide_when_empty: true drops item only when all children expand to empty.
+  defp expand_slot_task(%Task{kind: :item} = item, insertion_containers) do
+    children = item |> loaded_children_field() |> Enum.flat_map(&expand_slot_task(&1, insertion_containers))
 
-        if display && items != [] do
-          [%Task{
-            kind: :item,
-            order_key: item.order_key,
-            text: display,
-            important: item.important,
-            only_tags: [],
-            except_tags: [],
-            children: items
-          }]
-        else
-          items
-        end
+    if item.hide_when_empty and children == [] do
+      []
+    else
+      [%{item | children: children}]
     end
   end
 
@@ -283,8 +273,6 @@ defmodule Sheetwork.Scheduling do
   defp slot_track_name(_), do: nil
 
   # Display name of a slot container (via preloaded slot_track).
-  defp slot_track_display_name(%{slot_track: %{display_name: name}}) when is_binary(name), do: name
-  defp slot_track_display_name(_), do: nil
 
   # ── Private: core habits ──────────────────────────────────────────────────────
 

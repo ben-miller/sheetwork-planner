@@ -139,6 +139,7 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
     |> maybe_flag("appointment", task.appointment)
     |> maybe_flag("core_task", task.core_task)
     |> maybe_flag("highlight", task.highlight)
+    |> maybe_flag("hide_when_empty", task.hide_when_empty)
   end
 
   defp maybe_flag(acc, _k, false), do: acc

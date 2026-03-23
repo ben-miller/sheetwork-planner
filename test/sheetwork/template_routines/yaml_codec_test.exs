@@ -176,5 +176,30 @@ defmodule Sheetwork.TemplateRoutines.YamlCodecTest do
       assert is_map(item)
       assert item["insert"] == "errands"
     end
+
+    test "item with hide_when_empty: true round-trips" do
+      slot = %Task{kind: :slot, slot_name: "kichijoji_am", order_key: "000001", important: true, only_tags: [], except_tags: [], children: []}
+      child = %Task{kind: :item, text: "Kichijoji", order_key: "000001", hide_when_empty: true,
+                    important: false, only_tags: [], except_tags: [], children: [slot]}
+      task = %Task{kind: :routine, text: "Go Out", only_tags: [], except_tags: [], children: [child], separator: nil}
+
+      yaml = YamlCodec.serialize(task)
+      assert yaml =~ "hide_when_empty: true"
+      {:ok, map} = YamlCodec.parse(yaml)
+      item = hd(map["items"])
+      assert item["text"] == "Kichijoji"
+      assert item["hide_when_empty"] == true
+      assert hd(item["items"])["insert"] == "kichijoji_am"
+      assert hd(item["items"])["important"] == true
+    end
+
+    test "item with hide_when_empty: false omits the flag" do
+      child = %Task{kind: :item, text: "Simple", order_key: "000001", hide_when_empty: false,
+                    important: false, only_tags: [], except_tags: [], children: []}
+      task = %Task{kind: :routine, text: "Daily", only_tags: [], except_tags: [], children: [child], separator: nil}
+
+      yaml = YamlCodec.serialize(task)
+      refute yaml =~ "hide_when_empty"
+    end
   end
 end
