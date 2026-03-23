@@ -62,7 +62,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
 
         task = Repo.preload(task, [children: [:slot_track, children: :slot_track]], force: true)
         Snapshots.upsert_today_snapshot()
-        Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
+        Sheetwork.PdfWorker.rerender_and_notify()
         conn |> put_status(201) |> json(serialize_routine(task, template.container_id))
         end
     end
@@ -73,7 +73,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     with {:ok, task} <- fetch_template_task(id_str),
          {:ok, _} <- delete_routine_task(task) do
       Snapshots.upsert_today_snapshot()
-      Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
+      Sheetwork.PdfWorker.rerender_and_notify()
       json(conn, %{ok: true})
     else
       {:error, :not_found} ->
@@ -96,7 +96,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       updated_task = Repo.preload(updated_task, [children: [:slot_track, children: :slot_track]], force: true)
       container_id = updated_task.container_id
       Snapshots.upsert_today_snapshot()
-      Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
+      Sheetwork.PdfWorker.rerender_and_notify()
       serialized =
         if updated_task.text == "Core Habits" do
           serialize_core_habits_routine(updated_task)
@@ -131,7 +131,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       abs_position = visible_to_absolute_position(task, position)
       with {:ok, _} <- TaskMover.move_and_reorder(task, task.container_id, abs_position) do
         Snapshots.upsert_today_snapshot()
-        Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "template"})
+        Sheetwork.PdfWorker.rerender_and_notify()
         json(conn, %{ok: true})
       else
         {:error, :not_found} ->

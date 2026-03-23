@@ -73,6 +73,15 @@ defmodule Sheetwork.PdfWorker do
   end
 
   @doc """
+  Clears the weekly PDF cache, pre-renders all currently-cached weeks, then
+  broadcasts `"pdf:invalidated"` so clients refresh only after PDFs are ready.
+  Runs inside the GenServer to serialize with normal renders.
+  """
+  def rerender_and_notify do
+    GenServer.cast(__MODULE__, :rerender_and_notify)
+  end
+
+  @doc """
   Load all Postgres-cached PDFs into ETS. Called once at startup by the
   prewarm task — fast path that avoids NIF renders for already-cached weeks.
   """
@@ -136,6 +145,35 @@ defmodule Sheetwork.PdfWorker do
       end
 
     {:reply, result, state}
+  end
+
+  @impl true
+  def handle_cast(:rerender_and_notify, state) do
+    # Capture which weeks are currently cached before clearing.
+    cached_names =
+      :ets.match(@table, {{"weekly", :"$1"}, :_, :_})
+      |> List.flatten()
+
+    :ets.match_delete(@table, {{"weekly", :_}, :_, :_})
+    Repo.update_all(Week, set: [pdf_bytes: nil, pdf_cached_at: nil])
+
+    # Re-render each previously-cached week so clients get an ETS hit on refresh.
+    for name <- cached_names do
+      with [_, date_str] <- Regex.run(~r/week-(\d{4}-\d{2}-\d{2})/, name),
+           {:ok, date} <- Date.from_iso8601(date_str),
+           %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date) do
+        doc = Sheetwork.Doc.Builder.from_week(week_id)
+        pdf = Sheetwork.Pdf.render(doc)
+
+        if is_binary(pdf) do
+          etag = persist_to_db("weekly", name, pdf)
+          :ets.insert(@table, {{"weekly", name}, pdf, etag})
+        end
+      end
+    end
+
+    Phoenix.PubSub.broadcast(Sheetwork.PubSub, "pdf:invalidated", %{path: "template"})
+    {:noreply, state}
   end
 
   @impl true
