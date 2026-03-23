@@ -26,7 +26,7 @@ import { evaluateRequires, tryEvaluateRequires } from '../lib/requiresExpr'
 type SlotItem = { id: string; taskId: number; containerId: number; text: string; important?: boolean; appointment?: boolean; satisfies: string[]; applies: string[]; requires: string | null; prefers: string[] }
 type Slot = { id: string; containerId: number; label: string; items: SlotItem[]; offers: string[]; hidden?: boolean }
 type AgendaItem = { text: string; bold: boolean }
-type DayCol = { id: string; dayId: number | null; header: string; subHeader?: string; date?: string; slots: Slot[]; tags: string[]; dayOffers: string[]; agendaItems: AgendaItem[] }
+type DayCol = { id: string; dayId: number | null; header: string; subHeader?: string; date?: string; slots: Slot[]; tags: string[]; customTags: string[]; dayOffers: string[]; agendaItems: AgendaItem[] }
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 
@@ -52,7 +52,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
   const inboxCol: DayCol = {
     id: 'inbox', dayId: null, header: 'Inbox',
     slots: [{ id: 'inbox-slot', containerId: inboxContainerId, label: 'Inbox', items: sortedItems(inbox?.tasks ?? [], 'inbox'), offers: ['*'] }],
-    tags: [], dayOffers: [], agendaItems: [],
+    tags: [], customTags: [], dayOffers: [], agendaItems: [],
   }
 
   const dayCols: DayCol[] = week.days.map(day => {
@@ -88,14 +88,16 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
     const slots: Slot[] = [allDaySlot, ...orderedSlots]
     const d = new Date(day.date + 'T00:00:00')
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`
-    return { id: `day-${day.id}`, dayId: day.id, header: DAY_NAMES[day.day_of_week - 1], subHeader, date: day.date, slots, tags: day.tags, dayOffers: day.day_offers ?? [], agendaItems: day.agenda_items }
+    const implicit = IMPLICIT_DAY_TAGS[day.day_of_week] ?? []
+    const customTags = (day.tags ?? []).filter(t => !implicit.includes(t))
+    return { id: `day-${day.id}`, dayId: day.id, header: DAY_NAMES[day.day_of_week - 1], subHeader, date: day.date, slots, tags: day.tags, customTags, dayOffers: day.day_offers ?? [], agendaItems: day.agenda_items }
   })
 
   const nextContainerId = nextInbox?.container_id ?? 0
   const nextCol: DayCol = {
     id: 'next-week', dayId: null, header: 'Next Week',
     slots: nextContainerId ? [{ id: 'next-slot', containerId: nextContainerId, label: 'Next Week', items: sortedItems(nextInbox?.tasks ?? [], 'next'), offers: ['*'] }] : [],
-    tags: [], dayOffers: [], agendaItems: [],
+    tags: [], customTags: [], dayOffers: [], agendaItems: [],
   }
 
   return [inboxCol, ...dayCols, nextCol]
@@ -352,6 +354,7 @@ function DayColumn({ col, showEmpty, dragSourceSlotId, activeItem, onAddTask, on
       header={col.header}
       subHeader={col.subHeader}
       date={col.date}
+      tags={col.customTags}
       onLabelClick={col.dayId !== null ? () => onEditDayTags(col) : undefined}
     >
       <div>

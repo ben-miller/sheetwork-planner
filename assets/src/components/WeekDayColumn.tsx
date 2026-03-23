@@ -14,6 +14,7 @@ export function WeekDayColumn({
   date,
   dimmed,
   onLabelClick,
+  tags,
   children,
 }: {
   header: string
@@ -21,9 +22,11 @@ export function WeekDayColumn({
   date?: string
   dimmed?: boolean
   onLabelClick?: () => void
+  tags?: string[]
   children: ReactNode
 }) {
   const { isPast, isToday } = useDayStatus(date)
+  const customTags = tags?.filter(t => t.length > 0) ?? []
 
   return (
     <div
@@ -32,19 +35,30 @@ export function WeekDayColumn({
         ${(dimmed ?? isPast) ? 'opacity-40' : ''}`}
     >
       <div
-        className={`flex items-center gap-2 px-3 py-2 border-b shrink-0
-          ${isToday ? 'border-base-content/40' : 'border-base-300'}`}
+        className={`border-b shrink-0
+          ${isToday ? 'border-base-content/40' : 'border-base-300'}
+          ${onLabelClick ? 'cursor-pointer hover:bg-base-200/40' : ''}`}
+        onClick={onLabelClick}
       >
-        <span
-          className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline
-            ${onLabelClick ? 'cursor-pointer hover:text-base-content/70' : ''}`}
-          onClick={onLabelClick}
-        >
-          <span className="flex-1 text-center">{header}</span>
-          {subHeader && (
-            <span className="text-xs font-normal text-base-content/35">{subHeader}</span>
-          )}
-        </span>
+        <div className="flex items-center gap-2 px-3 py-2">
+          <span className="font-libertinus-sans font-bold text-base flex-1 flex items-baseline">
+            <span className="flex-1 text-center">{header}</span>
+            {subHeader && (
+              <span className="text-xs font-normal text-base-content/35">{subHeader}</span>
+            )}
+          </span>
+        </div>
+        {customTags.length > 0 && (
+          <div className={`px-3 pb-2 border-t ${isToday ? 'border-base-content/40' : 'border-base-300'}`}>
+            <div className="flex flex-wrap items-start content-start gap-1 pt-2 min-h-[3.25rem]">
+              {customTags.map(t => (
+                <span key={t} className="inline-flex items-center px-1 py-px rounded border text-[10px] font-libertinus-sans bg-base-200 border-base-300 text-base-content/50">
+                  {t}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
       <div className="flex-1 overflow-y-auto no-scrollbar p-2">{children}</div>
     </div>
