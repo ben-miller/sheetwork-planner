@@ -44,7 +44,7 @@ export function DropPlaceholder({ text }: { text: string }) {
   )
 }
 
-export function TaskCard({ text, important, appointment, ghost, hideBorder, readOnly }: { text: string; important?: boolean; appointment?: boolean; ghost?: boolean; hideBorder?: boolean; readOnly?: boolean }) {
+export function TaskCard({ text, important, appointment, ghost, hideBorder, readOnly, error }: { text: string; important?: boolean; appointment?: boolean; ghost?: boolean; hideBorder?: boolean; readOnly?: boolean; error?: boolean }) {
   const borderClass = ghost
     ? 'border-base-300'
     : readOnly
@@ -53,13 +53,13 @@ export function TaskCard({ text, important, appointment, ghost, hideBorder, read
         ? `border-transparent ${hoverRing}`
         : `border-base-300 ${hoverRing}`
   return (
-    <div className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border bg-base-100 select-none transition-colors ${readOnly ? '' : ghost ? 'shadow-xl opacity-90 cursor-pointer' : 'cursor-pointer'} ${borderClass}`}>
+    <div className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border bg-base-100 select-none transition-colors ${readOnly ? '' : ghost ? 'shadow-xl opacity-90 cursor-pointer' : 'cursor-pointer'} ${error ? 'border-error' : borderClass}`}>
       <span className={important || appointment ? 'font-semibold' : ''}>{text}</span>
     </div>
   )
 }
 
-export function SortableTaskItem({ id, text, important, appointment, disabled, hideBorder }: { id: string; text: string; important?: boolean; appointment?: boolean; disabled?: boolean; hideBorder?: boolean }) {
+export function SortableTaskItem({ id, text, important, appointment, disabled, hideBorder, error }: { id: string; text: string; important?: boolean; appointment?: boolean; disabled?: boolean; hideBorder?: boolean; error?: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
   return (
     <div
@@ -68,7 +68,7 @@ export function SortableTaskItem({ id, text, important, appointment, disabled, h
       {...attributes}
       {...listeners}
     >
-      {isDragging ? <DropPlaceholder text={text} /> : <TaskCard text={text} important={important} appointment={appointment} hideBorder={hideBorder} />}
+      {isDragging ? <DropPlaceholder text={text} /> : <TaskCard text={text} important={important} appointment={appointment} hideBorder={hideBorder} error={error} />}
     </div>
   )
 }

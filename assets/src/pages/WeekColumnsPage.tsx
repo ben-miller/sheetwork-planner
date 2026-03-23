@@ -74,12 +74,14 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
       .map(name => {
         const ins = insertionsByName[name]
         const hidden = !visibleNames.has(name)
+        const offers = [...(slotRegistry[name].offers ?? []), ...(IMPLICIT_DAY_TAGS[day.day_of_week] ?? []), ...day.day_offers]
+        const items = sortedItems(ins?.tasks ?? [], `${name}:${day.id}`)
         return {
           id: `${name}:${day.id}`,
           containerId: ins.container_id,
           label: slotRegistry[name].label ?? name,
-          items: sortedItems(ins?.tasks ?? [], `${name}:${day.id}`),
-          offers: [...(slotRegistry[name].offers ?? []), ...(IMPLICIT_DAY_TAGS[day.day_of_week] ?? []), ...day.day_offers],
+          items,
+          offers,
           hidden,
         }
       })
@@ -306,7 +308,7 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
           <div className="flex flex-col gap-1">
             {slot.items.map(item => (
               <div key={item.id} onMouseEnter={() => onHoverItem(item.id)} onMouseLeave={() => onHoverItem(null)} onClick={() => onEditItem(item)}>
-                <SortableTaskItem id={item.id} text={item.text} important={item.important} appointment={item.appointment} disabled={isExcluded} />
+                <SortableTaskItem id={item.id} text={item.text} important={item.important} appointment={item.appointment} disabled={isExcluded} error={!tryEvaluateRequires(item.requires, slot.offers)} />
               </div>
             ))}
             {phantom && <DropPlaceholder text={phantom.text} />}
