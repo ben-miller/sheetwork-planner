@@ -15,6 +15,7 @@ export function WeekDayColumn({
   dimmed,
   onLabelClick,
   tags,
+  appliedTags,
   children,
 }: {
   header: string
@@ -23,10 +24,13 @@ export function WeekDayColumn({
   dimmed?: boolean
   onLabelClick?: () => void
   tags?: string[]
+  appliedTags?: string[]
   children: ReactNode
 }) {
   const { isPast, isToday } = useDayStatus(date)
   const customTags = tags?.filter(t => t.length > 0) ?? []
+  const derived = appliedTags?.filter(t => t.length > 0) ?? []
+  const hasTags = customTags.length > 0 || derived.length > 0
 
   return (
     <div
@@ -48,11 +52,16 @@ export function WeekDayColumn({
             )}
           </span>
         </div>
-        {customTags.length > 0 && (
+        {hasTags && (
           <div className={`px-3 pb-2 border-t ${isToday ? 'border-base-content/40' : 'border-base-300'}`}>
             <div className="flex flex-wrap items-start content-start gap-1 pt-2 min-h-[3.25rem]">
               {customTags.map(t => (
-                <span key={t} className="inline-flex items-center px-1 py-px rounded border text-[10px] font-libertinus-sans bg-base-200 border-base-300 text-base-content/50">
+                <span key={t} className="inline-flex items-center px-1 py-px rounded border text-[10px] font-libertinus-sans bg-base-200 border-base-300 text-base-content/50 whitespace-nowrap [hyphens:none]">
+                  {t}
+                </span>
+              ))}
+              {derived.map(t => (
+                <span key={t} className="inline-flex items-center px-1 py-px rounded border border-dashed text-[10px] font-libertinus-sans border-base-300 text-base-content/35 whitespace-nowrap [hyphens:none]">
                   {t}
                 </span>
               ))}
