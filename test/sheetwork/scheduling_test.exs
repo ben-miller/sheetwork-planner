@@ -405,6 +405,30 @@ defmodule Sheetwork.SchedulingTest do
       assert [%{text: "Cook", bold: true}] = rd.agenda_items
     end
 
+    test "slot nested inside plain :item appears in agenda" do
+      slot_child = make_slot_task(%{kind: :slot, slot_name: "cook_dinner", order_key: "0001", text: nil})
+      item = make_task(%{text: "Cook", children: [slot_child], order_key: "0001"})
+      appt = make_task(%{text: "Rice", appointment: true, order_key: "0001"})
+      ins = make_insertion(%{name: "cook_dinner", tasks: [appt]})
+      r = make_routine(%{name: "Evening", position: 1, tasks: [item]})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert [%{text: "Rice", bold: true}] = rd.agenda_items
+    end
+
+    test "slot nested inside plain :item with non-bold tasks appears in agenda" do
+      slot_child = make_slot_task(%{kind: :slot, slot_name: "cook_dinner", order_key: "0001", text: nil})
+      item = make_task(%{text: "Cook", children: [slot_child], order_key: "0001"})
+      task = make_task(%{text: "Rice", order_key: "0001"})
+      ins = make_insertion(%{name: "cook_dinner", tasks: [task]})
+      r = make_routine(%{name: "Evening", position: 1, tasks: [item]})
+      day = make_day(%{insertion_containers: [ins], schedule: %DailySchedule{id: nil, routines: [r]}})
+
+      rd = Scheduling.resolve_day(day)
+      assert [%{text: "Rice", bold: false}] = rd.agenda_items
+    end
+
     test "only_insert does not remove slot from slot_order — slot always available for drop" do
       slot = make_slot_task(%{kind: :slot, slot_name: "cook_dinner", only_insert: ["cook_dinner"], order_key: "0001", text: nil})
       r = make_routine(%{name: "Evening", position: 1, tasks: [slot]})

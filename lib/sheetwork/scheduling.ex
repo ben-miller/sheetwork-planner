@@ -220,12 +220,13 @@ defmodule Sheetwork.Scheduling do
   end
 
   defp compute_agenda_item(%Task{kind: :item} = item, insertions) do
+    children = loaded_children(item.children)
+    child_items = Enum.flat_map(children, &compute_agenda_item(&1, insertions))
+
     if item.appointment or item.core_task or item.highlight do
-      children = loaded_children(item.children)
-      child_items = Enum.flat_map(children, &compute_agenda_item(&1, insertions))
       [%{text: item.text, bold: true}] ++ child_items
     else
-      []
+      child_items
     end
   end
 
