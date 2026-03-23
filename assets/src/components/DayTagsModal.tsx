@@ -1,4 +1,5 @@
-import { Modal } from './Modal'
+import { useState } from 'react'
+import { Modal, useDiscardConfirm } from './Modal'
 import { TagPicker } from './TagPicker'
 
 export const IMPLICIT_DAY_TAGS: Record<number, string[]> = {
@@ -22,27 +23,57 @@ export function DayTagsModal({ header, dow, tags, offers, offerOptions, allTags,
   onClose: () => void
 }) {
   const implicit = IMPLICIT_DAY_TAGS[dow] ?? []
-  const appliesTags = tags.filter(t => !implicit.includes(t))
-  const appliesOptions = allTags.filter(t => !implicit.includes(t))
-  const offersTags = offers.filter(o => !implicit.includes(o))
-  const offersOptions = offerOptions.filter(o => !implicit.includes(o))
+  const initialApplies = tags.filter(t => !implicit.includes(t))
+  const initialOffers = offers.filter(o => !implicit.includes(o))
+
+  const [draftApplies, setDraftApplies] = useState(initialApplies)
+  const [draftOffers, setDraftOffers] = useState(initialOffers)
+  const isDirty =
+    JSON.stringify([...draftApplies].sort()) !== JSON.stringify([...initialApplies].sort()) ||
+    JSON.stringify([...draftOffers].sort()) !== JSON.stringify([...initialOffers].sort())
+
+  const { prompt: promptDiscard, modal: discardModal } = useDiscardConfirm(onClose)
+  const handleClose = () => { if (isDirty) promptDiscard(); else onClose() }
+
+  const handleSave = () => {
+    onSave(draftApplies, implicit, [...implicit, ...draftOffers])
+    onClose()
+  }
 
   return (
-    <Modal header={header} onClose={onClose}>
-      <TagPicker
-        label="Applies"
-        implicit={implicit}
-        values={appliesTags}
-        options={appliesOptions}
-        onChange={newApplies => onSave(newApplies, implicit, offers)}
-      />
-      <TagPicker
-        label="Offers"
-        implicit={implicit}
-        values={offersTags}
-        options={offersOptions}
-        onChange={newOffers => onSave(appliesTags, implicit, [...implicit, ...newOffers])}
-      />
-    </Modal>
+    <>
+      <Modal header={header} onClose={handleClose}>
+        <TagPicker
+          label="Applies"
+          implicit={implicit}
+          values={draftApplies}
+          options={allTags.filter(t => !implicit.includes(t))}
+          onChange={setDraftApplies}
+        />
+        <TagPicker
+          label="Offers"
+          implicit={implicit}
+          values={draftOffers}
+          options={offerOptions.filter(o => !implicit.includes(o))}
+          onChange={setDraftOffers}
+        />
+        <div className="flex justify-end gap-2 pt-1">
+          <button
+            className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
+            onClick={handleClose}
+          >
+            Cancel
+          </button>
+          <button
+            className="font-libertinus-sans px-3 py-1 text-sm rounded bg-base-content text-base-100 hover:opacity-80 transition-opacity disabled:opacity-40"
+            onClick={handleSave}
+            disabled={!isDirty}
+          >
+            Save
+          </button>
+        </div>
+      </Modal>
+      {discardModal}
+    </>
   )
 }

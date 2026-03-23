@@ -6,6 +6,7 @@ import { fetchWeeks, createWeek } from '../api/weeks'
 import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags, fetchDefaultQuote, saveDefaultQuote, fetchSlotTracks, saveSlotTracks, fetchDefaultSlotTargets, saveDefaultSlotTargets, fetchAppSettings, saveAppSettings } from '../api/config'
 import type { WeekSummary } from '../types'
 import { TagPicker } from '../components/TagPicker'
+import { ConfirmModal, useDiscardConfirm } from '../components/Modal'
 import WeekLayout from '../components/WeekLayout'
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -30,25 +31,6 @@ function nextMonday(): string {
 
 // ── DefaultSection wrapper ────────────────────────────────────────────────────
 
-function ConfirmModal({ message, confirmLabel = 'Confirm', danger = false, onConfirm, onCancel, saving = false }: {
-  message: string; confirmLabel?: string; danger?: boolean
-  onConfirm: () => void; onCancel: () => void; saving?: boolean
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={onCancel}>
-      <div className="bg-base-100 rounded-xl shadow-xl px-8 py-6 flex flex-col gap-4 min-w-64" onClick={e => e.stopPropagation()}>
-        <p className="font-libertinus-sans font-semibold">{message}</p>
-        <div className="flex gap-3 justify-end">
-          <button onClick={onCancel} className="px-3 py-1.5 text-sm text-base-content/50 hover:text-base-content">Cancel</button>
-          <button onClick={onConfirm} disabled={saving}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50 ${danger ? 'bg-error text-error-content' : 'bg-base-content text-base-100'}`}>
-            {saving ? 'Saving…' : confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 function DefaultSection({ title, children, onEditStart, onSave, canSave = true }: {
   title: string
@@ -59,18 +41,19 @@ function DefaultSection({ title, children, onEditStart, onSave, canSave = true }
 }) {
   const [editing, setEditing] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [confirming, setConfirming] = useState<'save' | 'discard' | null>(null)
+  const [confirmingSave, setConfirmingSave] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const markDirty = () => setDirty(true)
   const handleEdit = () => { onEditStart?.(); setEditing(true); setDirty(false) }
-  const handleCancel = () => { setEditing(false); setConfirming(null); setDirty(false) }
+  const handleCancel = () => { setEditing(false); setDirty(false) }
   const handleSave = async () => {
     setSaving(true)
-    try { await onSave(); setEditing(false); setConfirming(null); setDirty(false) }
+    try { await onSave(); setEditing(false); setConfirmingSave(false); setDirty(false) }
     finally { setSaving(false) }
   }
-  const handleXClick = () => { dirty ? setConfirming('discard') : handleCancel() }
+  const { prompt: promptDiscard, modal: discardModal } = useDiscardConfirm(handleCancel)
+  const handleXClick = () => { dirty ? promptDiscard() : handleCancel() }
 
   return (
     <section>
@@ -83,27 +66,19 @@ function DefaultSection({ title, children, onEditStart, onSave, canSave = true }
       </div>
       {children(editing, markDirty)}
       {editing && (
-        <button onClick={() => setConfirming('save')} disabled={!canSave}
+        <button onClick={() => setConfirmingSave(true)} disabled={!canSave}
           className="mt-2 text-xs font-medium text-base-content/40 hover:text-base-content disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
       )}
-      {confirming === 'save' && (
+      {confirmingSave && (
         <ConfirmModal
           message={`Save changes to ${title}?`}
           confirmLabel="Save"
-          onConfirm={handleSave}
-          onCancel={() => setConfirming(null)}
           saving={saving}
+          onConfirm={handleSave}
+          onCancel={() => setConfirmingSave(false)}
         />
       )}
-      {confirming === 'discard' && (
-        <ConfirmModal
-          message="Discard unsaved changes?"
-          confirmLabel="Discard"
-          danger
-          onConfirm={handleCancel}
-          onCancel={() => setConfirming(null)}
-        />
-      )}
+      {discardModal}
     </section>
   )
 }

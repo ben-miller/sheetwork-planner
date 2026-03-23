@@ -17,7 +17,7 @@ import { fetchTemplate, fetchTemplateSnapshots, updateRoutine, repositionRoutine
 import { RoutineCard, SortableRoutineCard, AddTaskInput, INLAID_BOX, INLAID_LABEL } from '../components/TaskDnd'
 import { WeekDayColumn, useDayStatus } from '../components/WeekDayColumn'
 import { DayTagsModal } from '../components/DayTagsModal'
-import { Modal, useConfirm, useErrorAlert } from '../components/Modal'
+import { Modal, useConfirm, useErrorAlert, useDiscardConfirm } from '../components/Modal'
 import WeekLayout from '../components/WeekLayout'
 import type { Week, Day } from '../types'
 
@@ -157,11 +157,15 @@ export default function TemplatePage() {
   const [editingRoutine, setEditingRoutine] = useState<RoutineRow | null>(null)
   const [editReadOnly, setEditReadOnly] = useState(false)
   const [editYaml, setEditYaml] = useState('')
+  const [initialYaml, setInitialYaml] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [activeId, setActiveId] = useState<number | null>(null)
   const { confirm, modal: confirmModal } = useConfirm()
   const { showError, errorModal } = useErrorAlert()
+  const closeRoutineEditor = () => setEditingRoutine(null)
+  const { prompt: promptDiscard, modal: discardModal } = useDiscardConfirm(closeRoutineEditor)
+  const handleRoutineClose = () => { if (!editReadOnly && editYaml !== initialYaml) promptDiscard(); else closeRoutineEditor() }
 
   const orderedIds = localOrder ?? routines.map(r => r.id)
   const routineMap = Object.fromEntries(routines.map(r => [r.id, r]))
@@ -198,6 +202,7 @@ export default function TemplatePage() {
     setEditingRoutine(routine)
     setEditReadOnly(false)
     setEditYaml(routine.yaml)
+    setInitialYaml(routine.yaml)
     setSaveError(null)
   }, [])
 
@@ -402,7 +407,7 @@ export default function TemplatePage() {
         <Modal
           header={editingRoutine.name}
           width="w-2xl max-w-2xl"
-          onClose={() => setEditingRoutine(null)}
+          onClose={handleRoutineClose}
         >
           <textarea
             className={`font-mono text-xs w-full rounded border border-base-300 p-2 resize-none focus:outline-none ${editReadOnly ? 'bg-base-200/50 text-base-content/60 cursor-default focus:border-base-300' : 'bg-base-200 focus:border-base-content/40'}`}
@@ -441,7 +446,7 @@ export default function TemplatePage() {
               <div className="flex gap-2">
                 <button
                   className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
-                  onClick={() => setEditingRoutine(null)}
+                  onClick={handleRoutineClose}
                 >
                   Cancel
                 </button>
@@ -459,6 +464,7 @@ export default function TemplatePage() {
       )}
       {confirmModal}
       {errorModal}
+      {discardModal}
     </WeekLayout>
   )
 }

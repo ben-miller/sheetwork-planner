@@ -25,27 +25,26 @@ export function Modal({ header, width = 'w-80', gap = 'gap-2', canDismiss = true
   )
 }
 
-export function ConfirmModal({ message, confirmLabel = 'Delete', onConfirm, onCancel }: {
+export function ConfirmModal({ message, confirmLabel = 'Confirm', saving = false, onConfirm, onCancel }: {
   message: string
   confirmLabel?: string
+  saving?: boolean
   onConfirm: () => void
   onCancel: () => void
 }) {
   return (
     <Modal onClose={onCancel} width="w-sm max-w-sm">
-      <p className="font-libertinus text-base">{message}</p>
+      <p className="font-libertinus-sans font-semibold">{message}</p>
       <div className="flex justify-end gap-2 pt-1">
-        <button
-          className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
-          onClick={onCancel}
-        >
+        <button className="font-libertinus-sans px-3 py-1.5 text-sm text-base-content/50 hover:text-base-content" onClick={onCancel}>
           Cancel
         </button>
         <button
-          className="font-libertinus-sans px-3 py-1 text-sm rounded bg-error text-error-content hover:opacity-80 transition-opacity"
+          className="font-libertinus-sans px-3 py-1.5 text-sm rounded-lg font-medium bg-base-content text-base-100 disabled:opacity-50"
           onClick={onConfirm}
+          disabled={saving}
         >
-          {confirmLabel}
+          {saving ? 'Saving…' : confirmLabel}
         </button>
       </div>
     </Modal>
@@ -75,6 +74,15 @@ export function useErrorAlert() {
       </Modal>
     : null
   return { showError, errorModal }
+}
+
+export function useDiscardConfirm(onDiscard: () => void) {
+  const [confirming, setConfirming] = useState(false)
+  const prompt = () => setConfirming(true)
+  const modal = confirming
+    ? <ConfirmModal message="Discard unsaved changes?" confirmLabel="Discard" onConfirm={() => { setConfirming(false); onDiscard() }} onCancel={() => setConfirming(false)} />
+    : null
+  return { prompt, modal }
 }
 
 export function useConfirm() {

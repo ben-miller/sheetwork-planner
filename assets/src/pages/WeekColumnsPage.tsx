@@ -17,7 +17,7 @@ import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-ki
 import { TaskCard, SortableTaskItem, DropPlaceholder, AddTaskInput, INLAID_BOX, INLAID_LABEL } from '../components/TaskDnd'
 import { TagPicker } from '../components/TagPicker'
 import { DayTagsModal, IMPLICIT_DAY_TAGS } from '../components/DayTagsModal'
-import { Modal } from '../components/Modal'
+import { Modal, useDiscardConfirm } from '../components/Modal'
 import WeekLayout from '../components/WeekLayout'
 import { evaluateRequires, tryEvaluateRequires } from '../lib/requiresExpr'
 
@@ -240,10 +240,14 @@ function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions, allTag
     try { evaluateRequires(draft.requires, []) } catch (e) { requiresError = (e as Error).message }
   }
 
-  const dismiss = () => { if (!requiresError) { onSave(draft); onClose() } }
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(item)
+  const save = () => { if (!requiresError) { onSave(draft); onClose() } }
+  const { prompt: promptDiscard, modal: discardModal } = useDiscardConfirm(onClose)
+  const handleClose = () => { if (isDirty) promptDiscard(); else onClose() }
 
   return (
-    <Modal width="w-96" gap="gap-4" canDismiss={!requiresError} onClose={dismiss}>
+    <>
+    <Modal width="w-96" gap="gap-4" canDismiss={!requiresError} onClose={handleClose}>
       <textarea
         ref={textRef}
         value={draft.text ?? ''}
@@ -269,9 +273,11 @@ function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions, allTag
             <span className="text-sm font-libertinus-sans font-medium">Appointment</span>
           </label>
         </div>
-        <button onClick={dismiss} disabled={!!requiresError} className="px-3 py-1 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
+        <button onClick={save} disabled={!!requiresError} className="px-3 py-1 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
       </div>
     </Modal>
+    {discardModal}
+    </>
   )
 }
 
@@ -691,7 +697,6 @@ export default function WeekColumnsPage() {
                   allTags={allTags}
                   onSave={(customTags, implicit, offers) => {
                     saveDayTags(editingDayCol.dayId!, customTags, implicit, offers)
-                    setEditingDayCol(prev => prev ? { ...prev, tags: [...implicit, ...customTags], dayOffers: offers } : null)
                   }}
                   onClose={() => setEditingDayCol(null)}
                 />
