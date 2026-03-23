@@ -123,6 +123,42 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       assert Enum.any?(containers, &(&1.day_id == day.id))
     end
 
+    test "deletes slot_track omitted from payload", %{conn: conn} do
+      Repo.delete_all(SlotTrack)
+      insert_track!(%{name: "keep_me", display_name: "Keep Me", scope: "day"})
+      insert_track!(%{name: "delete_me", display_name: "Delete Me", scope: "day"})
+
+      conn = put(conn, "/api/slot-registry", %{
+        slot_registry: %{keep_me: %{label: "Keep Me", scope: "day"}}
+      })
+      assert json_response(conn, 200)["ok"] == true
+
+      assert Repo.get_by(SlotTrack, name: "keep_me")
+      refute Repo.get_by(SlotTrack, name: "delete_me")
+    end
+
+    test "deletes insertion containers and their tasks when slot_track is deleted", %{conn: conn} do
+      import Ecto.Query
+      alias Sheetwork.Schema.{Week, Day, Container, Task}
+
+      Repo.delete_all(SlotTrack)
+      Repo.delete_all(Week)
+
+      track = insert_track!(%{name: "going_away", display_name: "Going Away", scope: "day"})
+      {:ok, week} = Repo.insert(%Week{start_date: ~D[2026-03-17], end_date: ~D[2026-03-23]})
+      {:ok, tags_container} = Repo.insert(%Container{kind: "day_tags"})
+      {:ok, day} = Repo.insert(%Day{date: ~D[2026-03-17], day_of_week: 1, week_id: week.id, day_tags_container_id: tags_container.id})
+      {:ok, ins} = Repo.insert(%Container{kind: "insertion", slot_track_id: track.id, day_id: day.id})
+      Repo.insert!(%Task{kind: :item, text: "Some task", container_id: ins.id, order_key: "000001", only_tags: [], except_tags: [], only_insert: []})
+
+      conn = put(conn, "/api/slot-registry", %{slot_registry: %{}})
+      assert json_response(conn, 200)["ok"] == true
+
+      refute Repo.get_by(SlotTrack, name: "going_away")
+      refute Repo.get(Container, ins.id)
+      assert Repo.all(from t in Task, where: t.container_id == ^ins.id) == []
+    end
+
     test "does not overwrite fields with nil when key absent from payload", %{conn: conn} do
       Repo.delete_all(SlotTrack)
       insert_track!(%{name: "morning_tasks", display_name: "Morning Tasks", scope: "day", offers: ["at-home"]})

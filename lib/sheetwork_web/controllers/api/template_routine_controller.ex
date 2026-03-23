@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   import Ecto.Query
 
   alias Sheetwork.{Repo, Importer, TaskMover, TemplateRoutines}
-  alias Sheetwork.Schema.{RoutineTemplate, Task}
+  alias Sheetwork.Schema.{RoutineTemplate, Task, SlotTrack}
   alias Sheetwork.TemplateRoutines.{YamlCodec, Snapshots}
 
   defp broadcast_template_changed do
@@ -97,6 +97,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     with {:ok, task} <- fetch_template_task(id_str),
          {:ok, map} <- YamlCodec.parse(yaml),
          :ok <- validate_routine_map(map),
+         :ok <- validate_slot_names(map),
          routine <- Importer.build_daily_routine(normalize_routine_map(map), %{}),
          {:ok, updated_task} <- apply_routine_update(task, routine) do
       updated_task = Repo.preload(updated_task, [children: [:slot_track, children: :slot_track]], force: true)
@@ -301,6 +302,37 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       {:error, "YAML must start with 'routine:', 'hint_block:', or 'core_habits:'"}
     end
   end
+
+  defp validate_slot_names(map) do
+    slot_names = collect_insert_names(map) |> Enum.uniq()
+
+    case slot_names do
+      [] -> :ok
+      names ->
+        registered = Repo.all(from st in SlotTrack, where: st.name in ^names, select: st.name)
+        unknown = names -- registered
+        if unknown == [] do
+          :ok
+        else
+          {:error, "Unknown slot(s): #{Enum.join(unknown, ", ")} — register them in the admin panel first"}
+        end
+    end
+  end
+
+  # Recursively collect all insert: names from a parsed routine map.
+  defp collect_insert_names(map) when is_map(map) do
+    items = List.wrap(map["items"] || map["hints"] || [])
+    Enum.flat_map(items, &collect_insert_names_from_item/1)
+  end
+
+  defp collect_insert_names_from_item(item) when is_binary(item), do: []
+  defp collect_insert_names_from_item(%{"insert" => name} = item) when is_binary(name) do
+    [name] ++ Enum.flat_map(List.wrap(item["items"] || []), &collect_insert_names_from_item/1)
+  end
+  defp collect_insert_names_from_item(%{"items" => items}) do
+    Enum.flat_map(List.wrap(items), &collect_insert_names_from_item/1)
+  end
+  defp collect_insert_names_from_item(_), do: []
 
   # When the YAML uses the core_habits: list format, normalize it to the
   # standard routine map so build_daily_routine can process it unchanged.

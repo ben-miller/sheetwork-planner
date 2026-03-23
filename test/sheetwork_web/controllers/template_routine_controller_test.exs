@@ -149,6 +149,26 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
       assert %{"error" => _} = json_response(conn, 422)
     end
 
+    test "returns 422 when YAML references an unregistered slot", %{conn: conn} do
+      {_container, morning, _gym} = seed_template()
+      Repo.delete_all(Sheetwork.Schema.SlotTrack)
+
+      yaml = "routine: Morning\nitems:\n  - insert: ghost_slot\n"
+      conn = put(conn, ~p"/api/template/routines/#{morning.id}", %{yaml: yaml})
+      assert %{"error" => msg} = json_response(conn, 422)
+      assert msg =~ "ghost_slot"
+    end
+
+    test "accepts YAML with a registered slot", %{conn: conn} do
+      {_container, morning, _gym} = seed_template()
+      Repo.delete_all(Sheetwork.Schema.SlotTrack)
+      Repo.insert!(%Sheetwork.Schema.SlotTrack{name: "errands", scope: "day"})
+
+      yaml = "routine: Morning\nitems:\n  - insert: errands\n"
+      conn = put(conn, ~p"/api/template/routines/#{morning.id}", %{yaml: yaml})
+      assert json_response(conn, 200)
+    end
+
     test "returns 404 for unknown id", %{conn: conn} do
       seed_template()
       conn = put(conn, ~p"/api/template/routines/999999", %{yaml: "routine: X\n"})

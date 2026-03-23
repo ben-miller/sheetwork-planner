@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.ConfigController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag, SlotTrack, SchedulingTarget, AppSetting}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag, SlotTrack, SchedulingTarget, AppSetting, Container, Task}
 
   def show(conn, _params) do
     rows = Repo.all(from d in DefaultDayTag, order_by: [d.day_of_week, d.tag_name])
@@ -89,6 +89,20 @@ defmodule SheetworkWeb.Api.ConfigController do
 
       {:ok, track_ids} = track_ids
       Enum.each(track_ids, &Sheetwork.Importer.ensure_insertion_containers_for_track/1)
+
+      # Delete slot tracks omitted from the payload (and their insertion containers + tasks).
+      submitted_names = Map.keys(data) |> MapSet.new()
+      Repo.transaction(fn ->
+        to_delete = Repo.all(from st in SlotTrack, where: st.name not in ^MapSet.to_list(submitted_names), select: st.id)
+        if to_delete != [] do
+          container_ids = Repo.all(from c in Container, where: c.slot_track_id in ^to_delete, select: c.id)
+          if container_ids != [] do
+            Repo.delete_all(from t in Task, where: t.container_id in ^container_ids)
+            Repo.delete_all(from c in Container, where: c.id in ^container_ids)
+          end
+          Repo.delete_all(from st in SlotTrack, where: st.id in ^to_delete)
+        end
+      end)
 
       Sheetwork.PdfWorker.invalidate_weekly_cache()
       json(conn, %{ok: true})
