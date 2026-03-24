@@ -510,6 +510,24 @@ defmodule Sheetwork.SchedulingTest do
                Enum.find_index(rd.full_slot_order, &(&1 == "shibuya_am"))
     end
 
+    test "full_slot_order includes slots from routines filtered out at routine level" do
+      # Regression: night_out slot was inside a routine with only: [night-out].
+      # When that tag was removed from the day, the routine was filtered, and the slot
+      # vanished from full_slot_order, hiding a container that still had tasks.
+      night_slot = make_slot_task(%{kind: :slot, slot_name: "night_out", only_tags: [], order_key: "0001", text: nil})
+      night_routine = make_routine(%{name: "Night Out", position: 1, only_tags: ["night-out"], tasks: [night_slot]})
+      morning_slot = make_slot_task(%{kind: :slot, slot_name: "morning_tasks", only_tags: [], order_key: "0001", text: nil})
+      morning_routine = make_routine(%{name: "Morning", position: 2, only_tags: [], tasks: [morning_slot]})
+
+      # Day does NOT have "night-out" tag — night_routine is filtered out
+      day = make_day(%{tag_names: [], insertion_containers: [], schedule: %DailySchedule{id: nil, routines: [night_routine, morning_routine]}})
+
+      rd = Scheduling.resolve_day(day)
+      refute "night_out" in rd.slot_order
+      assert "night_out" in rd.full_slot_order
+      assert "morning_tasks" in rd.full_slot_order
+    end
+
     test "nested slot with only_tags is included when tag present" do
       shibuya_slot = make_slot_task(%{kind: :slot, slot_name: "shibuya_am", only_tags: ["shibuya"], order_key: "0002", text: nil})
       go_out_item = make_task(%{kind: :item, text: "Go Out", order_key: "0001", only_tags: [], children: [shibuya_slot]})

@@ -84,9 +84,15 @@ defmodule Sheetwork.Scheduling do
     # slot_order: tag-filtered slots in template order
     slot_order = Enum.flat_map(tag_filtered_tasks, &collect_slot_names(&1, day_tag_set))
 
-    # full_slot_order: all slots from all routines, ignoring tag filters — for UI ordering of hidden slots
+    # full_slot_order: all slots from ALL routines (no tag filtering at routine OR task level)
+    # so that slots with content remain visible (as hidden/red) even when their tag is removed.
+    all_routines =
+      day.schedule.routines
+      |> Enum.sort_by(& &1.position)
+      |> Enum.reject(&(&1.name == "Core Habits"))
+
     full_slot_order =
-      Enum.flat_map(filtered_routines, &source_tasks/1)
+      Enum.flat_map(all_routines, &source_tasks/1)
       |> Enum.flat_map(&collect_all_slot_names/1)
       |> Enum.uniq()
 
