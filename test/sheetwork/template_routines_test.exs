@@ -3,8 +3,9 @@ defmodule Sheetwork.TemplateRoutinesTest do
 
   alias Sheetwork.Repo
   alias Sheetwork.Importer
-  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, RoutineTemplateSnapshot}
+  alias Sheetwork.Schema.{Container, Task, SlotTrack, RoutineTemplate, RoutineTemplateSnapshot}
   alias Sheetwork.TemplateRoutines
+  alias Sheetwork.TemplateRoutines.Snapshots
 
 
   defp seed_template_with_routine(name) do
@@ -68,6 +69,72 @@ defmodule Sheetwork.TemplateRoutinesTest do
 
       routines = TemplateRoutines.load_for_date(Date.add(Date.utc_today(), -1))
       assert Enum.any?(routines, &(&1.name == "Live Routine"))
+    end
+  end
+
+  # ── Snapshots.upsert_today_snapshot/0 ────────────────────────────────────────
+
+  describe "Snapshots serialization" do
+    test "slot_name is preserved in snapshot for :slot tasks" do
+      Repo.delete_all(RoutineTemplateSnapshot)
+      Repo.delete_all(SlotTrack)
+
+      track = Repo.insert!(%SlotTrack{name: "morning_tasks", display_name: "Morning Tasks", scope: "day", offers: []})
+
+      rt_container = Repo.insert!(%Container{kind: "routine_template"})
+      Repo.delete_all(RoutineTemplate)
+      Repo.insert!(%RoutineTemplate{container_id: rt_container.id})
+
+      routine_task = Repo.insert!(%Task{
+        kind: :routine, text: "Morning", container_id: rt_container.id,
+        order_key: Importer.order_key(1), only_tags: [], except_tags: [], only_insert: []
+      })
+      Repo.insert!(%Task{
+        kind: :slot, text: nil, container_id: rt_container.id, parent_id: routine_task.id,
+        slot_track_id: track.id,
+        order_key: Importer.order_key(1), only_tags: [], except_tags: [], only_insert: []
+      })
+
+      yesterday = Date.add(Date.utc_today(), -1)
+      Snapshots.upsert_snapshot_for_date(yesterday)
+
+      routines = TemplateRoutines.load_for_date(yesterday)
+      slot_tasks = Enum.flat_map(routines, & &1.tasks) |> Enum.filter(&(&1.kind == :slot))
+      assert Enum.any?(slot_tasks, &(&1.slot_name == "morning_tasks")),
+        "slot_name should be serialized from slot_track.name, got: #{inspect(Enum.map(slot_tasks, & &1.slot_name))}"
+    end
+
+    test "slot_name round-trips through snapshot so past days show correct slot_order" do
+      Repo.delete_all(RoutineTemplateSnapshot)
+      Repo.delete_all(SlotTrack)
+
+      track = Repo.insert!(%SlotTrack{name: "evening_tasks", display_name: "Evening Tasks", scope: "day", offers: []})
+
+      rt_container = Repo.insert!(%Container{kind: "routine_template"})
+      Repo.delete_all(RoutineTemplate)
+      Repo.insert!(%RoutineTemplate{container_id: rt_container.id})
+
+      routine_task = Repo.insert!(%Task{
+        kind: :routine, text: "Evening", container_id: rt_container.id,
+        order_key: Importer.order_key(1), only_tags: [], except_tags: [], only_insert: []
+      })
+      Repo.insert!(%Task{
+        kind: :slot, text: nil, container_id: rt_container.id, parent_id: routine_task.id,
+        slot_track_id: track.id,
+        order_key: Importer.order_key(1), only_tags: [], except_tags: [], only_insert: []
+      })
+
+      yesterday = Date.add(Date.utc_today(), -1)
+      Snapshots.upsert_snapshot_for_date(yesterday)
+
+      # Simulate what Scheduling.resolve_day uses: collect_slot_names from deserialized routines
+      routines = TemplateRoutines.load_for_date(yesterday)
+      slot_names =
+        Enum.flat_map(routines, & &1.tasks)
+        |> Enum.filter(&(&1.kind == :slot))
+        |> Enum.map(& &1.slot_name)
+
+      assert "evening_tasks" in slot_names
     end
   end
 end

@@ -91,6 +91,11 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
   end
 
   defp serialize_task(%Task{} = task) do
+    slot_name = case task do
+      %{slot_track: %{name: name}} when is_binary(name) -> name
+      _ -> task.slot_name
+    end
+
     base = %{
       "id" => task.id,
       "kind" => Atom.to_string(task.kind),
@@ -109,7 +114,7 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       "requires" => task.requires,
       "prefers" => task.prefers || [],
       "short_name" => task.short_name,
-      "slot_name" => task.slot_name,
+      "slot_name" => slot_name,
       "separator" => task.separator
     }
 

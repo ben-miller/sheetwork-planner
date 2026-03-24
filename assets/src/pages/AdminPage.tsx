@@ -3,7 +3,7 @@ import { Pencil, X } from 'lucide-react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchWeeks, createWeek } from '../api/weeks'
-import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags, fetchDefaultQuote, saveDefaultQuote, fetchSlotTracks, saveSlotTracks, fetchDefaultSlotTargets, saveDefaultSlotTargets, fetchAppSettings, saveAppSettings } from '../api/config'
+import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags, fetchDefaultQuote, saveDefaultQuote, fetchSlotTracks, saveSlotTracks, deleteSlotTrack, fetchDefaultSlotTargets, saveDefaultSlotTargets, fetchAppSettings, saveAppSettings } from '../api/config'
 import type { WeekSummary } from '../types'
 import { TagPicker } from '../components/TagPicker'
 import { ConfirmModal, useDiscardConfirm } from '../components/Modal'
@@ -138,13 +138,15 @@ type KRow = { key: string } & Record<string, string>
 const INPUT_BASE = 'outline-none bg-transparent text-sm border border-transparent rounded px-1 -mx-1 w-full'
 const INPUT_EDIT = 'hover:border-base-300 focus:border-base-content/40'
 
-function KeyedRowTable({ rows: initialRows, columns, editing, onChange, onValidChange, addLabel = '+ Add' }: {
+function KeyedRowTable({ rows: initialRows, columns, editing, onChange, onValidChange, onDeleteExisting, addLabel = '+ Add' }: {
   rows: KRow[]; columns: ColSpec[]; editing: boolean
   onChange: (rows: KRow[]) => void; onValidChange?: (valid: boolean) => void
+  onDeleteExisting?: (key: string) => void
   addLabel?: string
 }) {
   const [editRows, setEditRows] = useState<KRow[]>(initialRows)
   const rows = editing ? editRows : initialRows
+  const existingKeys = new Set(initialRows.map(r => r.key))
 
   useEffect(() => { if (editing) setEditRows(initialRows) }, [editing])
 
@@ -152,7 +154,14 @@ function KeyedRowTable({ rows: initialRows, columns, editing, onChange, onValidC
     setEditRows(next); onChange(next)
     onValidChange?.(next.every(r => columns.filter(c => c.required).every(c => (r[c.field] ?? '').trim() !== '')))
   }
-  const remove = (i: number) => update(editRows.filter((_, j) => j !== i))
+  const remove = (i: number) => {
+    const row = editRows[i]
+    if (onDeleteExisting && row.key && existingKeys.has(row.key)) {
+      onDeleteExisting(row.key)
+    } else {
+      update(editRows.filter((_, j) => j !== i))
+    }
+  }
   const set = (i: number, patch: Partial<KRow>) => update(editRows.map((r, j) => j === i ? { ...r, ...patch } as KRow : r))
 
   if (!rows.length && !editing) return <p className="text-sm text-base-content/30 italic">(none)</p>
@@ -291,6 +300,7 @@ export default function AdminPage() {
   const { data: defaultTags } = useQuery({ queryKey: ['default-day-tags'], queryFn: fetchDefaultDayTags })
   const { data: defaultQuote } = useQuery({ queryKey: ['default-quote'], queryFn: fetchDefaultQuote })
   const { data: slotTracks } = useQuery({ queryKey: ['slot-tracks'], queryFn: fetchSlotTracks })
+  const { confirm: confirmDeleteSlot, modal: deleteSlotModal } = useConfirm()
   const { data: schedulingTargets } = useQuery({ queryKey: ['default-slot-targets'], queryFn: fetchDefaultSlotTargets })
   const { data: allTags = [] } = useQuery({ queryKey: ['tags'], queryFn: fetchAllTags })
   const { data: appSettings = {} } = useQuery({ queryKey: ['app-settings'], queryFn: fetchAppSettings })
@@ -452,6 +462,10 @@ export default function AdminPage() {
                   editing={editing}
                   onChange={rows => { draftTrackRows.current = rows; markDirty() }}
                   onValidChange={setTracksValid}
+                  onDeleteExisting={key => confirmDeleteSlot(async () => {
+                    await deleteSlotTrack(key)
+                    qc.invalidateQueries({ queryKey: ['slot-tracks'] })
+                  })}
                   addLabel="+ Add slot"
                 />
               )}
@@ -461,6 +475,7 @@ export default function AdminPage() {
 
         </div>
       </div>
+      {deleteSlotModal}
     </WeekLayout>
   )
 }

@@ -33,6 +33,7 @@ defmodule SheetworkWeb.Router do
     get  "/slot-tracks", ConfigController, :slot_tracks
     get  "/slot-registry", ConfigController, :show_slot_registry
     put  "/slot-registry", ConfigController, :update_slot_registry
+    delete "/slot-registry/:name", ConfigController, :delete_slot_track
     get  "/default-slot-targets", ConfigController, :show_default_slot_targets
     put  "/default-slot-targets", ConfigController, :update_default_slot_targets
     get  "/app-settings", ConfigController, :show_app_settings

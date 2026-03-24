@@ -48,6 +48,11 @@ export async function fetchSlotTracks(): Promise<Record<string, unknown>> {
   return data.slot_registry
 }
 
+export async function deleteSlotTrack(name: string): Promise<void> {
+  const res = await fetch(`${BASE}/slot-registry/${encodeURIComponent(name)}`, { method: 'DELETE' })
+  if (!res.ok) throw new Error(`${res.status}`)
+}
+
 export async function saveSlotTracks(tracks: Record<string, unknown>): Promise<void> {
   const res = await fetch(`${BASE}/slot-registry`, {
     method: 'PUT',
