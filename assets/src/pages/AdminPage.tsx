@@ -6,7 +6,7 @@ import { fetchWeeks, createWeek } from '../api/weeks'
 import { fetchDefaultDayTags, saveDefaultDayTags, fetchAllTags, fetchDefaultQuote, saveDefaultQuote, fetchSlotTracks, saveSlotTracks, deleteSlotTrack, fetchDefaultSlotTargets, saveDefaultSlotTargets, fetchAppSettings, saveAppSettings } from '../api/config'
 import type { WeekSummary } from '../types'
 import { TagPicker } from '../components/TagPicker'
-import { ConfirmModal, useDiscardConfirm } from '../components/Modal'
+import { ConfirmModal, useConfirm, useDiscardConfirm } from '../components/Modal'
 import WeekLayout from '../components/WeekLayout'
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
