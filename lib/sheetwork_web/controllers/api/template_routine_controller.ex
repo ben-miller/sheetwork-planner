@@ -96,7 +96,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   def update(conn, %{"id" => id_str, "yaml" => yaml}) do
     with {:ok, task} <- fetch_template_task(id_str),
          {:ok, map} <- YamlCodec.parse(yaml),
-         :ok <- validate_routine_map(map),
+         :ok <- validate_structure(map),
          :ok <- validate_slot_names(map),
          routine <- Importer.build_daily_routine(normalize_routine_map(map), %{}),
          {:ok, updated_task} <- apply_routine_update(task, routine) do
@@ -294,12 +294,79 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     end)
   end
 
-  defp validate_routine_map(map) do
-    if Map.has_key?(map, "routine") or Map.has_key?(map, "hint_block") or
-         Map.has_key?(map, "name") or Map.has_key?(map, "core_habits") do
-      :ok
-    else
-      {:error, "YAML must start with 'routine:', 'hint_block:', or 'core_habits:'"}
+  @routine_top_keys    ~w[routine name items only except highlight important]
+  @hint_block_top_keys ~w[hint_block hints only except separator]
+  @core_habits_top_keys ~w[core_habits]
+  @item_keys ~w[text important appointment core_task highlight hide_when_empty
+                only_insert only except requires prefers satisfies applies short_name items]
+  @insert_keys   ~w[insert important only except]
+  @separator_keys ~w[separator only except]
+  @sep_type_keys  ~w[type name text only except]
+  @hint_keys     ~w[text only except]
+
+  defp validate_structure(map) do
+    cond do
+      Map.has_key?(map, "routine") or Map.has_key?(map, "name") ->
+        with :ok <- check_unknown_keys(map, @routine_top_keys, "routine") do
+          validate_item_list(List.wrap(map["items"] || []), :routine_item)
+        end
+
+      Map.has_key?(map, "hint_block") ->
+        with :ok <- check_unknown_keys(map, @hint_block_top_keys, "hint_block") do
+          validate_item_list(List.wrap(map["hints"] || []), :hint_item)
+        end
+
+      Map.has_key?(map, "core_habits") ->
+        with :ok <- check_unknown_keys(map, @core_habits_top_keys, "core_habits") do
+          validate_item_list(List.wrap(map["core_habits"] || []), :routine_item)
+        end
+
+      true ->
+        {:error, "YAML must start with 'routine:', 'hint_block:', or 'core_habits:'"}
+    end
+  end
+
+  defp validate_item_list(items, kind) do
+    Enum.reduce_while(items, :ok, fn item, :ok ->
+      case validate_item(item, kind) do
+        :ok    -> {:cont, :ok}
+        error  -> {:halt, error}
+      end
+    end)
+  end
+
+  # hint items
+  defp validate_item(item, :hint_item) when is_binary(item), do: :ok
+  defp validate_item(%{"text" => _} = item, :hint_item),
+    do: check_unknown_keys(item, @hint_keys, "hint")
+  defp validate_item(item, :hint_item) when is_map(item),
+    do: {:error, "unknown hint shape — valid keys are: #{Enum.join(@hint_keys, ", ")}. Got: #{Enum.join(Map.keys(item), ", ")}"}
+
+  # routine items
+  defp validate_item(item, :routine_item) when is_binary(item), do: :ok
+
+  defp validate_item(%{"insert" => _} = item, :routine_item),
+    do: check_unknown_keys(item, @insert_keys, "insert item")
+
+  defp validate_item(%{"separator" => _} = item, :routine_item),
+    do: check_unknown_keys(item, @separator_keys, "separator")
+
+  defp validate_item(%{"type" => "separator"} = item, :routine_item),
+    do: check_unknown_keys(item, @sep_type_keys, "separator")
+
+  defp validate_item(%{"text" => _} = item, :routine_item) do
+    with :ok <- check_unknown_keys(item, @item_keys, "item") do
+      validate_item_list(List.wrap(item["items"] || []), :routine_item)
+    end
+  end
+
+  defp validate_item(item, :routine_item) when is_map(item),
+    do: {:error, "unknown item shape — expected 'text:', 'insert:', or 'separator:'. Got: #{Enum.join(Map.keys(item), ", ")}"}
+
+  defp check_unknown_keys(map, allowed, context) do
+    case Map.keys(map) -- allowed do
+      []      -> :ok
+      unknown -> {:error, "unknown key(s) in #{context}: #{Enum.join(unknown, ", ")}"}
     end
   end
 

@@ -174,6 +174,55 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
       conn = put(conn, ~p"/api/template/routines/999999", %{yaml: "routine: X\n"})
       assert json_response(conn, 404)
     end
+
+    # ── Structure validation ────────────────────────────────────────────────────
+
+    test "rejects unknown top-level key in routine", %{conn: conn} do
+      {_container, morning, _gym} = seed_template()
+      yaml = "routine: Morning\ninsertttt: asdf\nitems:\n  - Wake up\n"
+      conn = put(conn, ~p"/api/template/routines/#{morning.id}", %{yaml: yaml})
+      assert %{"error" => msg} = json_response(conn, 422)
+      assert msg =~ "insertttt"
+    end
+
+    test "rejects unknown top-level key in hint_block", %{conn: conn} do
+      {_container, morning, _gym} = seed_template()
+      yaml = "hint_block: Tips\ninsert: foo\nhints:\n  - Meditate\n"
+      conn = put(conn, ~p"/api/template/routines/#{morning.id}", %{yaml: yaml})
+      assert %{"error" => msg} = json_response(conn, 422)
+      assert msg =~ "insert"
+    end
+
+    test "rejects unknown key inside an item map", %{conn: conn} do
+      {_container, morning, _gym} = seed_template()
+      yaml = "routine: Morning\nitems:\n  - text: Wake up\n    garbage: true\n"
+      conn = put(conn, ~p"/api/template/routines/#{morning.id}", %{yaml: yaml})
+      assert %{"error" => msg} = json_response(conn, 422)
+      assert msg =~ "garbage"
+    end
+
+    test "rejects unknown key inside a hints item", %{conn: conn} do
+      {_container, morning, _gym} = seed_template()
+      yaml = "hint_block: Tips\nhints:\n  - text: Meditate\n    bogus: yes\n"
+      conn = put(conn, ~p"/api/template/routines/#{morning.id}", %{yaml: yaml})
+      assert %{"error" => msg} = json_response(conn, 422)
+      assert msg =~ "bogus"
+    end
+
+    test "rejects unknown key inside a nested item", %{conn: conn} do
+      {_container, morning, _gym} = seed_template()
+      yaml = "routine: Morning\nitems:\n  - text: Group\n    items:\n      - text: Sub\n        weird: true\n"
+      conn = put(conn, ~p"/api/template/routines/#{morning.id}", %{yaml: yaml})
+      assert %{"error" => msg} = json_response(conn, 422)
+      assert msg =~ "weird"
+    end
+
+    test "rejects unrecognised map shape in items list", %{conn: conn} do
+      {_container, morning, _gym} = seed_template()
+      yaml = "routine: Morning\nitems:\n  - unknown_key: value\n"
+      conn = put(conn, ~p"/api/template/routines/#{morning.id}", %{yaml: yaml})
+      assert %{"error" => _} = json_response(conn, 422)
+    end
   end
 
   # ── PUT /api/template/routines/:id/position ──────────────────────────────────
