@@ -81,7 +81,6 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         order_key: String.pad_leading(Integer.to_string(pos), 4, "0"),
         only_tags: Keyword.get(opts, :only_tags, []),
         except_tags: Keyword.get(opts, :except_tags, []),
-        separator: Keyword.get(opts, :separator),
         highlight: Keyword.get(opts, :highlight, false),
         important: Keyword.get(opts, :important, false)
       })

@@ -142,8 +142,8 @@ defmodule Sheetwork.Doc.Builder do
               []
             else
               hint_map = %{"hint_block" => routine.name, "hints" => hints}
-              hint_map = if routine.separator,
-                do: Map.put(hint_map, "separator", routine.separator), else: hint_map
+              sep = Enum.find(routine.tasks, &(&1.kind == :separator))
+              hint_map = if sep, do: Map.put(hint_map, "separator", sep.text), else: hint_map
               [hint_map]
             end
 

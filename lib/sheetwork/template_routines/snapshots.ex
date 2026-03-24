@@ -83,7 +83,6 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       "position" => routine.position,
       "only_tags" => routine.only_tags || [],
       "except_tags" => routine.except_tags || [],
-      "separator" => routine.separator,
       "highlight" => routine.highlight || false,
       "important" => routine.important || false,
       "tasks" => Enum.map(routine.tasks || [], &serialize_task/1)
@@ -114,8 +113,7 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       "requires" => task.requires,
       "prefers" => task.prefers || [],
       "short_name" => task.short_name,
-      "slot_name" => slot_name,
-      "separator" => task.separator
+      "slot_name" => slot_name
     }
 
     children = loaded_children(task.children)
@@ -147,7 +145,6 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       position: m["position"] || index,
       only_tags: m["only_tags"] || [],
       except_tags: m["except_tags"] || [],
-      separator: m["separator"],
       highlight: m["highlight"] || false,
       important: m["important"] || false,
       tasks: Enum.map(m["tasks"] || [], &deserialize_task/1)
@@ -177,7 +174,6 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       prefers: m["prefers"] || [],
       short_name: m["short_name"],
       slot_name: m["slot_name"],
-      separator: m["separator"],
       children: children
     }
   end

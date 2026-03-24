@@ -125,15 +125,21 @@ defmodule SheetworkWeb.WeekSerializer do
   end
 
   def routine_json(routine) do
+    tasks =
+      (routine.tasks || [])
+      |> then(fn ts ->
+        if routine.kind == :hint_block, do: Enum.reject(ts, &(&1.kind == :separator)), else: ts
+      end)
+      |> Enum.map(&task_json/1)
+
     %{
       id: routine.id,
       name: routine.name,
       kind: routine.kind,
       position: routine.position,
-      separator: Map.get(routine, :separator),
       only_tags: routine.only_tags,
       except_tags: routine.except_tags,
-      tasks: (routine.tasks || []) |> Enum.map(&task_json/1)
+      tasks: tasks
     }
   end
 
@@ -171,7 +177,6 @@ defmodule SheetworkWeb.WeekSerializer do
       prefers: task.prefers || [],
       short_name: task.short_name,
       slot_name: slot_name,
-      separator: task.separator,
       only_tags: task.only_tags || [],
       except_tags: task.except_tags || [],
       container_id: task.container_id,

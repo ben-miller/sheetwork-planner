@@ -280,7 +280,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
           kind: kind,
           only_tags: routine.only_tags,
           except_tags: routine.except_tags,
-          separator: routine.separator,
           highlight: routine.highlight || false,
           important: routine.important || false
         )
@@ -295,8 +294,9 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   end
 
   @routine_top_keys    ~w[routine name items only except highlight important]
-  @hint_block_top_keys ~w[hint_block hints only except separator]
+  @hint_block_top_keys ~w[hint_block hints only except]
   @core_habits_top_keys ~w[core_habits]
+  @separator_top_keys  ~w[separator]
   @item_keys ~w[text important appointment core_task highlight hide_when_empty
                 only_insert only except requires prefers satisfies applies short_name items]
   @insert_keys   ~w[insert important only except]
@@ -321,8 +321,11 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
           validate_item_list(List.wrap(map["core_habits"] || []), :routine_item)
         end
 
+      Map.has_key?(map, "separator") ->
+        check_unknown_keys(map, @separator_top_keys, "separator")
+
       true ->
-        {:error, "YAML must start with 'routine:', 'hint_block:', or 'core_habits:'"}
+        {:error, "YAML must start with 'routine:', 'hint_block:', 'separator:', or 'core_habits:'"}
     end
   end
 
@@ -499,7 +502,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       kind: routine.kind,
       only_tags: routine.only_tags || [],
       except_tags: routine.except_tags || [],
-      separator: routine.separator,
       children: tasks
     }
 

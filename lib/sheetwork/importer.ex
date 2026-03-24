@@ -269,14 +269,36 @@ defmodule Sheetwork.Importer do
         end
       end)
 
+    # Convert legacy `separator:` field to a separator task prepended to hints
+    sep_tasks =
+      case r["separator"] do
+        s when is_binary(s) and s != "" ->
+          [%Task{kind: :separator, order_key: "000000", text: s, only_tags: [], except_tags: [], children: []}]
+        _ -> []
+      end
+
     %Routine{
       position: 0,
       name: name,
       kind: :hint_block,
-      separator: r["separator"],
       only_tags: List.wrap(r["only"]),
       except_tags: List.wrap(r["except"]),
-      tasks: hints
+      tasks: sep_tasks ++ hints
+    }
+  end
+
+  # Standalone separator entry in the routines list: `separator: Bedtime`
+  def build_daily_routine(%{"separator" => name} = r, _tag_map)
+      when not is_map_key(r, "hint_block") and not is_map_key(r, "routine") and not is_map_key(r, "name") do
+    %Routine{
+      position: 0,
+      name: name,
+      kind: :routine,
+      only_tags: [],
+      except_tags: [],
+      highlight: false,
+      important: false,
+      tasks: [%Task{kind: :separator, order_key: order_key(1), text: name, only_tags: [], except_tags: [], children: []}]
     }
   end
 
@@ -287,7 +309,6 @@ defmodule Sheetwork.Importer do
       position: 0,
       name: r["routine"] || r["name"],
       kind: :routine,
-      separator: nil,
       only_tags: List.wrap(r["only"]),
       except_tags: List.wrap(r["except"]),
       highlight: Map.get(r, "highlight", false) || false,

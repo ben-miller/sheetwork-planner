@@ -10,6 +10,10 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
   Serialize a Task (kind: :routine or :hint_block) with preloaded children
   to a YAML string matching the weekly.yml routines: format.
   """
+  def serialize(%Task{kind: :separator} = task) do
+    "separator: #{encode_scalar(task.text)}\n"
+  end
+
   def serialize(%Task{} = task) do
     children = safe_children(task.children) |> Enum.sort_by(& &1.order_key)
     lines = encode_routine(task, children)
@@ -61,13 +65,14 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
   end
 
   defp encode_routine(%Task{kind: :hint_block} = task, children) do
-    hint_lines = Enum.flat_map(children, &encode_hint(&1, "  "))
+    sep = Enum.find(children, &(&1.kind == :separator))
+    hint_lines = children |> Enum.filter(&(&1.kind == :hint)) |> Enum.flat_map(&encode_hint(&1, "  "))
 
     []
     |> put("hint_block", task.text)
-    |> put_if("separator", task.separator)
     |> put_list_if_nonempty("only", task.only_tags)
     |> put_list_if_nonempty("except", task.except_tags)
+    |> then(fn acc -> if sep, do: acc ++ ["separator: #{encode_scalar(sep.text)}"], else: acc end)
     |> then(fn acc -> acc ++ ["hints:"] ++ hint_lines end)
   end
 
