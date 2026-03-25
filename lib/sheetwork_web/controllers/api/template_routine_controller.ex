@@ -33,16 +33,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         conn |> put_status(422) |> json(%{error: "No template configured"})
 
       template ->
-        existing =
-          Repo.one(
-            from t in Task,
-            where: t.container_id == ^template.container_id and is_nil(t.parent_id) and t.text == ^name
-          )
-
-        if existing do
-          conn |> put_status(422) |> json(%{error: "A routine named \"#{name}\" already exists"})
-        else
-
         max_key =
           Repo.one(
             from t in Task,
@@ -69,7 +59,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         Sheetwork.PdfWorker.rerender_and_notify()
         broadcast_template_changed()
         conn |> put_status(201) |> json(serialize_routine(task, template.container_id))
-        end
     end
   end
 
@@ -296,7 +285,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   @routine_top_keys    ~w[routine name items only except highlight important]
   @hint_block_top_keys ~w[hint_block hints only except]
   @core_habits_top_keys ~w[core_habits]
-  @separator_top_keys  ~w[separator]
+  @separator_top_keys  ~w[separator only except]
   @item_keys ~w[text important appointment core_task highlight hide_when_empty
                 only_insert only except requires prefers satisfies applies short_name items]
   @insert_keys   ~w[insert important only except]

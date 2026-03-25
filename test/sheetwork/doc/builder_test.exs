@@ -269,6 +269,218 @@ defmodule Sheetwork.Doc.BuilderTest do
     end
   end
 
+  describe "vacuous routine suppression" do
+    defp base_weekly_data_2 do
+      %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "blanklist_width" => "85%",
+        "reflection_item_height" => "8em",
+        "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
+        "core_habits" => [],
+        "daily_checklist_section" => %{"layout" => "flow", "num_cols" => 3, "routines" => []},
+        "days" => %{},
+        "reflection_items" => []
+      }
+    end
+
+    test "routine whose only items are separators and spacers is not rendered" do
+      data =
+        put_in(base_weekly_data_2(), ["daily_checklist_section", "routines"], [
+          %{"routine" => "Afternoon Tasks", "items" => [%{"separator" => "Done"}, "___"]}
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      refute Enum.any?(items, &(&1 == "--- Afternoon Tasks ---")),
+             "vacuous routine should not render its header"
+
+      refute Enum.any?(items, fn
+        %{"tail_separator" => _} -> true
+        _ -> false
+      end), "vacuous routine should not emit its tail separator into the flat list"
+    end
+
+    test "routine with at least one real item is rendered" do
+      data =
+        put_in(base_weekly_data_2(), ["daily_checklist_section", "routines"], [
+          %{"routine" => "Morning", "items" => ["Wake up", "___"]}
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, &(&1 == "--- Morning ---"))
+    end
+  end
+
+  # ── tail_separator ───────────────────────────────────────────────────────────
+
+  describe "tail separator" do
+    defp base_weekly_data_3 do
+      %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "blanklist_width" => "85%",
+        "reflection_item_height" => "8em",
+        "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
+        "core_habits" => [],
+        "daily_checklist_section" => %{"layout" => "flow", "num_cols" => 3, "routines" => []},
+        "days" => %{},
+        "reflection_items" => []
+      }
+    end
+
+    test "named separator produces tail_separator dict, not labeled string" do
+      data =
+        put_in(base_weekly_data_3(), ["daily_checklist_section", "routines"], [
+          %{"routine" => "Afternoon Tasks", "items" => ["Do laundry", %{"separator" => "Done"}]}
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+        %{"tail_separator" => "Done"} -> true
+        _ -> false
+      end), "named separator should produce tail_separator dict"
+
+      refute Enum.any?(items, fn
+        "--- Done ---" -> true
+        _ -> false
+      end), "named separator should not produce a labeled string"
+    end
+
+    test "routine with real item + named separator renders header" do
+      data =
+        put_in(base_weekly_data_3(), ["daily_checklist_section", "routines"], [
+          %{"routine" => "Afternoon Tasks", "items" => ["Do laundry", %{"separator" => "Done"}]}
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, &(&1 == "--- Afternoon Tasks ---")),
+             "routine with a real item should render its header"
+    end
+
+    test "unnamed separator whose items are all filtered is dropped" do
+      # When all items between a "---" and the next separator/end are filtered out,
+      # the "---" should be stripped to avoid two separators appearing adjacent.
+      data =
+        put_in(base_weekly_data_3(), ["daily_checklist_section", "routines"], [
+          %{
+            "routine" => "Tasks",
+            "items" => [
+              "Wake up",
+              "---",
+              %{"text" => "Gym", "only" => ["gym"]},  # filtered on Monday (no gym tag)
+              %{"separator" => "Done"},
+              "___"
+            ]
+          }
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      # "---" should be stripped because it had no real items before Done
+      refute Enum.member?(items, "---"),
+             "lonely --- before tail_separator should be stripped"
+
+      # But the tail_separator should still be present
+      assert Enum.any?(items, fn %{"tail_separator" => "Done"} -> true; _ -> false end)
+    end
+
+    test "routine whose only non-spacer item is a named separator is vacuous" do
+      data =
+        put_in(base_weekly_data_3(), ["daily_checklist_section", "routines"], [
+          %{"routine" => "Afternoon Tasks", "items" => [%{"separator" => "Done"}, "___"]}
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      refute Enum.any?(items, &(&1 == "--- Afternoon Tasks ---")),
+             "routine with only tail_separator and spacer should not render its header"
+    end
+  end
+
+  # ── standalone separator (section delimiter) ─────────────────────────────────
+
+  describe "standalone separator delimiter" do
+    defp base_weekly_data_4 do
+      %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "blanklist_width" => "85%",
+        "reflection_item_height" => "8em",
+        "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
+        "core_habits" => [],
+        "daily_checklist_section" => %{"layout" => "flow", "num_cols" => 3, "routines" => []},
+        "days" => %{},
+        "reflection_items" => []
+      }
+    end
+
+    test "standalone separator renders tail_separator even with no real items" do
+      data =
+        put_in(base_weekly_data_4(), ["daily_checklist_section", "routines"], [
+          %{"separator" => "Done"}
+        ])
+
+      doc = Builder.from_data(data)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+        %{"tail_separator" => "Done"} -> true
+        _ -> false
+      end)
+    end
+
+    test "standalone separator with except tag is filtered on matching day" do
+      data =
+        put_in(base_weekly_data_4(), ["daily_checklist_section", "routines"], [
+          %{"separator" => "Done", "except" => ["mon"]}
+        ])
+
+      doc = Builder.from_data(data)
+      # Monday (first day) has the "mon" tag — delimiter should be excluded
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      refute Enum.any?(items, fn
+        %{"tail_separator" => "Done"} -> true
+        _ -> false
+      end)
+    end
+
+    test "standalone separator with except tag renders on non-matching day" do
+      data =
+        put_in(base_weekly_data_4(), ["daily_checklist_section", "routines"], [
+          %{"separator" => "Done", "except" => ["mon"]}
+        ])
+
+      doc = Builder.from_data(data)
+      # Tuesday (second day) does not have "mon" tag — delimiter should appear
+      tuesday = Enum.at(doc.data["days"], 1)
+      items = tuesday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+        %{"tail_separator" => "Done"} -> true
+        _ -> false
+      end)
+    end
+  end
+
   # ── from_yaml_file ──────────────────────────────────────────────────────────
 
   describe "from_yaml_file/1" do

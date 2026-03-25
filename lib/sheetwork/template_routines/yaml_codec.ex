@@ -14,6 +14,15 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
     "separator: #{encode_scalar(task.text)}\n"
   end
 
+  def serialize(%Task{kind: :delimiter} = task) do
+    lines =
+      []
+      |> put("separator", task.text)
+      |> put_list_if_nonempty("only", task.only_tags)
+      |> put_list_if_nonempty("except", task.except_tags)
+    Enum.join(lines, "\n") <> "\n"
+  end
+
   def serialize(%Task{} = task) do
     children = safe_children(task.children) |> Enum.sort_by(& &1.order_key)
     lines = encode_routine(task, children)
@@ -82,6 +91,10 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
 
   defp encode_item(%Task{kind: :separator, text: text}, indent) do
     ["#{indent}- separator: #{encode_scalar(text)}"]
+  end
+
+  defp encode_item(%Task{kind: :spacer}, indent) do
+    ["#{indent}- \"___\""]
   end
 
   defp encode_item(%Task{kind: :slot} = task, indent) do

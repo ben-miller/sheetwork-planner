@@ -191,6 +191,25 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       end), "hint_block 'Ideas' missing from checklist"
     end
 
+    test "hint_block with separator child task emits separator key in checklist" do
+      seed_template([
+        {:hint_block, "Relax", [
+          {:separator, %{text: "Bedtime"}},
+          {:hint, %{text: "Anime"}}
+        ], []}
+      ])
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+        %{"hint_block" => "Relax", "separator" => "Bedtime"} -> true
+        _ -> false
+      end), "separator not emitted for hint_block. items=#{inspect(items)}"
+    end
+
     test "week_slots resolved correctly from DB" do
       {:ok, saved} = Importer.import_weekly_map(@base_data)
       seed_week_slot_tasks(saved, "movies", [%{text: "Stalker"}, %{text: "Rashomon"}])

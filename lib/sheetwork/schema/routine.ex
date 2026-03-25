@@ -7,7 +7,7 @@ defmodule Sheetwork.Schema.Routine do
   schema "routines" do
     field :position, :integer
     field :name, :string
-    field :kind, Ecto.Enum, values: [:routine, :hint_block], default: :routine
+    field :kind, Ecto.Enum, values: [:routine, :hint_block, :delimiter], default: :routine
     field :only_tags,   {:array, :string}, default: []
     field :except_tags, {:array, :string}, default: []
 

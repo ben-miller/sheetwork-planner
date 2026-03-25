@@ -148,17 +148,33 @@ defmodule Sheetwork.Doc.Builder do
             end
 
           _ ->
-            items = Enum.flat_map(routine.tasks, &expand_item/1)
-            if routine.name && items != [] do
-              sep =
-                cond do
-                  Map.get(routine, :highlight) -> %{"text" => "--- #{routine.name} ---", "highlight" => true}
-                  Map.get(routine, :important) -> %{"text" => "--- #{routine.name} ---", "important" => true}
-                  true -> "--- #{routine.name} ---"
-                end
-              [sep | items]
-            else
-              items
+            items = routine.tasks |> Enum.flat_map(&expand_item/1) |> strip_empty_splits()
+            has_real_items = Enum.any?(items, fn
+              "---" -> false
+              "___" -> false
+              s when is_binary(s) -> not String.match?(s, ~r/^---.*---$/)
+              %{"tail_separator" => _} -> false
+              _ -> true
+            end)
+            cond do
+              has_real_items and routine.name ->
+                sep =
+                  cond do
+                    Map.get(routine, :highlight) -> %{"text" => "--- #{routine.name} ---", "highlight" => true}
+                    Map.get(routine, :important) -> %{"text" => "--- #{routine.name} ---", "important" => true}
+                    true -> "--- #{routine.name} ---"
+                  end
+                [sep | items]
+
+              has_real_items ->
+                items
+
+              routine.kind == :delimiter ->
+                # Intentional section terminator — render tail separator even with no real items
+                items
+
+              true ->
+                []
             end
         end
       end)
@@ -221,7 +237,8 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   defp expand_item(%Task{kind: :separator, text: nil}), do: ["---"]
-  defp expand_item(%Task{kind: :separator, text: text}), do: ["--- #{text} ---"]
+  defp expand_item(%Task{kind: :separator, text: text}), do: [%{"tail_separator" => text}]
+  defp expand_item(%Task{kind: :spacer}), do: ["___"]
   defp expand_item(_), do: []
 
   # ── Week slot formatting ──────────────────────────────────────────────────────
@@ -244,6 +261,27 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   # ── Helpers ───────────────────────────────────────────────────────────────────
+
+  # Drop any "---" that has no real content between it and the next "---"/tail_separator/end.
+  # Prevents empty group splits from appearing adjacent to tail separators or each other
+  # when all items in a section are filtered out by tag rules.
+  defp strip_empty_splits([]), do: []
+
+  defp strip_empty_splits(["---" | rest]) do
+    segment = Enum.take_while(rest, &(&1 != "---"))
+    has_real = Enum.any?(segment, fn
+      "___" -> false
+      %{"tail_separator" => _} -> false
+      _ -> true
+    end)
+    if has_real do
+      ["---" | strip_empty_splits(rest)]
+    else
+      strip_empty_splits(rest)
+    end
+  end
+
+  defp strip_empty_splits([item | rest]), do: [item | strip_empty_splits(rest)]
 
   # Safe children accessor — `has_many :children` defaults to NotLoaded on new structs.
   defp task_children(%{children: list}) when is_list(list), do: list

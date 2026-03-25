@@ -287,15 +287,17 @@ defmodule Sheetwork.Importer do
     }
   end
 
-  # Standalone separator entry in the routines list: `separator: Bedtime`
+  # Standalone separator entry in the routines list: `- separator: Done\n  except: [day-trip]`
+  # Creates an intentional section-terminator (is_delimiter: true) that always renders
+  # its tail separator, bypassing the vacuous-routine suppression that applies to normal routines.
   def build_daily_routine(%{"separator" => name} = r, _tag_map)
       when not is_map_key(r, "hint_block") and not is_map_key(r, "routine") and not is_map_key(r, "name") do
     %Routine{
       position: 0,
       name: name,
-      kind: :routine,
-      only_tags: [],
-      except_tags: [],
+      kind: :delimiter,
+      only_tags: List.wrap(r["only"] || []),
+      except_tags: List.wrap(r["except"] || []),
       highlight: false,
       important: false,
       tasks: [%Task{kind: :separator, order_key: order_key(1), text: name, only_tags: [], except_tags: [], children: []}]
@@ -347,6 +349,11 @@ defmodule Sheetwork.Importer do
   # "---" string → anonymous :separator
   defp build_task("---", pos, _tag_map) do
     %Task{order_key: order_key(pos), kind: :separator, only_tags: [], except_tags: [], children: []}
+  end
+
+  # "___" string → :spacer (blank non-checkable vertical gap)
+  defp build_task("___", pos, _tag_map) do
+    %Task{order_key: order_key(pos), kind: :spacer, only_tags: [], except_tags: [], children: []}
   end
 
   # Plain scalar (string or number) → :item

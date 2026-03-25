@@ -136,7 +136,7 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
   end
 
   defp deserialize_routine(m, index) do
-    kind = parse_kind(m["kind"], [:routine, :hint_block], :routine)
+    kind = parse_kind(m["kind"], [:routine, :hint_block, :delimiter], :routine)
 
     %Routine{
       id: m["id"],
@@ -152,7 +152,7 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
   end
 
   defp deserialize_task(m) do
-    kind = parse_kind(m["kind"], [:item, :hint, :separator, :slot, :routine, :hint_block], :item)
+    kind = parse_kind(m["kind"], [:item, :hint, :separator, :spacer, :slot, :routine, :hint_block, :delimiter], :item)
     children = Enum.map(m["children"] || [], &deserialize_task/1)
 
     %Task{
