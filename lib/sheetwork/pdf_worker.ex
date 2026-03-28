@@ -17,6 +17,7 @@ defmodule Sheetwork.PdfWorker do
   import Ecto.Query
   alias Sheetwork.Repo
   alias Sheetwork.Schema.Week
+  alias SheetworkWeb.WeekSerializer
 
   @topic "worksheets:changed"
   @call_timeout 120_000
@@ -162,7 +163,7 @@ defmodule Sheetwork.PdfWorker do
       with [_, date_str] <- Regex.run(~r/week-(\d{4}-\d{2}-\d{2})/, name),
            {:ok, date} <- Date.from_iso8601(date_str),
            %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date) do
-        doc = Sheetwork.Doc.Builder.from_week(week_id)
+        doc = week_id |> WeekSerializer.load_week_by_id() |> Sheetwork.Doc.Builder.from_week()
         pdf = Sheetwork.Pdf.render(doc)
 
         if is_binary(pdf) do

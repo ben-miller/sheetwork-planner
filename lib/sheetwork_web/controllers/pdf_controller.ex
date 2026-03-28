@@ -3,6 +3,7 @@ defmodule SheetworkWeb.PdfController do
 
   import Ecto.Query
   alias Sheetwork.{Repo, Schema.Week}
+  alias SheetworkWeb.WeekSerializer
 
   def hello(conn, _params) do
     pdf = Sheetwork.Pdf.render_hello()
@@ -25,7 +26,8 @@ defmodule SheetworkWeb.PdfController do
           with [_, date_str] <- Regex.run(~r/week-(\d{4}-\d{2}-\d{2})/, name),
                {:ok, date} <- Date.from_iso8601(date_str),
                %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date) do
-            Sheetwork.PdfWorker.render("weekly", name, Sheetwork.Doc.Builder.from_week(week_id))
+            week = WeekSerializer.load_week_by_id(week_id)
+            Sheetwork.PdfWorker.render("weekly", name, Sheetwork.Doc.Builder.from_week(week))
           else
             _ -> {nil, nil}
           end
