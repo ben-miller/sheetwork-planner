@@ -168,10 +168,6 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
 
   defp put(lines, key, value), do: lines ++ ["#{key}: #{encode_scalar(value)}"]
 
-  defp put_if(lines, _key, nil), do: lines
-  defp put_if(lines, _key, ""), do: lines
-  defp put_if(lines, key, value), do: lines ++ ["#{key}: #{encode_scalar(value)}"]
-
   defp put_list_if_nonempty(lines, _key, []), do: lines
   defp put_list_if_nonempty(lines, key, list), do: lines ++ ["#{key}: #{encode_string_list(list)}"]
 
