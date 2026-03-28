@@ -1,4 +1,6 @@
 defmodule Sheetwork.Pdf do
+  @moduledoc "Rust NIF wrapper that renders a resolved `%Sheetwork.Doc{}` to PDF bytes via the Typst engine."
+
   use Rustler, otp_app: :sheetwork, crate: "sheetwork_pdf"
 
   @doc """

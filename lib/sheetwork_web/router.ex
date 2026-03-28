@@ -1,4 +1,6 @@
 defmodule SheetworkWeb.Router do
+  @moduledoc false
+
   use SheetworkWeb, :router
 
   pipeline :browser do

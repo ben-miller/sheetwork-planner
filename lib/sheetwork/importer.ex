@@ -79,8 +79,13 @@ defmodule Sheetwork.Importer do
   end
 
   # Made public for WeekFactory
+  @doc "Build an in-memory `%Week{}` struct from a parsed data map (public alias for WeekFactory use)."
   def build_week_struct_from_data(data), do: build_week_struct(data)
+
+  @doc "Persist a pre-built `%Week{}` struct to the database (public alias for WeekFactory use)."
   def persist_week_struct(week), do: persist_week(week)
+
+  @doc "Recursively merge two maps, with `override` taking precedence at each level."
   def deep_merge_maps(base, override), do: deep_merge(base, override)
 
   defp deep_merge(base, override) do
@@ -249,6 +254,7 @@ defmodule Sheetwork.Importer do
     acc ++ daily
   end
 
+  @doc "Build a `%Routine{}` struct from a raw routine map entry (hint_block, separator, or normal routine)."
   def build_daily_routine(%{"hint_block" => name} = r, _tag_map) do
     hints =
       List.wrap(r["hints"] || [])
@@ -468,6 +474,7 @@ defmodule Sheetwork.Importer do
   # Lexicographic order key from 1-based position integer.
   # Zero-padded 6-digit decimal string: pos 1 → "000001", pos 99 → "000099".
   # Always lexicographically sortable. Sufficient for any realistic list size.
+  @doc "Convert a 1-based position integer to a zero-padded 6-digit lexicographic order key string."
   def order_key(pos) when is_integer(pos) and pos >= 1 do
     String.pad_leading(Integer.to_string(pos), 6, "0")
   end
@@ -701,6 +708,7 @@ defmodule Sheetwork.Importer do
 
   # Insert tasks recursively. Children share the same container_id, get parent_id set.
   # For :slot tasks, resolves slot_name (virtual) → slot_track_id (DB FK) via upsert.
+  @doc "Recursively insert a list of tasks into the database under the given container and optional parent."
   def persist_tasks(tasks, container_id, parent_id) do
     Enum.map(tasks, fn task ->
       slot_track_id = resolve_slot_track_id(task)
@@ -748,6 +756,7 @@ defmodule Sheetwork.Importer do
 
   # When a new slot_track is encountered, create insertion containers for all existing days.
   # Public so ConfigController can call it after upserting slot tracks via the admin UI.
+  @doc "Ensure every existing day has an insertion container for the given slot track, creating any that are missing."
   def ensure_insertion_containers_for_track(slot_track_id) do
     all_day_ids = Repo.all(from d in Day, select: d.id)
 

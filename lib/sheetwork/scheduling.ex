@@ -160,6 +160,7 @@ defmodule Sheetwork.Scheduling do
 
   # ── Private: tag matching ─────────────────────────────────────────────────────
 
+  @doc "Return true if the item's `only_tags`/`except_tags` constraints are satisfied by the given day tag set."
   def matches_tags?(item, day_tag_set) do
     pass_only =
       if item.only_tags == [],

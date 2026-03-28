@@ -1,4 +1,6 @@
 defmodule Sheetwork.FileWatcher do
+  @moduledoc "GenServer that watches worksheet directories and broadcasts change events over PubSub."
+
   use GenServer
   require Logger
 

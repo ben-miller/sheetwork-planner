@@ -1,4 +1,6 @@
 defmodule SheetworkWeb.FileWatcherChannel do
+  @moduledoc "Phoenix channel that relays PDF-invalidation and week-import events to connected browser clients."
+
   use SheetworkWeb, :channel
 
   @impl true
