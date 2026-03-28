@@ -475,8 +475,7 @@ defmodule Sheetwork.Importer do
   defp title_case(slug) do
     slug
     |> String.split("-")
-    |> Enum.map(&String.capitalize/1)
-    |> Enum.join(" ")
+    |> Enum.map_join(" ", &String.capitalize/1)
   end
 
   defp generate_dates(%{"start" => start_val, "end" => end_val}) do

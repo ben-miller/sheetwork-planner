@@ -54,7 +54,9 @@ defmodule SheetworkWeb.Api.WeekController do
     doc = Sheetwork.Doc.Builder.from_week(week_id)
     Sheetwork.PdfWorker.render("weekly", name, doc)
   rescue
-    e -> require(Logger); Logger.error("[WeekController] PDF pre-render failed: #{Exception.message(e)}")
+    e ->
+      require Logger
+      Logger.error("[WeekController] PDF pre-render failed: #{Exception.message(e)}")
   end
 
   def show_slot_targets(conn, %{"start_date" => start_date_str}) do

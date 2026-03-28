@@ -69,7 +69,7 @@ defmodule SheetworkWeb.PlannerChannel do
       # Upsert tags
       now = DateTime.utc_now() |> DateTime.truncate(:second)
       tag_rows = Enum.map(all_tag_names, fn name ->
-        label = name |> String.split("-") |> Enum.map(&String.capitalize/1) |> Enum.join(" ")
+        label = name |> String.split("-") |> Enum.map_join(" ", &String.capitalize/1)
         %{name: name, label: label, inserted_at: now, updated_at: now}
       end)
 
@@ -167,15 +167,16 @@ defmodule SheetworkWeb.PlannerChannel do
   # Payload: %{"task_id" => id, "text" => _, "tags" => _, "requires" => _, "prefers" => _}
 
   def handle_in("update_task", %{"task_id" => task_id} = payload, socket) do
-    with {:ok, task} <- fetch_task(task_id) do
-      attrs = Map.take(payload, ["text", "satisfies", "applies", "requires", "prefers", "important", "appointment"])
-             |> Map.new(fn {k, v} -> {String.to_existing_atom(k), v} end)
+    case fetch_task(task_id) do
+      {:ok, task} ->
+        attrs = Map.take(payload, ["text", "satisfies", "applies", "requires", "prefers", "important", "appointment"])
+               |> Map.new(fn {k, v} -> {String.to_existing_atom(k), v} end)
 
-      case task |> Ecto.Changeset.change(attrs) |> Repo.update() do
-        {:ok, _} -> broadcast_and_reply(socket)
-        {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
-      end
-    else
+        case task |> Ecto.Changeset.change(attrs) |> Repo.update() do
+          {:ok, _} -> broadcast_and_reply(socket)
+          {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+        end
+
       {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
     end
   end

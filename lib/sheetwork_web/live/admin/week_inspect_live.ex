@@ -149,7 +149,11 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   end
 
   defp expand_item(%Task{kind: :item} = item, insertions) do
-    children = case item.children do list when is_list(list) -> list; _ -> [] end
+    children =
+      case item.children do
+        list when is_list(list) -> list
+        _ -> []
+      end
     if children != [] do
       expanded = Enum.flat_map(children, &expand_item(&1, insertions))
       [%{item | children: expanded}]
