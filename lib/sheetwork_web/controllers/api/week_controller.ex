@@ -51,7 +51,8 @@ defmodule SheetworkWeb.Api.WeekController do
 
   defp render_week_pdf(%Week{id: week_id, start_date: start_date}) do
     name = "week-#{Date.to_iso8601(start_date)}"
-    doc = Sheetwork.Doc.Builder.from_week(week_id)
+    week = WeekSerializer.load_week_by_id(week_id)
+    doc = Sheetwork.Doc.Builder.from_week(week)
     Sheetwork.PdfWorker.render("weekly", name, doc)
   rescue
     e ->

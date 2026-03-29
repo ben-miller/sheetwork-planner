@@ -13,7 +13,6 @@ defmodule Sheetwork.Doc.Builder do
   """
 
   alias Sheetwork.Doc
-  alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Scheduling.ResolvedDay
   alias Sheetwork.Schema.{Week, Task, Quote}
@@ -66,34 +65,13 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   @doc """
-  Build a Doc from a `%Week{}` struct (in-memory or DB-loaded).
+  Build a Doc from a `%Week{}` struct with preloaded associations.
 
-  Accepts either a `%Week{}` with preloaded associations, or an integer
-  week id (will load from DB with full preloads).
+  The caller is responsible for preloading the week before passing it here.
+  See `SheetworkWeb.WeekSerializer.load_week_by_id/1` for the canonical preload.
   """
   def from_week(%Week{} = week) do
-    week = ensure_preloaded(week)
     %Doc{template: "weekly", data: resolve_from_week(week)}
-  end
-
-  def from_week(week_id) when is_integer(week_id) do
-    week =
-      Repo.get!(Week, week_id)
-      |> Repo.preload([
-        :quote,
-        week_slot_containers: [:slot_track, tasks: :children],
-        reflection_prompts: [],
-        days: [
-          :tags,
-          day_tags_container: [tasks: :children],
-          insertion_containers: [:slot_track, tasks: :children],
-          schedule: [
-            routines: [container: [tasks: :children]]
-          ]
-        ]
-      ])
-
-    from_week(week)
   end
 
   # ── Week resolution ───────────────────────────────────────────────────────────
@@ -411,28 +389,6 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   defp with_root_tasks(s), do: %{s | tasks: []}
-
-  # ── Preload guard ────────────────────────────────────────────────────────────
-
-  defp ensure_preloaded(%Week{id: nil} = week), do: week
-
-  defp ensure_preloaded(%Week{days: %Ecto.Association.NotLoaded{}} = week) do
-    Repo.preload(week, [
-      :quote,
-      week_slot_containers: [:slot_track, tasks: :children],
-      reflection_prompts: [],
-      days: [
-        :tags,
-        day_tags_container: [tasks: :children],
-        insertion_containers: [:slot_track, tasks: :children],
-        schedule: [
-          routines: [container: [tasks: :children]]
-        ]
-      ]
-    ])
-  end
-
-  defp ensure_preloaded(%Week{} = week), do: week
 
   # ── Date utilities ───────────────────────────────────────────────────────────
 
