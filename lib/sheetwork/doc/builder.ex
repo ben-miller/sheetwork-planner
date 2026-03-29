@@ -413,6 +413,7 @@ defmodule Sheetwork.Doc.Builder do
     "Week of " <> format_date_range(start_date, end_date)
   end
 
+  @doc "Format a date range as a human-readable string (e.g. \"March 9-15, 2026\" or \"March 30 to April 5, 2026\")."
   def format_date_range(start_date, end_date) do
     start_month = Enum.at(@month_names_long, start_date.month - 1)
     end_month = Enum.at(@month_names_long, end_date.month - 1)

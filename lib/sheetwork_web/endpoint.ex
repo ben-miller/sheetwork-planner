@@ -1,4 +1,6 @@
 defmodule SheetworkWeb.Endpoint do
+  @moduledoc false
+
   use Phoenix.Endpoint, otp_app: :sheetwork
 
   # The session will be stored in the cookie and signed,

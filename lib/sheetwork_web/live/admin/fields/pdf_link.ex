@@ -1,4 +1,6 @@
 defmodule SheetworkWeb.Admin.Fields.PdfLink do
+  @moduledoc "Backpex field that renders a `View PDF` link pointing to the weekly worksheet PDF."
+
   use Backpex.Field, config_schema: []
 
   @impl Backpex.Field

@@ -1,4 +1,6 @@
 defmodule SheetworkWeb.PlannerChannel do
+  @moduledoc "Phoenix channel handling real-time planner mutations (task moves, day tags, quotes, etc.) for a single week."
+
   use SheetworkWeb, :channel
 
   import Ecto.Query
@@ -19,6 +21,7 @@ defmodule SheetworkWeb.PlannerChannel do
     7 => ~w[sun weekend]
   }
 
+  @doc "Join the planner channel for a given week start date, subscribing to worksheet change events."
   @impl true
   def join("planner:" <> start_date, _params, socket) do
     debug = Application.get_env(:sheetwork, :dnd_debug, false)
@@ -41,6 +44,7 @@ defmodule SheetworkWeb.PlannerChannel do
   # ── move_task ─────────────────────────────────────────────────────────────────
   # Payload: %{"task_id" => id, "dst_container_id" => id, "position" => int}
 
+  @doc "Move a task to a new container at the specified position and broadcast the updated week to all clients."
   @impl true
   def handle_in("move_task", %{"task_id" => task_id, "dst_container_id" => dst_container_id, "position" => position}, socket)
       when is_integer(dst_container_id) and dst_container_id > 0 do
@@ -59,6 +63,7 @@ defmodule SheetworkWeb.PlannerChannel do
   # ── update_day_tags ───────────────────────────────────────────────────────────
   # Payload: %{"day_id" => id, "tags" => ["class", "night-out"]}
 
+  @doc "Replace the custom tags for a day, merging with implicit weekday/weekend tags, then broadcast the update."
   def handle_in("update_day_tags", %{"day_id" => day_id, "tags" => tag_names}, socket) do
     day = Repo.get!(Day, day_id)
     implicit = Map.get(@implicit_tags, day.day_of_week, [])
@@ -95,6 +100,7 @@ defmodule SheetworkWeb.PlannerChannel do
   # ── update_day_offers ─────────────────────────────────────────────────────────
   # Payload: %{"day_id" => id, "offers" => ["morning", "in-kichijoji"]}
 
+  @doc "Update the `day_offers` list on a day and broadcast the updated week."
   def handle_in("update_day_offers", %{"day_id" => day_id, "offers" => offers}, socket) do
     day = Repo.get!(Day, day_id)
     {:ok, _} = day |> Ecto.Changeset.change(day_offers: offers) |> Repo.update()
@@ -104,6 +110,7 @@ defmodule SheetworkWeb.PlannerChannel do
   # ── update_quote ──────────────────────────────────────────────────────────────
   # Payload: %{"text" => string, "author" => string | nil}
 
+  @doc "Replace the week's quote (deleting existing rows then inserting a new one if text is non-empty) and broadcast the update."
   def handle_in("update_quote", %{"text" => text} = payload, socket) do
     author = Map.get(payload, "author")
     week = Repo.get_by!(Week, start_date: Date.from_iso8601!(socket.assigns.start_date))
@@ -118,6 +125,7 @@ defmodule SheetworkWeb.PlannerChannel do
     broadcast_and_reply(socket)
   end
 
+  @doc "Log a debug message from the frontend planner client."
   def handle_in("log", %{"msg" => msg}, socket) do
     require Logger
     Logger.debug("[planner-fe] #{msg}")
@@ -127,6 +135,7 @@ defmodule SheetworkWeb.PlannerChannel do
   # ── delete_task ───────────────────────────────────────────────────────────────
   # Payload: %{"task_id" => id}
 
+  @doc "Delete a task by ID and broadcast the updated week to all clients."
   def handle_in("delete_task", %{"task_id" => task_id}, socket) do
     with {:ok, task} <- fetch_task(task_id),
          {:ok, _} <- Repo.delete(task) do
@@ -139,6 +148,7 @@ defmodule SheetworkWeb.PlannerChannel do
   # ── add_task ──────────────────────────────────────────────────────────────────
   # Payload: %{"container_id" => id, "text" => string}
 
+  @doc "Add a new task at the end of a container and broadcast the updated week."
   def handle_in("add_task", %{"container_id" => container_id, "text" => text} = params, socket) do
     requires = Map.get(params, "requires", nil)
     max_key = Repo.one(from t in Task, where: t.container_id == ^container_id and is_nil(t.parent_id), select: max(t.order_key))
@@ -166,6 +176,7 @@ defmodule SheetworkWeb.PlannerChannel do
   # ── update_task ───────────────────────────────────────────────────────────────
   # Payload: %{"task_id" => id, "text" => _, "tags" => _, "requires" => _, "prefers" => _}
 
+  @doc "Update editable fields on a task and broadcast the updated week."
   def handle_in("update_task", %{"task_id" => task_id} = payload, socket) do
     case fetch_task(task_id) do
       {:ok, task} ->

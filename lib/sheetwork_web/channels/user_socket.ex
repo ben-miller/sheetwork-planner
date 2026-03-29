@@ -1,4 +1,6 @@
 defmodule SheetworkWeb.UserSocket do
+  @moduledoc false
+
   use Phoenix.Socket
 
   channel "file_watcher:*", SheetworkWeb.FileWatcherChannel
