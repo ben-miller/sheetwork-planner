@@ -68,7 +68,8 @@ defmodule Sheetwork.MixProject do
       {:ecto_sql, "~> 3.12"},
       {:postgrex, ">= 0.0.0"},
       {:backpex, "~> 0.17.1"},
-      {:ecto_erd, "~> 0.6", only: :dev, runtime: false}
+      {:ecto_erd, "~> 0.6", only: :dev, runtime: false},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]
   end
 
