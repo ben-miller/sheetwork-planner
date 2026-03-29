@@ -4,11 +4,11 @@
  * When freezeToday is false, today behaves like a future day (live template, draggable).
  */
 export function computePastDates(
-  days: { date: string }[],
-  today: string,
-  freezeToday: boolean,
+	days: { date: string }[],
+	today: string,
+	freezeToday: boolean,
 ): string[] {
-  return days
-    .filter(d => d.date < today || (freezeToday && d.date === today))
-    .map(d => d.date)
+	return days
+		.filter((d) => d.date < today || (freezeToday && d.date === today))
+		.map((d) => d.date);
 }
