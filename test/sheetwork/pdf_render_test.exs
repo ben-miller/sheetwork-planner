@@ -103,5 +103,193 @@ defmodule Sheetwork.PdfRenderTest do
       assert is_binary(result), "render failed: #{inspect(result)}"
       assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
     end
+
+    test "cram-columns tag sets cram: true in checklist_section and renders" do
+      data = %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "blanklist_width" => "85%",
+        "reflection_item_height" => "8em",
+        "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
+        "quote" => %{"text" => "Quote.", "author" => "Author"},
+        "days" => %{
+          "mon" => %{"tags" => ["cram-columns"]}
+        },
+        "core_habits" => [],
+        "daily_checklist_section" => %{
+          "layout" => "flow",
+          "num_cols" => 3,
+          "routines" => [
+            %{"routine" => "Morning", "items" => ["Wake up", "Breakfast"]},
+            %{"routine" => "Evening", "items" => ["Dinner", "Dishes"]}
+          ]
+        },
+        "reflection_items" => []
+      }
+
+      doc = Builder.from_data(data)
+
+      monday = hd(doc.data["days"])
+      assert monday["checklist_section"]["cram"] == true,
+             "cram-columns tag should set cram: true on monday's checklist_section"
+
+      # Days without the tag must have cram: false
+      tuesday = Enum.at(doc.data["days"], 1)
+      assert tuesday["checklist_section"]["cram"] == false,
+             "day without cram-columns tag should have cram: false"
+
+      result = Pdf.render(doc)
+      assert is_binary(result), "render failed: #{inspect(result)}"
+      assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
+    end
+
+    test "exclude-agenda tag suppresses day_items and renders" do
+      data = %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "blanklist_width" => "85%",
+        "reflection_item_height" => "8em",
+        "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
+        "quote" => %{"text" => "Quote.", "author" => "Author"},
+        "days" => %{
+          "mon" => %{"tags" => ["exclude-agenda"]}
+        },
+        "core_habits" => [],
+        "daily_checklist_section" => %{
+          "layout" => "flow",
+          "num_cols" => 3,
+          "routines" => [
+            %{
+              "routine" => "Morning",
+              "items" => [%{"text" => "Gym", "highlight" => true}]
+            }
+          ]
+        },
+        "reflection_items" => []
+      }
+
+      doc = Builder.from_data(data)
+
+      monday = hd(doc.data["days"])
+      refute Map.has_key?(monday, "day_items"),
+             "exclude-agenda tag should suppress day_items on monday"
+
+      result = Pdf.render(doc)
+      assert is_binary(result), "render failed: #{inspect(result)}"
+      assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
+    end
+
+    test "named separator produces tail_separator map (not string) and renders" do
+      data = %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "blanklist_width" => "85%",
+        "reflection_item_height" => "8em",
+        "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
+        "quote" => %{"text" => "Quote.", "author" => "Author"},
+        "day_tags" => %{},
+        "core_habits" => [],
+        "daily_checklist_section" => %{
+          "layout" => "flow",
+          "num_cols" => 3,
+          "routines" => [
+            %{
+              "routine" => "Afternoon",
+              "items" => ["Do laundry", %{"separator" => "Done"}]
+            }
+          ]
+        },
+        "reflection_items" => []
+      }
+
+      doc = Builder.from_data(data)
+
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+               %{"tail_separator" => "Done"} -> true
+               _ -> false
+             end), "named separator should produce a tail_separator map, got: #{inspect(items)}"
+
+      refute Enum.any?(items, &(&1 == "--- Done ---")),
+             "named separator must not produce the old labeled-string format"
+
+      result = Pdf.render(doc)
+      assert is_binary(result), "render failed: #{inspect(result)}"
+      assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
+    end
+
+    test "spacer item produces '___' in items list and renders" do
+      data = %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "blanklist_width" => "85%",
+        "reflection_item_height" => "8em",
+        "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
+        "quote" => %{"text" => "Quote.", "author" => "Author"},
+        "day_tags" => %{},
+        "core_habits" => [],
+        "daily_checklist_section" => %{
+          "layout" => "flow",
+          "num_cols" => 3,
+          "routines" => [
+            %{
+              "routine" => "Morning",
+              "items" => ["Wake up", "___", "Breakfast"]
+            }
+          ]
+        },
+        "reflection_items" => []
+      }
+
+      doc = Builder.from_data(data)
+
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.member?(items, "___"),
+             "spacer '___' should appear in the items list, got: #{inspect(items)}"
+
+      result = Pdf.render(doc)
+      assert is_binary(result), "render failed: #{inspect(result)}"
+      assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
+    end
+
+    test "standalone separator delimiter always renders its tail_separator and renders PDF" do
+      data = %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "blanklist_width" => "85%",
+        "reflection_item_height" => "8em",
+        "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
+        "quote" => %{"text" => "Quote.", "author" => "Author"},
+        "day_tags" => %{},
+        "core_habits" => [],
+        "daily_checklist_section" => %{
+          "layout" => "flow",
+          "num_cols" => 3,
+          "routines" => [
+            %{"routine" => "Morning", "items" => ["Wake up"]},
+            %{"separator" => "Bedtime"}
+          ]
+        },
+        "reflection_items" => []
+      }
+
+      doc = Builder.from_data(data)
+
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+               %{"tail_separator" => "Bedtime"} -> true
+               _ -> false
+             end), "standalone separator should always emit tail_separator, got: #{inspect(items)}"
+
+      result = Pdf.render(doc)
+      assert is_binary(result), "render failed: #{inspect(result)}"
+      assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
+    end
   end
 end
