@@ -13,6 +13,7 @@ defmodule Sheetwork.Doc.Builder do
   """
 
   alias Sheetwork.Doc
+  alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Scheduling.ResolvedDay
   alias Sheetwork.Schema.{Week, Task, Quote}
@@ -65,13 +66,33 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   @doc """
-  Build a Doc from a `%Week{}` struct with preloaded associations.
+  Build a Doc from a `%Week{}` struct or an integer week id.
 
-  The caller is responsible for preloading the week before passing it here.
-  See `SheetworkWeb.WeekSerializer.load_week_by_id/1` for the canonical preload.
+  When passed a `%Week{}`, associations must already be preloaded.
+  When passed an integer id, loads and preloads from the DB automatically.
   """
   def from_week(%Week{} = week) do
     %Doc{template: "weekly", data: resolve_from_week(week)}
+  end
+
+  def from_week(week_id) when is_integer(week_id) do
+    week =
+      Repo.get!(Week, week_id)
+      |> Repo.preload([
+        :quote,
+        week_slot_containers: [:slot_track, tasks: :children],
+        reflection_prompts: [],
+        days: [
+          :tags,
+          day_tags_container: [tasks: :children],
+          insertion_containers: [:slot_track, tasks: :children],
+          schedule: [
+            routines: [container: [tasks: :children]]
+          ]
+        ]
+      ])
+
+    from_week(week)
   end
 
   # ── Week resolution ───────────────────────────────────────────────────────────
