@@ -163,6 +163,7 @@ export function SlotTargetsEditor({
             </div>
             <button
               key={`d${i}`}
+              type="button"
               onClick={() => remove(i)}
               className="text-base-content/30 hover:text-error text-lg leading-none px-1"
             >
@@ -172,6 +173,7 @@ export function SlotTargetsEditor({
         ))}
       </div>
       <button
+        type="button"
         onClick={add}
         className="mt-2 text-xs text-base-content/40 hover:text-base-content"
       >

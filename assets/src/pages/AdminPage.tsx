@@ -105,6 +105,7 @@ function DefaultSection({
     <section>
       <div className="flex items-center gap-2 mb-2">
         <button
+          type="button"
           onClick={editing ? handleXClick : handleEdit}
           className="text-base-content/30 hover:text-base-content transition-colors"
         >
@@ -115,6 +116,7 @@ function DefaultSection({
       {children(editing, markDirty)}
       {editing && (
         <button
+          type="button"
           onClick={() => setConfirmingSave(true)}
           disabled={!canSave}
           className="mt-2 text-xs font-medium text-base-content/40 hover:text-base-content disabled:opacity-30 disabled:cursor-not-allowed"
@@ -327,6 +329,7 @@ function KeyedRowTable({
             })}
             {editing && (
               <button
+                type="button"
                 onClick={() => remove(i)}
                 className="text-base-content/30 hover:text-error text-base leading-none"
               >
@@ -338,6 +341,7 @@ function KeyedRowTable({
       </div>
       {editing && (
         <button
+          type="button"
           onClick={() =>
             update([
               ...rows,
@@ -480,6 +484,7 @@ function WeekDropdown({
   return (
     <div ref={ref} className="relative">
       <button
+        type="button"
         onClick={() => setOpen((o) => !o)}
         className="border border-base-300 rounded-lg px-2 py-1 text-sm font-libertinus-sans bg-base-100 flex items-center gap-2 whitespace-nowrap hover:border-base-content/40"
       >
@@ -495,6 +500,7 @@ function WeekDropdown({
           {sorted.map((w) => (
             <button
               key={w.start_date}
+              type="button"
               onClick={() => {
                 navigate(`/week/${w.start_date}/admin`);
                 setOpen(false);
@@ -726,6 +732,7 @@ export default function AdminPage() {
                   className="border border-base-300 rounded-lg px-2 py-1 text-sm bg-base-100"
                 />
                 <button
+                  type="button"
                   onClick={handleCreate}
                   disabled={creating || weekExists}
                   className="px-3 py-1.5 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-50"

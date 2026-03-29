@@ -83,6 +83,7 @@ export function TagPicker({
           >
             {v}
             <button
+              type="button"
               onMouseDown={(e) => {
                 e.preventDefault();
                 toggle(v);
@@ -95,6 +96,7 @@ export function TagPicker({
         ))}
         <div className="relative">
           <button
+            type="button"
             onMouseDown={(e) => {
               e.preventDefault();
               setOpen((o) => !o);
@@ -104,11 +106,16 @@ export function TagPicker({
             <Plus size={10} />
           </button>
           {open && (
-            <div
+            <button
+              type="button"
+              aria-label="Close picker"
               className="fixed inset-0 z-10"
               onMouseDown={() => {
                 setOpen(false);
                 setQuery("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') { setOpen(false); setQuery('') }
               }}
             />
           )}
@@ -137,13 +144,14 @@ export function TagPicker({
               </div>
               <div className="max-h-44 overflow-y-auto">
                 {filtered.map((opt) => (
-                  <div
+                  <button
                     key={opt}
+                    type="button"
                     onMouseDown={(e) => {
                       e.preventDefault();
                       toggle(opt);
                     }}
-                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-base-200 cursor-pointer"
+                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-base-200 cursor-pointer w-full text-left"
                   >
                     <span
                       className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 text-[9px] transition-colors ${values.includes(opt) ? "bg-base-content border-base-content text-base-100" : "border-base-300"}`}
@@ -151,21 +159,22 @@ export function TagPicker({
                       {values.includes(opt) ? "✓" : ""}
                     </span>
                     <span className="text-xs font-libertinus-sans">{opt}</span>
-                  </div>
+                  </button>
                 ))}
                 {canAddCustom && (
-                  <div
+                  <button
+                    type="button"
                     onMouseDown={(e) => {
                       e.preventDefault();
                       addCustom();
                     }}
-                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-base-200 cursor-pointer border-t border-base-300"
+                    className="flex items-center gap-2 px-2.5 py-1.5 hover:bg-base-200 cursor-pointer border-t border-base-300 w-full text-left"
                   >
                     <span className="w-3.5 h-3.5 shrink-0" />
                     <span className="text-xs font-libertinus-sans text-base-content/50">
                       Add "{query.trim()}"
                     </span>
-                  </div>
+                  </button>
                 )}
                 {filtered.length === 0 && !canAddCustom && (
                   <div className="px-2.5 py-2 text-xs font-libertinus-sans text-base-content/30">

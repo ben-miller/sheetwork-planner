@@ -38,10 +38,12 @@ export function WeekDayColumn({
         ${isToday ? "border-base-content/40" : "border-base-300"}
         ${(dimmed ?? isPast) ? "opacity-40" : ""}`}
     >
-      <div
-        className={`border-b shrink-0
+      <button
+        type="button"
+        disabled={!onLabelClick}
+        className={`border-b shrink-0 w-full text-left bg-transparent p-0 outline-none
           ${isToday ? "border-base-content/40" : "border-base-300"}
-          ${onLabelClick ? "cursor-pointer hover:bg-base-200/40" : ""}`}
+          ${onLabelClick ? "cursor-pointer hover:bg-base-200/40" : "cursor-default"}`}
         onClick={onLabelClick}
       >
         <div className="flex items-center gap-2 px-3 py-2">
@@ -78,7 +80,7 @@ export function WeekDayColumn({
             </div>
           </div>
         )}
-      </div>
+      </button>
       <div className="flex-1 overflow-y-auto no-scrollbar p-2">{children}</div>
     </div>
   );

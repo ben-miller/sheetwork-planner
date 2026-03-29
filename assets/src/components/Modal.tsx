@@ -25,9 +25,12 @@ export function Modal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div
+      <button
+        type="button"
+        aria-label="Close modal"
         className="absolute inset-0 bg-base-content/20"
         onMouseDown={() => canDismiss && onClose()}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') canDismiss && onClose() }}
       />
       <div
         className={`relative bg-base-100 rounded-2xl shadow-2xl border border-base-300 ${width} p-5 flex flex-col ${gap}`}
@@ -61,12 +64,14 @@ export function ConfirmModal({
       <p className="font-libertinus-sans font-semibold">{message}</p>
       <div className="flex justify-end gap-2 pt-1">
         <button
+          type="button"
           className="font-libertinus-sans px-3 py-1.5 text-sm text-base-content/50 hover:text-base-content"
           onClick={onCancel}
         >
           Cancel
         </button>
         <button
+          type="button"
           className="font-libertinus-sans px-3 py-1.5 text-sm rounded-lg font-medium bg-base-content text-base-100 disabled:opacity-50"
           onClick={onConfirm}
           disabled={saving}
@@ -92,6 +97,7 @@ export function useErrorAlert() {
       <p className="font-libertinus text-base">{message}</p>
       <div className="flex justify-end pt-1">
         <button
+          type="button"
           className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
           onClick={() => setMessage(null)}
         >

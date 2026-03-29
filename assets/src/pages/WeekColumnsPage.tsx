@@ -280,9 +280,11 @@ function Column({
       <div
         className={`flex items-center gap-2 px-3 py-2 border-b shrink-0 ${isToday ? "border-base-content/40" : "border-base-300"}`}
       >
-        <span
-          className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline ${onLabelClick ? "cursor-pointer hover:text-base-content/70" : ""}`}
+        <button
+          type="button"
+          className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline bg-transparent border-none p-0 ${onLabelClick ? "cursor-pointer hover:text-base-content/70" : "cursor-default"}`}
           onClick={onLabelClick}
+          disabled={!onLabelClick}
         >
           <span className="flex-1 text-center">{label}</span>
           {subLabel && (
@@ -290,7 +292,7 @@ function Column({
               {subLabel}
             </span>
           )}
-        </span>
+        </button>
         {badge}
       </div>
       <div className="flex-1 overflow-y-auto no-scrollbar p-2">{children}</div>
@@ -366,12 +368,15 @@ function RequiresInput({
   return (
     <div className="relative">
       {isOpen && (
-        <div
+        <button
+          type="button"
+          aria-label="Close suggestions"
           className="fixed inset-0 z-10"
           onMouseDown={() => {
             setOpen(false);
             setShowAll(false);
           }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setOpen(false); setShowAll(false) } }}
         />
       )}
       <input
@@ -425,16 +430,17 @@ function RequiresInput({
         <div className="absolute top-full left-0 mt-1 w-full bg-base-100 border border-base-300 rounded-lg shadow-xl z-20 overflow-hidden">
           <div className="max-h-44 overflow-y-auto">
             {suggestions.map((s, i) => (
-              <div
+              <button
                 key={s}
-                className={`px-2.5 py-1.5 text-xs font-libertinus-sans cursor-pointer ${i === activeIdx ? "bg-base-200" : "hover:bg-base-200"}`}
+                type="button"
+                className={`px-2.5 py-1.5 text-xs font-libertinus-sans cursor-pointer w-full text-left ${i === activeIdx ? "bg-base-200" : "hover:bg-base-200"}`}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   commit(s);
                 }}
               >
                 {s}
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -563,6 +569,7 @@ function TaskEditModal({
             </label>
           </div>
           <button
+            type="button"
             onClick={save}
             disabled={!!requiresError}
             className="px-3 py-1 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-30 disabled:cursor-not-allowed"
@@ -611,12 +618,8 @@ function DroppableSlot({
   const excludedClass = isExcluded ? "opacity-20 pointer-events-none" : "";
   const add = (text: string) => onAddTask(slot.id, text);
 
-  return (
-    <div
-      ref={setNodeRef}
-      className={`group rounded-lg transition-colors ${glowClass} ${excludedClass} ${showFull ? "bg-base-100" : adding ? "bg-base-100 border border-base-300/70" : "border border-base-300/70 hover:bg-base-300/60 bg-base-200/50 shadow-inner cursor-pointer"}`}
-      onClick={!showFull && !adding ? () => setAdding(true) : undefined}
-    >
+  const slotContent = (
+    <>
       <div
         className={
           showFull
@@ -633,8 +636,10 @@ function DroppableSlot({
         >
           <div className="flex flex-col gap-1">
             {slot.items.map((item) => (
-              <div
+              <button
                 key={item.id}
+                type="button"
+                className="w-full text-left bg-transparent border-none p-0"
                 onMouseEnter={() => onHoverItem(item.id)}
                 onMouseLeave={() => onHoverItem(null)}
                 onClick={() => onEditItem(item)}
@@ -647,7 +652,7 @@ function DroppableSlot({
                   disabled={isExcluded}
                   error={!tryEvaluateRequires(item.requires, slot.offers)}
                 />
-              </div>
+              </button>
             ))}
             {phantom && <DropPlaceholder text={phantom.text} />}
             {adding ? (
@@ -665,12 +670,13 @@ function DroppableSlot({
               />
             ) : (
               showEmpty && (
-                <div
+                <button
+                  type="button"
                   onClick={() => setAdding(true)}
-                  className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:bg-base-300/60 hover:text-base-content/70`}
+                  className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:bg-base-300/60 hover:text-base-content/70 w-full`}
                 >
                   +
-                </div>
+                </button>
               )
             )}
           </div>
@@ -692,6 +698,28 @@ function DroppableSlot({
           />
         </div>
       )}
+    </>
+  );
+
+  if (!showFull && !adding) {
+    return (
+      <button
+        ref={setNodeRef}
+        type="button"
+        className={`group rounded-lg transition-colors w-full text-left ${glowClass} ${excludedClass} border border-base-300/70 hover:bg-base-300/60 bg-base-200/50 shadow-inner cursor-pointer`}
+        onClick={() => setAdding(true)}
+      >
+        {slotContent}
+      </button>
+    );
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`group rounded-lg transition-colors ${glowClass} ${excludedClass} ${showFull ? "bg-base-100" : "bg-base-100 border border-base-300/70"}`}
+    >
+      {slotContent}
     </div>
   );
 }
@@ -1182,6 +1210,7 @@ export default function WeekColumnsPage() {
       <WeekLayout
         actions={
           <button
+            type="button"
             onClick={() => setShowEmpty((v) => !v)}
             className={`cursor-pointer rounded p-1 transition-colors ${showEmpty ? "text-base-content/25 hover:text-base-content/50" : "text-base-content/70"}`}
             title={showEmpty ? "Hide empty slots" : "Show empty slots"}

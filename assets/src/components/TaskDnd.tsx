@@ -164,8 +164,9 @@ export function RoutineCard({
     ? `border-base-300 ${hoverRing} cursor-grab active:cursor-grabbing`
     : "border-base-300";
   return (
-    <div
-      className={`rounded-lg border bg-base-100 select-none transition-colors mb-1 ${borderClass} ${visible ? "" : "opacity-30"}`}
+    <button
+      type="button"
+      className={`rounded-lg border bg-base-100 select-none transition-colors mb-1 w-full text-left ${borderClass} ${visible ? "" : "opacity-30"}`}
       onClick={onClick}
     >
       <div className="px-2 py-1">
@@ -174,7 +175,7 @@ export function RoutineCard({
         </span>
       </div>
       {children}
-    </div>
+    </button>
   );
 }
 
