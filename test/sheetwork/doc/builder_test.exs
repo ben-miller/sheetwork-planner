@@ -395,7 +395,10 @@ defmodule Sheetwork.Doc.BuilderTest do
              "lonely --- before tail_separator should be stripped"
 
       # But the tail_separator should still be present
-      assert Enum.any?(items, fn %{"tail_separator" => "Done"} -> true; _ -> false end)
+      assert Enum.any?(items, fn
+               %{"tail_separator" => "Done"} -> true
+               _ -> false
+             end)
     end
 
     test "routine whose only non-spacer item is a named separator is vacuous" do

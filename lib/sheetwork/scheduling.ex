@@ -100,7 +100,7 @@ defmodule Sheetwork.Scheduling do
     # Routines with highlight/important also contribute their name as an agenda entry.
     routine_header_items =
       Enum.flat_map(filtered_routines, fn routine ->
-        if (routine.highlight || routine.important) do
+        if routine.highlight || routine.important do
           routine_tasks = source_tasks(routine) |> Enum.filter(&matches_tags?(&1, day_tag_set))
           if routine_tasks != [] do
             [%{text: routine.name, bold: true}]
@@ -124,8 +124,9 @@ defmodule Sheetwork.Scheduling do
       Enum.map(filtered_routines, fn routine ->
         tasks =
           source_tasks(routine)
-          |> Enum.filter(&matches_tags?(&1, day_tag_set))
-          |> Enum.filter(&matches_only_insert?(&1, day.insertion_containers))
+          |> Enum.filter(
+            &(matches_tags?(&1, day_tag_set) and matches_only_insert?(&1, day.insertion_containers))
+          )
           |> Enum.flat_map(&expand_slot_task(&1, day.insertion_containers))
 
         %{routine | tasks: tasks}
@@ -195,10 +196,10 @@ defmodule Sheetwork.Scheduling do
   # Primary match: by slot_track_id (DB-backed tasks).
   # Fallback: by slot_track.name == slot_name (snapshot/template path where slot_track_id is nil).
   defp find_insertion(insertion_containers, item) do
-    if not is_nil(item.slot_track_id) do
-      Enum.find(insertion_containers, &(&1.slot_track_id == item.slot_track_id))
-    else
+    if is_nil(item.slot_track_id) do
       Enum.find(insertion_containers, &(slot_track_name(&1) == item.slot_name))
+    else
+      Enum.find(insertion_containers, &(&1.slot_track_id == item.slot_track_id))
     end
   end
 
