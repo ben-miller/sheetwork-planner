@@ -9,8 +9,8 @@ interface Props {
 }
 
 function formatWeekRange(start: string, end: string): string {
-  const s = new Date(start + 'T00:00:00')
-  const e = new Date(end + 'T00:00:00')
+  const s = new Date(`${start}T00:00:00`)
+  const e = new Date(`${end}T00:00:00`)
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   if (s.getMonth() === e.getMonth()) {
     return `${months[s.getMonth()]} ${s.getDate()}–${e.getDate()}`

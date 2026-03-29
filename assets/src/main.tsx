@@ -30,8 +30,9 @@ function WeekImportListener() {
   return null
 }
 
-const root = document.getElementById('root')!
-createRoot(root).render(
+const rootEl = document.getElementById('root')
+if (!rootEl) throw new Error('Root element not found')
+createRoot(rootEl).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <WeekImportListener />

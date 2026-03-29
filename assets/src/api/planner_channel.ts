@@ -1,4 +1,5 @@
-import { Socket, Channel } from 'phoenix'
+import { Socket } from 'phoenix'
+import type { Channel } from 'phoenix'
 import type { Week } from '../types'
 
 export type PlannerPush = (event: string, payload: object) => void
