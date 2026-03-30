@@ -30,7 +30,9 @@ export function Modal({
         aria-label="Close modal"
         className="absolute inset-0 bg-base-content/20"
         onMouseDown={() => canDismiss && onClose()}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') canDismiss && onClose() }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") canDismiss && onClose();
+        }}
       />
       <div
         className={`relative bg-base-100 rounded-2xl shadow-2xl border border-base-300 ${width} p-5 flex flex-col ${gap}`}

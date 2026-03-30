@@ -16,9 +16,16 @@ export function DayColumn({
       <div className="flex items-center gap-2 px-3 py-2 border-b border-base-300 shrink-0">
         <button
           type="button"
-          className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline bg-transparent border-none p-0 ${onLabelClick ? "cursor-pointer hover:text-base-content/70" : "cursor-default"}`}
+          className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline bg-transparent border-0 p-0 text-left ${onLabelClick ? "cursor-pointer hover:text-base-content/70" : "cursor-default"}`}
           onClick={onLabelClick}
-          disabled={!onLabelClick}
+          onKeyDown={
+            onLabelClick
+              ? (e) => {
+                  if (e.key === "Enter" || e.key === " ") onLabelClick();
+                }
+              : undefined
+          }
+          tabIndex={onLabelClick ? 0 : -1}
         >
           <span className="flex-1 text-center">{header}</span>
           <span className="text-xs font-normal text-base-content/35">

@@ -115,7 +115,10 @@ export function TagPicker({
                 setQuery("");
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') { setOpen(false); setQuery('') }
+                if (e.key === "Enter" || e.key === " ") {
+                  setOpen(false);
+                  setQuery("");
+                }
               }}
             />
           )}
