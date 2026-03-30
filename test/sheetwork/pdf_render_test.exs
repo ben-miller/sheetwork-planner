@@ -104,7 +104,7 @@ defmodule Sheetwork.PdfRenderTest do
       assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
     end
 
-    test "flow-cram tag sets layout to flow-cram in checklist_section and renders" do
+    test "layout-cram tag sets layout to layout-cram in checklist_section and renders" do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
@@ -113,7 +113,7 @@ defmodule Sheetwork.PdfRenderTest do
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "Quote.", "author" => "Author"},
         "days" => %{
-          "mon" => %{"tags" => ["flow-cram"]}
+          "mon" => %{"tags" => ["layout-cram"]}
         },
         "core_habits" => [],
         "daily_checklist_section" => %{
@@ -130,13 +130,13 @@ defmodule Sheetwork.PdfRenderTest do
       doc = Builder.from_data(data)
 
       monday = hd(doc.data["days"])
-      assert monday["checklist_section"]["layout"] == "flow-cram",
-             "flow-cram tag should set layout to flow-cram on monday's checklist_section"
+      assert monday["checklist_section"]["layout"] == "layout-cram",
+             "layout-cram tag should set layout to layout-cram on monday's checklist_section"
 
       # Days without the tag must use plain flow
       tuesday = Enum.at(doc.data["days"], 1)
       assert tuesday["checklist_section"]["layout"] == "flow",
-             "day without flow-cram tag should have layout: flow"
+             "day without layout-cram tag should have layout: flow"
 
       result = Pdf.render(doc)
       assert is_binary(result), "render failed: #{inspect(result)}"

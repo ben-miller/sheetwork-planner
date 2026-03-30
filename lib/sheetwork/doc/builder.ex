@@ -178,7 +178,7 @@ defmodule Sheetwork.Doc.Builder do
         end
       end)
 
-    layout = if MapSet.member?(rd.tag_set, "flow-cram"), do: "flow-cram", else: "flow"
+    layout = if MapSet.member?(rd.tag_set, "layout-cram"), do: "layout-cram", else: "flow"
 
     checklist_section = %{
       "layout" => layout,

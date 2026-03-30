@@ -61,7 +61,7 @@ They are not pre-defined in the DB — just add them to a day like any other tag
 | Tag | Effect |
 |-----|--------|
 | `exclude-agenda` | Suppresses the agenda line (day items) in the PDF for that day. |
-| `flow-cram` | Disables routine-grouping in the flow layout. Items are distributed across columns individually, so column cuts can fall mid-routine. |
+| `layout-cram` | Disables routine-grouping in the flow layout. Items are distributed across columns individually, so column cuts can fall mid-routine. |
 
 ## Development
 

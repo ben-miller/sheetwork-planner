@@ -288,25 +288,25 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
   end
 
-  describe "flow-cram tag" do
+  describe "layout-cram tag" do
     setup do
       seed_template([{:routine, "Morning", [{:item, %{text: "Wake up"}}], []}])
       :ok
     end
 
-    test "day without flow-cram has layout: flow in checklist_section" do
+    test "day without layout-cram has layout: flow in checklist_section" do
       {:ok, saved} = Importer.import_weekly_map(@base_data)
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "flow"
     end
 
-    test "day with flow-cram tag has layout: flow-cram in checklist_section" do
+    test "day with layout-cram tag has layout: layout-cram in checklist_section" do
       {:ok, saved} = Importer.import_weekly_map(@base_data)
-      add_day_tag(saved, 1, "flow-cram")
+      add_day_tag(saved, 1, "layout-cram")
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
-      assert monday["checklist_section"]["layout"] == "flow-cram"
+      assert monday["checklist_section"]["layout"] == "layout-cram"
     end
   end
 
