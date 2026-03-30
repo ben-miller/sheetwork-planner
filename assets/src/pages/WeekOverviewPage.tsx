@@ -11,8 +11,8 @@ function parseTarget(target: string | number | undefined): { min: number | null;
   if (typeof target === 'number') return { min: target, max: null }
   const parts = target.split('-')
   return parts.length === 2
-    ? { min: parseInt(parts[0]), max: parseInt(parts[1]) }
-    : { min: parseInt(parts[0]), max: null }
+    ? { min: parseInt(parts[0], 10), max: parseInt(parts[1], 10) }
+    : { min: parseInt(parts[0], 10), max: null }
 }
 
 function label(slotType: string, slotTypes: Record<string, SlotTypeCfg>): string {
@@ -147,7 +147,7 @@ function InboxPanel({ inbox, slotTypes }: { inbox: WeekSlot; slotTypes: Record<s
 function WeekSlotsPanel({ week }: { week: Week }) {
   const slotTypes = week.slot_targets ?? {}
   const byType = Object.fromEntries(week.week_slots.map(s => [s.slot_type, s]))
-  const inbox = byType['inbox']
+  const inbox = byType.inbox
 
   const allWeek = Object.entries(slotTypes)
     .filter(([name, cfg]) => cfg.scope === 'week' && name !== 'inbox')
@@ -314,7 +314,10 @@ export default function WeekOverviewPage() {
 
   const { data: week, isLoading, isError } = useQuery({
     queryKey: ['weeks', startDate],
-    queryFn: () => fetchWeek(startDate!),
+    queryFn: () => {
+      if (!startDate) throw new Error('startDate required')
+      return fetchWeek(startDate)
+    },
     enabled: !!startDate,
   })
 

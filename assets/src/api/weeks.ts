@@ -54,5 +54,6 @@ export async function createWeek(startDate: string): Promise<WeekSummary> {
   })
   const data = await res.json() as { week?: WeekSummary; error?: string }
   if (!res.ok) throw new Error(data.error ?? `${res.status}`)
-  return data.week!
+  if (!data.week) throw new Error('createWeek: missing week in response')
+  return data.week
 }

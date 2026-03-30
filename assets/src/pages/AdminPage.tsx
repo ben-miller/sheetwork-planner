@@ -171,11 +171,9 @@ function KeyedRowTable({ rows: initialRows, columns, editing, onChange, onValidC
   return (
     <div>
       <div className="grid gap-x-3 gap-y-0.5 items-baseline" style={{ gridTemplateColumns: gridCols }}>
-        <React.Fragment>
-          <span className="text-xs font-medium text-base-content/40 pb-1">Key</span>
+        <span className="text-xs font-medium text-base-content/40 pb-1">Key</span>
           {columns.map(col => <span key={col.field} className="text-xs font-medium text-base-content/40 pb-1">{col.header}</span>)}
           {editing && <span />}
-        </React.Fragment>
         {rows.map((r, i) => (
           <React.Fragment key={i}>
             {editing
@@ -208,7 +206,7 @@ function KeyedRowTable({ rows: initialRows, columns, editing, onChange, onValidC
 const TRACK_COLS: ColSpec[] = [
   { field: 'label', header: 'Label', width: '9rem', required: true },
   { field: 'offers', header: 'Offers', width: '1fr',
-    renderView: (v) => v ? <div className="flex flex-wrap gap-1">{v.split(/\s+/).filter(Boolean).map(o => <TagChip key={o} label={o} />)}</div> : <></>,
+    renderView: (v) => v ? <div className="flex flex-wrap gap-1">{v.split(/\s+/).filter(Boolean).map(o => <TagChip key={o} label={o} />)}</div> : null,
     renderEdit: (v, onChange, rows) => {
       const allOffers = [...new Set(rows.flatMap(r => (r.offers ?? '').split(/\s+/).filter(Boolean)))]
       const values = v.split(/\s+/).filter(Boolean)
@@ -432,7 +430,7 @@ export default function AdminPage() {
               <label className="flex items-center gap-3 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={appSettings['routine_freeze_today'] !== 'true'}
+                  checked={appSettings.routine_freeze_today !== 'true'}
                   onChange={async e => {
                     const val = e.target.checked ? 'false' : 'true'
                     await saveAppSettings({ routine_freeze_today: val })

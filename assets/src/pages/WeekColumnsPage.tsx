@@ -63,7 +63,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
       containerId: day.day_tags_container_id,
       label: 'Day Tags',
       items: sortedItems(day.day_tasks ?? [], `day_tags:${day.id}`),
-      offers: slotRegistry['day_tags']?.offers ?? ['day-tag'],
+      offers: slotRegistry.day_tags?.offers ?? ['day-tag'],
     }
     // Build ordered slot list from full_slot_order; hidden slots only included when non-empty
     const orderedSlots: Slot[] = (day.full_slot_order ?? day.slot_order)
@@ -86,7 +86,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
         }
       })
     const slots: Slot[] = [allDaySlot, ...orderedSlots]
-    const d = new Date(day.date + 'T00:00:00')
+    const d = new Date(`${day.date}T00:00:00`)
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`
     const implicit = IMPLICIT_DAY_TAGS[day.day_of_week] ?? []
     const customTags = (day.tags ?? []).filter(t => !implicit.includes(t))
@@ -108,7 +108,7 @@ function buildCols(week: Week, nextWeek: Week | undefined, slotRegistry: Record<
 
 // ── Column shell ──────────────────────────────────────────────────────────────
 
-function Column({ label, subLabel, badge, onLabelClick, dim, isToday, children }: { label: string; subLabel?: string; badge?: ReactNode; onLabelClick?: () => void; dim?: boolean; isToday?: boolean; children: ReactNode }) {
+function _Column({ label, subLabel, badge, onLabelClick, dim, isToday, children }: { label: string; subLabel?: string; badge?: ReactNode; onLabelClick?: () => void; dim?: boolean; isToday?: boolean; children: ReactNode }) {
   return (
     <div className={`relative flex flex-col border rounded-lg flex-1 min-w-0 transition-opacity ${isToday ? 'border-base-content/40' : 'border-base-300'} ${dim ? 'opacity-40' : ''}`}>
       <div className={`flex items-center gap-2 px-3 py-2 border-b shrink-0 ${isToday ? 'border-base-content/40' : 'border-base-300'}`}>
@@ -512,7 +512,10 @@ export default function WeekColumnsPage() {
 
   const { data: week, isLoading, isError } = useQuery({
     queryKey: ['weeks', startDate],
-    queryFn: () => fetchWeek(startDate!),
+    queryFn: () => {
+      if (!startDate) throw new Error('startDate required')
+      return fetchWeek(startDate)
+    },
     enabled: !!startDate,
     staleTime: 0,
   })
@@ -526,7 +529,10 @@ export default function WeekColumnsPage() {
 
   const { data: nextWeek } = useQuery({
     queryKey: ['weeks', nextStartDate],
-    queryFn: () => fetchWeek(nextStartDate!),
+    queryFn: () => {
+      if (!nextStartDate) throw new Error('nextStartDate required')
+      return fetchWeek(nextStartDate)
+    },
     enabled: !!nextStartDate,
     staleTime: 0,
   })
@@ -573,7 +579,8 @@ export default function WeekColumnsPage() {
     if (!dst || src.slot.id === dst.slot.id) return
     if (activeItemRef.current && !tryEvaluateRequires(activeItemRef.current.requires, dst.slot.offers)) return
 
-    const item = src.slot.items.find(it => it.id === activeId)!
+    const item = src.slot.items.find(it => it.id === activeId)
+    if (!item) return
     const overIndex = dst.slot.items.findIndex(it => it.id === overId)
 
     // Determine insert position using pointer position relative to over item
@@ -638,7 +645,7 @@ export default function WeekColumnsPage() {
     setCols(prev => prev.map(col => ({
       ...col,
       slots: col.slots.map(slot => {
-        if (slot.id !== finalSlot!.id) return slot
+        if (slot.id !== finalSlot.id) return slot
         return { ...slot, items: arrayMove(slot.items, finalIdx, newIdx) }
       }),
     })))
@@ -686,7 +693,8 @@ export default function WeekColumnsPage() {
               />
             )}
             {editingDayCol && editingDayCol.dayId && (() => {
-              const dow = week?.days.find(d => d.id === editingDayCol.dayId)?.day_of_week ?? 0
+              const dayId = editingDayCol.dayId
+              const dow = week?.days.find(d => d.id === dayId)?.day_of_week ?? 0
               return (
                 <DayTagsModal
                   header={editingDayCol.header}
@@ -696,7 +704,7 @@ export default function WeekColumnsPage() {
                   offerOptions={dayOfferOptions}
                   allTags={allTags}
                   onSave={(customTags, implicit, offers) => {
-                    saveDayTags(editingDayCol.dayId!, customTags, implicit, offers)
+                    saveDayTags(dayId, customTags, implicit, offers)
                   }}
                   onClose={() => setEditingDayCol(null)}
                 />

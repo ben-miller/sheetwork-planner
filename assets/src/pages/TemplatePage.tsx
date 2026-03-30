@@ -135,7 +135,10 @@ export default function TemplatePage() {
 
   const { data: week } = useQuery<Week>({
     queryKey: ['weeks', startDate],
-    queryFn: () => fetchWeek(startDate!),
+    queryFn: () => {
+      if (!startDate) throw new Error('startDate required')
+      return fetchWeek(startDate)
+    },
     enabled: !!startDate,
   })
 
@@ -269,7 +272,7 @@ export default function TemplatePage() {
   // Build day columns using week days for dates
   const days = week?.days ?? []
   const today = new Date().toLocaleDateString('en-CA')
-  const freezeToday = appSettings['routine_freeze_today'] === 'true'
+  const freezeToday = appSettings.routine_freeze_today === 'true'
   const pastDates = computePastDates(days, today, freezeToday)
 
   const { data: snapshots = {} } = useQuery({
@@ -290,7 +293,7 @@ export default function TemplatePage() {
             {DAY_NAMES.map((dayName, i) => {
               const day = days[i]
               const subHeader = day
-                ? (() => { const d = new Date(day.date + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}` })()
+                ? (() => { const d = new Date(`${day.date}T00:00:00`); return `${d.getMonth() + 1}/${d.getDate()}` })()
                 : ''
               const dayTags = day ? day.tags : DAY_TAGS[i]
               // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -433,13 +436,13 @@ export default function TemplatePage() {
             <div className="flex justify-between gap-2">
               <button
                 className="font-libertinus-sans px-3 py-1 text-sm rounded border border-error/40 text-error hover:bg-error/10 transition-colors"
-                onClick={() => confirm(async () => {
-                  await deleteRoutine(editingRoutine!.id)
+                onClick={() => { const r = editingRoutine; confirm(async () => {
+                  await deleteRoutine(r.id)
                   queryClient.setQueryData(['template'], (old: { routines: RoutineRow[]; core_task: RoutineRow | null } | undefined) =>
-                    old ? { ...old, routines: old.routines.filter(r => r.id !== editingRoutine!.id) } : old
+                    old ? { ...old, routines: old.routines.filter(rt => rt.id !== r.id) } : old
                   )
                   setEditingRoutine(null)
-                })}
+                }) }}
               >
                 Delete
               </button>

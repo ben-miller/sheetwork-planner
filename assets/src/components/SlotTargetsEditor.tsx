@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import React, { useState, useEffect } from 'react'
 
 export type TargetRow = { key: string; label: string; tags: string; target: string; important: boolean }
 
@@ -16,7 +16,7 @@ export function targetsToData(rows: TargetRow[]): Record<string, unknown> {
     const tags = r.tags.trim().split(/\s+/).filter(Boolean)
     const targetStr = r.target.trim()
     const targetNum = Number(targetStr)
-    const target = targetStr === '' ? undefined : (!isNaN(targetNum) && String(targetNum) === targetStr ? targetNum : targetStr)
+    const target = targetStr === '' ? undefined : (!Number.isNaN(targetNum) && String(targetNum) === targetStr ? targetNum : targetStr)
     const entry: Record<string, unknown> = { tags, label: r.label, scope: 'week' }
     if (target !== undefined) entry.target = target
     if (r.important) entry.important = true
@@ -65,23 +65,23 @@ export function SlotTargetsEditor({ data, onChange }: { data: Record<string, unk
         <span className="text-xs font-medium text-base-content/40 pb-1 text-center">Imp.</span>
         <span />
         {rows.map((r, i) => (
-          <>
-            <input key={`k${i}`} value={r.key} onChange={e => set(i, { key: e.target.value })}
+          <React.Fragment key={`row-${r.key || i}`}>
+            <input value={r.key} onChange={e => set(i, { key: e.target.value })}
               className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
-            <input key={`l${i}`} value={r.label} onChange={e => set(i, { label: e.target.value })}
+            <input value={r.label} onChange={e => set(i, { label: e.target.value })}
               className="border border-base-300 rounded px-2 py-1 text-sm bg-base-100 outline-none focus:border-base-content/40" />
-            <input key={`t${i}`} value={r.tags} onChange={e => set(i, { tags: e.target.value })}
+            <input value={r.tags} onChange={e => set(i, { tags: e.target.value })}
               placeholder="e.g. chores"
               className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
-            <input key={`tg${i}`} value={r.target} onChange={e => set(i, { target: e.target.value })}
+            <input value={r.target} onChange={e => set(i, { target: e.target.value })}
               className="border border-base-300 rounded px-2 py-1 text-sm font-mono bg-base-100 outline-none focus:border-base-content/40" />
-            <div key={`imp${i}`} className="flex justify-center">
+            <div className="flex justify-center">
               <input type="checkbox" checked={r.important} onChange={e => set(i, { important: e.target.checked })}
                 className="checkbox checkbox-xs" />
             </div>
-            <button key={`d${i}`} onClick={() => remove(i)}
+            <button onClick={() => remove(i)}
               className="text-base-content/30 hover:text-error text-lg leading-none px-1">×</button>
-          </>
+          </React.Fragment>
         ))}
       </div>
       <button onClick={add} className="mt-2 text-xs text-base-content/40 hover:text-base-content">+ Add slot type</button>

@@ -5,7 +5,7 @@ import { fetchWeek } from '../api/weeks'
 import { fetchAllTags } from '../api/config'
 import { joinPlannerChannel, type PlannerPush } from '../api/planner_channel'
 import { TaskCard } from '../components/TaskDnd'
-import { DayTagsModal, IMPLICIT_DAY_TAGS } from '../components/DayTagsModal'
+import { DayTagsModal } from '../components/DayTagsModal'
 import { WeekDayColumn } from '../components/WeekDayColumn'
 import WeekLayout from '../components/WeekLayout'
 import type { Week, Day, Task } from '../types'
@@ -15,7 +15,7 @@ const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 // ── Day agenda column ─────────────────────────────────────────────────────────
 
 function DayAgendaColumn({ week, day, onEditDay }: { week: Week; day: Day; onEditDay: (day: Day) => void }) {
-  const d = new Date(day.date + 'T00:00:00')
+  const d = new Date(`${day.date}T00:00:00`)
   const subHeader = `${d.getMonth() + 1}/${d.getDate()}`
   const header = DAY_NAMES[day.day_of_week - 1]
 
@@ -86,7 +86,10 @@ export default function AgendaPage() {
 
   const { data: week, isLoading, isError } = useQuery({
     queryKey: ['weeks', startDate],
-    queryFn: () => fetchWeek(startDate!),
+    queryFn: () => {
+      if (!startDate) throw new Error('startDate required')
+      return fetchWeek(startDate)
+    },
     enabled: !!startDate,
     staleTime: 0,
   })
@@ -108,7 +111,7 @@ export default function AgendaPage() {
             dow={editingDay.day_of_week}
             tags={editingDay.tags}
             offers={editingDay.day_offers ?? []}
-            offerOptions={[...new Set(week.days.flatMap(d => d.day_offers ?? []))].sort()}
+            offerOptions={[...new Set((week?.days ?? []).flatMap(d => d.day_offers ?? []))].sort()}
             allTags={allTags}
             onSave={(customTags, implicit, offers) => {
               pushRef.current?.('update_day_tags', { day_id: editingDay.id, tags: customTags })

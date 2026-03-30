@@ -30,13 +30,19 @@ export default function WeekWorksheetPage() {
 
   const { data: week } = useQuery({
     queryKey: ['weeks', startDate],
-    queryFn: () => fetchWeek(startDate!),
+    queryFn: () => {
+      if (!startDate) throw new Error('startDate required')
+      return fetchWeek(startDate)
+    },
     enabled: !!startDate,
   })
 
   const { data: weekSlotTargets } = useQuery({
     queryKey: ['week-slot-targets', startDate],
-    queryFn: () => fetchWeekSlotTargets(startDate!),
+    queryFn: () => {
+      if (!startDate) throw new Error('startDate required')
+      return fetchWeekSlotTargets(startDate)
+    },
     enabled: !!startDate,
   })
 
