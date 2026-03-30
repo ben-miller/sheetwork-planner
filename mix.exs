@@ -89,6 +89,7 @@ defmodule Sheetwork.MixProject do
         "esbuild sheetwork --minify",
         "phx.digest"
       ],
+      lint: ["credo --all"],
       precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
     ]
   end

@@ -7,7 +7,12 @@
     "build": "tsc -b && vite build",
     "watch": "vite build --watch",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint --max-diagnostics=200 src/",
+    "lint:fix": "biome lint --write src/",
+    "format": "biome check --max-diagnostics=200 src/",
+    "format:fix": "biome check --write src/"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -23,6 +28,7 @@
     "react-router-dom": "^7.5.0"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.4.9",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.4.0",
