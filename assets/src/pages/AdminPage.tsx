@@ -286,6 +286,7 @@ function KeyedRowTable({
             </span>
           ))}
           {editing && <span />}
+        </React.Fragment>
         {rows.map((r, i) => (
           <React.Fragment key={i}>
             {editing ? (

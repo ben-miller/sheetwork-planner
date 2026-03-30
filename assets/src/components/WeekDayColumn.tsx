@@ -47,7 +47,8 @@ export function WeekDayColumn({
           ${onLabelClick ? "cursor-pointer hover:bg-base-200/40" : ""}`}
         onClick={onLabelClick}
         onKeyDown={(e) => {
-          if ((e.key === "Enter" || e.key === " ") && onLabelClick) onLabelClick();
+          if ((e.key === "Enter" || e.key === " ") && onLabelClick)
+            onLabelClick();
         }}
       >
         <div className="flex items-center gap-2 px-3 py-2">

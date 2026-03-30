@@ -376,7 +376,12 @@ function RequiresInput({
             setOpen(false);
             setShowAll(false);
           }}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setOpen(false); setShowAll(false) } }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              setOpen(false);
+              setShowAll(false);
+            }
+          }}
         />
       )}
       <input
