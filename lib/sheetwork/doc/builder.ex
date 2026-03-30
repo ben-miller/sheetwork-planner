@@ -196,7 +196,7 @@ defmodule Sheetwork.Doc.Builder do
       end)
 
     layout = cond do
-      MapSet.member?(rd.tag_set, "layout-cram") -> "layout-cram"
+      MapSet.member?(rd.tag_set, "layout-crammed") -> "layout-crammed"
       layout_pinned -> "layout-pinned"
       true -> "flow"
     end
