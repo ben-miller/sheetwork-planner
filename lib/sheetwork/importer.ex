@@ -321,6 +321,7 @@ defmodule Sheetwork.Importer do
       except_tags: List.wrap(r["except"]),
       highlight: Map.get(r, "highlight", false) || false,
       important: Map.get(r, "important", false) || false,
+      new_column: Map.get(r, "new_column", false) || false,
       tasks: tasks
     }
   end

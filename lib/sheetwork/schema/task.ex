@@ -14,6 +14,7 @@ defmodule Sheetwork.Schema.Task do
     field :core_task,       :boolean, default: false
     field :highlight,       :boolean, default: false
     field :hide_when_empty, :boolean, default: false
+    field :new_column,      :boolean, default: false
 
     field :only_insert, {:array, :string}, default: []
     field :only_tags,   {:array, :string}, default: []
@@ -39,7 +40,7 @@ defmodule Sheetwork.Schema.Task do
   def changeset(task, attrs) do
     task
     |> cast(attrs, [
-      :kind, :text, :order_key, :important, :appointment, :core_task, :highlight,
+      :kind, :text, :order_key, :important, :appointment, :core_task, :highlight, :new_column,
       :only_insert, :only_tags, :except_tags, :satisfies, :applies, :requires, :prefers,
       :short_name, :slot_track_id, :container_id, :parent_id
     ])

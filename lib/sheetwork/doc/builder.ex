@@ -163,6 +163,12 @@ defmodule Sheetwork.Doc.Builder do
                     Map.get(routine, :important) -> %{"text" => "--- #{routine.name} ---", "important" => true}
                     true -> "--- #{routine.name} ---"
                   end
+                sep = if Map.get(routine, :new_column) do
+                  sep_map = if is_binary(sep), do: %{"text" => sep}, else: sep
+                  Map.put(sep_map, "new_column", true)
+                else
+                  sep
+                end
                 [sep | items]
 
               has_real_items ->
@@ -178,7 +184,12 @@ defmodule Sheetwork.Doc.Builder do
         end
       end)
 
-    layout = if MapSet.member?(rd.tag_set, "layout-cram"), do: "layout-cram", else: "flow"
+    has_pins = Enum.any?(rd.routines, &Map.get(&1, :new_column, false))
+    layout = cond do
+      MapSet.member?(rd.tag_set, "layout-cram") -> "layout-cram"
+      has_pins -> "layout-pinned"
+      true -> "flow"
+    end
 
     checklist_section = %{
       "layout" => layout,

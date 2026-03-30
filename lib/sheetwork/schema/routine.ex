@@ -16,8 +16,9 @@ defmodule Sheetwork.Schema.Routine do
 
     # Virtual — populated by Importer (in-memory) or by preloading container.tasks (DB).
     field :tasks, {:array, :any}, virtual: true, default: []
-    field :highlight,  :boolean, virtual: true, default: false
-    field :important,  :boolean, virtual: true, default: false
+    field :highlight,   :boolean, virtual: true, default: false
+    field :important,   :boolean, virtual: true, default: false
+    field :new_column,  :boolean, virtual: true, default: false
 
     timestamps(type: :utc_datetime)
   end

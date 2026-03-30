@@ -82,7 +82,8 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         only_tags: Keyword.get(opts, :only_tags, []),
         except_tags: Keyword.get(opts, :except_tags, []),
         highlight: Keyword.get(opts, :highlight, false),
-        important: Keyword.get(opts, :important, false)
+        important: Keyword.get(opts, :important, false),
+        new_column: Keyword.get(opts, :new_column, false)
       })
 
       Enum.with_index(children, 0)
@@ -307,6 +308,44 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "layout-cram"
+    end
+  end
+
+  describe "layout-pinned (new_column flag)" do
+    setup do
+      seed_template([
+        {:routine, "Morning", [{:item, %{text: "Wake up"}}], []},
+        {:routine, "Afternoon", [{:item, %{text: "Lunch"}}], [new_column: true]},
+        {:routine, "Evening", [{:item, %{text: "Dinner"}}], [new_column: true]}
+      ])
+      :ok
+    end
+
+    test "day with new_column routines has layout-pinned in checklist_section" do
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      assert monday["checklist_section"]["layout"] == "layout-pinned"
+    end
+
+    test "new_column separator item carries new_column: true key" do
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      items = monday["checklist_section"]["items"]
+
+      assert Enum.any?(items, fn
+        %{"new_column" => true} -> true
+        _ -> false
+      end), "expected a separator with new_column: true in items, got: #{inspect(items)}"
+    end
+
+    test "day without new_column routines still has layout: flow" do
+      seed_template([{:routine, "Morning", [{:item, %{text: "Wake up"}}], []}])
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      assert monday["checklist_section"]["layout"] == "flow"
     end
   end
 

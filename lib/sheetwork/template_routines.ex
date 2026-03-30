@@ -102,6 +102,7 @@ defmodule Sheetwork.TemplateRoutines do
       except_tags: task.except_tags,
       highlight:   task.highlight || false,
       important:   task.important || false,
+      new_column:  task.new_column || false,
       tasks:       children
     }
   end
