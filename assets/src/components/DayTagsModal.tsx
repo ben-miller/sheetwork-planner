@@ -59,12 +59,14 @@ export function DayTagsModal({ header, dow, tags, offers, offerOptions, allTags,
         />
         <div className="flex justify-end gap-2 pt-1">
           <button
+            type="button"
             className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
             onClick={handleClose}
           >
             Cancel
           </button>
           <button
+            type="button"
             className="font-libertinus-sans px-3 py-1 text-sm rounded bg-base-content text-base-100 hover:opacity-80 transition-opacity disabled:opacity-40"
             onClick={handleSave}
             disabled={!isDirty}

@@ -58,7 +58,7 @@ function DefaultSection({ title, children, onEditStart, onSave, canSave = true }
   return (
     <section>
       <div className="flex items-center gap-2 mb-2">
-        <button onClick={editing ? handleXClick : handleEdit}
+        <button type="button" onClick={editing ? handleXClick : handleEdit}
           className="text-base-content/30 hover:text-base-content transition-colors">
           {editing ? <X size={13} /> : <Pencil size={13} />}
         </button>
@@ -66,7 +66,7 @@ function DefaultSection({ title, children, onEditStart, onSave, canSave = true }
       </div>
       {children(editing, markDirty)}
       {editing && (
-        <button onClick={() => setConfirmingSave(true)} disabled={!canSave}
+        <button type="button" onClick={() => setConfirmingSave(true)} disabled={!canSave}
           className="mt-2 text-xs font-medium text-base-content/40 hover:text-base-content disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
       )}
       {confirmingSave && (
@@ -191,12 +191,12 @@ function KeyedRowTable({ rows: initialRows, columns, editing, onChange, onValidC
               return <input key={col.field} value={r[col.field] ?? ''} readOnly={!editing} onChange={e => set(i, { [col.field]: e.target.value })}
                 className={`${INPUT_BASE} ${col.mono ? 'font-mono text-base-content/60' : ''} ${editing ? `${INPUT_EDIT} ${col.required && !(r[col.field] ?? '').trim() ? 'border-error' : ''}` : 'caret-transparent cursor-text'}`} />
             })}
-            {editing && <button onClick={() => remove(i)} className="text-base-content/30 hover:text-error text-base leading-none">×</button>}
+            {editing && <button type="button" onClick={() => remove(i)} className="text-base-content/30 hover:text-error text-base leading-none">×</button>}
           </React.Fragment>
         ))}
       </div>
       {editing && (
-        <button onClick={() => update([...rows, { key: '', ...Object.fromEntries(columns.map(c => [c.field, ''] as [string, string])) } as KRow])}
+        <button type="button" onClick={() => update([...rows, { key: '', ...Object.fromEntries(columns.map(c => [c.field, ''] as [string, string])) } as KRow])}
           className="mt-1 text-xs text-base-content/40 hover:text-base-content">{addLabel}</button>
       )}
     </div>
@@ -269,7 +269,7 @@ function WeekDropdown({ weeks, selectedDate }: { weeks: WeekSummary[]; selectedD
 
   return (
     <div ref={ref} className="relative">
-      <button onClick={() => setOpen(o => !o)}
+      <button type="button" onClick={() => setOpen(o => !o)}
         className="border border-base-300 rounded-lg px-2 py-1 text-sm font-libertinus-sans bg-base-100 flex items-center gap-2 whitespace-nowrap hover:border-base-content/40">
         <span>{selected ? `${selected.start_date} – ${selected.end_date}` : 'Select week'}</span>
         <span className="text-base-content/40 text-xs">▾</span>
@@ -277,7 +277,7 @@ function WeekDropdown({ weeks, selectedDate }: { weeks: WeekSummary[]; selectedD
       {open && (
         <div className="absolute top-full mt-1 left-0 z-10 bg-base-100 border border-base-300 rounded-lg shadow-lg flex flex-col gap-0.5 p-1 max-h-64 overflow-y-auto">
           {sorted.map(w => (
-            <button key={w.start_date}
+            <button type="button" key={w.start_date}
               onClick={() => { navigate(`/week/${w.start_date}/admin`); setOpen(false) }}
               className={`px-3 py-1.5 rounded-md text-sm font-libertinus-sans whitespace-nowrap text-left hover:bg-base-200 ${w.start_date === selectedDate ? 'bg-base-200' : ''}`}>
               {w.start_date} – {w.end_date}
@@ -417,7 +417,7 @@ export default function AdminPage() {
                 <WeekDropdown weeks={weeks ?? []} selectedDate={startDate} />
                 <input type="date" value={newDate} onChange={e => setNewDate(e.target.value)}
                   className="border border-base-300 rounded-lg px-2 py-1 text-sm bg-base-100" />
-                <button onClick={handleCreate} disabled={creating || weekExists}
+                <button type="button" onClick={handleCreate} disabled={creating || weekExists}
                   className="px-3 py-1.5 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-50">
                   {creating ? 'Creating…' : 'Create Week'}
                 </button>

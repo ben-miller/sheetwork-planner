@@ -258,6 +258,7 @@ export default function TemplatePage() {
 
   const actions = (
     <button
+      type="button"
       className="p-1 rounded hover:bg-base-content/10 transition-colors text-base-content/50 hover:text-base-content"
       onClick={() => setItemsMode(m => ITEMS_MODE_CYCLE[m])}
       title={ITEMS_MODE_TITLE[itemsMode]}
@@ -367,10 +368,12 @@ export default function TemplatePage() {
                           initialValue=""
                           placeholder="New routine…"
                         />
-                      : <div
+                      : <button
+                          type="button"
                           onClick={() => setAddingColumn(i)}
+                          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setAddingColumn(i) }}
                           className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:bg-base-300/60 hover:text-base-content/70`}
-                        >+</div>
+                        >+</button>
                     }
                     </>
                   )}
@@ -423,6 +426,7 @@ export default function TemplatePage() {
           {editReadOnly ? (
             <div className="flex justify-end">
               <button
+                type="button"
                 className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
                 onClick={() => setEditingRoutine(null)}
               >
@@ -432,6 +436,7 @@ export default function TemplatePage() {
           ) : (
             <div className="flex justify-between gap-2">
               <button
+                type="button"
                 className="font-libertinus-sans px-3 py-1 text-sm rounded border border-error/40 text-error hover:bg-error/10 transition-colors"
                 onClick={() => confirm(async () => {
                   await deleteRoutine(editingRoutine!.id)
@@ -445,12 +450,14 @@ export default function TemplatePage() {
               </button>
               <div className="flex gap-2">
                 <button
+                  type="button"
                   className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
                   onClick={handleRoutineClose}
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   className="font-libertinus-sans px-3 py-1 text-sm rounded bg-base-content text-base-100 hover:opacity-80 transition-opacity disabled:opacity-40"
                   onClick={handleSave}
                   disabled={saving}

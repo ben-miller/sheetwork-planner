@@ -38,11 +38,15 @@ export function WeekDayColumn({
         ${isToday ? 'border-base-content/40' : 'border-base-300'}
         ${(dimmed ?? isPast) ? 'opacity-40' : ''}`}
     >
+      {/* biome-ignore lint/a11y/useSemanticElements: dnd-kit requires a div as the droppable container; role="button" provides equivalent accessibility */}
       <div
+        role="button"
+        tabIndex={0}
         className={`border-b shrink-0
           ${isToday ? 'border-base-content/40' : 'border-base-300'}
           ${onLabelClick ? 'cursor-pointer hover:bg-base-200/40' : ''}`}
         onClick={onLabelClick}
+        onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && onLabelClick) onLabelClick() }}
       >
         <div className="flex items-center gap-2 px-3 py-2">
           <span className="font-libertinus-sans font-bold text-base flex-1 flex items-baseline">

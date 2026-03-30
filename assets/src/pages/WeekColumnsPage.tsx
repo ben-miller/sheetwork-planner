@@ -112,13 +112,16 @@ function Column({ label, subLabel, badge, onLabelClick, dim, isToday, children }
   return (
     <div className={`relative flex flex-col border rounded-lg flex-1 min-w-0 transition-opacity ${isToday ? 'border-base-content/40' : 'border-base-300'} ${dim ? 'opacity-40' : ''}`}>
       <div className={`flex items-center gap-2 px-3 py-2 border-b shrink-0 ${isToday ? 'border-base-content/40' : 'border-base-300'}`}>
-        <span
-          className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline ${onLabelClick ? 'cursor-pointer hover:text-base-content/70' : ''}`}
+        <button
+          type="button"
+          className={`font-libertinus-sans font-bold text-base flex-1 flex items-baseline bg-transparent border-0 p-0 text-left ${onLabelClick ? 'cursor-pointer hover:text-base-content/70' : 'cursor-default'}`}
           onClick={onLabelClick}
+          onKeyDown={onLabelClick ? (e => { if (e.key === 'Enter' || e.key === ' ') onLabelClick() }) : undefined}
+          tabIndex={onLabelClick ? 0 : -1}
         >
           <span className="flex-1 text-center">{label}</span>
           {subLabel && <span className="text-xs font-normal text-base-content/35">{subLabel}</span>}
-        </span>
+        </button>
         {badge}
       </div>
       <div className="flex-1 overflow-y-auto no-scrollbar p-2">
@@ -184,7 +187,7 @@ function RequiresInput({ value, options, error, onChange }: {
 
   return (
     <div className="relative">
-      {isOpen && <div className="fixed inset-0 z-10" onMouseDown={() => { setOpen(false); setShowAll(false) }} />}
+      {isOpen && <button type="button" aria-label="Close suggestions" className="fixed inset-0 z-10" onMouseDown={() => { setOpen(false); setShowAll(false) }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { setOpen(false); setShowAll(false) } }} />}
       <input
         ref={ref}
         className={`w-full text-xs font-libertinus-sans bg-base-200 border rounded px-2 py-1 outline-none placeholder:text-base-content/25 ${error ? 'border-error' : 'border-base-300'}`}
@@ -207,13 +210,14 @@ function RequiresInput({ value, options, error, onChange }: {
         <div className="absolute top-full left-0 mt-1 w-full bg-base-100 border border-base-300 rounded-lg shadow-xl z-20 overflow-hidden">
           <div className="max-h-44 overflow-y-auto">
             {suggestions.map((s, i) => (
-              <div
+              <button
+                type="button"
                 key={s}
-                className={`px-2.5 py-1.5 text-xs font-libertinus-sans cursor-pointer ${i === activeIdx ? 'bg-base-200' : 'hover:bg-base-200'}`}
+                className={`px-2.5 py-1.5 text-xs font-libertinus-sans cursor-pointer w-full text-left ${i === activeIdx ? 'bg-base-200' : 'hover:bg-base-200'}`}
                 onMouseDown={e => { e.preventDefault(); commit(s) }}
               >
                 {s}
-              </div>
+              </button>
             ))}
           </div>
         </div>
@@ -273,7 +277,7 @@ function TaskEditModal({ item, onSave, onClose, offerOptions, tagOptions, allTag
             <span className="text-sm font-libertinus-sans font-medium">Appointment</span>
           </label>
         </div>
-        <button onClick={save} disabled={!!requiresError} className="px-3 py-1 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
+        <button type="button" onClick={save} disabled={!!requiresError} className="px-3 py-1 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-30 disabled:cursor-not-allowed">Save</button>
       </div>
     </Modal>
     {discardModal}
@@ -302,10 +306,14 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
   const add = (text: string) => onAddTask(slot.id, text)
 
   return (
+    {/* biome-ignore lint/a11y/useSemanticElements: dnd-kit requires a div as the droppable container; role="button" provides equivalent accessibility */}
     <div
       ref={setNodeRef}
+      role="button"
+      tabIndex={0}
       className={`group rounded-lg transition-colors ${glowClass} ${excludedClass} ${showFull ? 'bg-base-100' : adding ? 'bg-base-100 border border-base-300/70' : 'border border-base-300/70 hover:bg-base-300/60 bg-base-200/50 shadow-inner cursor-pointer'}`}
       onClick={!showFull && !adding ? () => setAdding(true) : undefined}
+      onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !showFull && !adding) setAdding(true) }}
     >
       <div className={showFull
         ? `font-libertinus-sans text-sm font-semibold ${slot.hidden ? 'text-error' : 'text-base-content'} pl-0 pr-2 pt-1 pb-1`
@@ -317,14 +325,14 @@ function DroppableSlot({ slot, phantom, isHighlighted, isExcluded, showEmpty, on
         <SortableContext items={slot.items.map(i => i.id)} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-1">
             {slot.items.map(item => (
-              <div key={item.id} onMouseEnter={() => onHoverItem(item.id)} onMouseLeave={() => onHoverItem(null)} onClick={() => onEditItem(item)}>
+              <button type="button" key={item.id} onMouseEnter={() => onHoverItem(item.id)} onMouseLeave={() => onHoverItem(null)} onClick={() => onEditItem(item)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') onEditItem(item) }} className="w-full text-left">
                 <SortableTaskItem id={item.id} text={item.text} important={item.important} appointment={item.appointment} disabled={isExcluded} error={!tryEvaluateRequires(item.requires, slot.offers)} />
-              </div>
+              </button>
             ))}
             {phantom && <DropPlaceholder text={phantom.text} />}
             {adding
               ? <AddTaskInput onAdd={add} onDone={(r) => { setDraft(r); setAdding(false) }} onEscape={(d) => { setDraft(d); setAdding(false) }} initialValue={draft} />
-              : showEmpty && <div onClick={() => setAdding(true)} className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:bg-base-300/60 hover:text-base-content/70`}>+</div>
+              : showEmpty && <button type="button" onClick={() => setAdding(true)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setAdding(true) }} className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:bg-base-300/60 hover:text-base-content/70`}>+</button>
             }
           </div>
         </SortableContext>
@@ -650,6 +658,7 @@ export default function WeekColumnsPage() {
     <>
       <WeekLayout actions={
         <button
+          type="button"
           onClick={() => setShowEmpty(v => !v)}
           className={`cursor-pointer rounded p-1 transition-colors ${showEmpty ? 'text-base-content/25 hover:text-base-content/50' : 'text-base-content/70'}`}
           title={showEmpty ? 'Hide empty slots' : 'Show empty slots'}

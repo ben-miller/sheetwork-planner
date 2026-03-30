@@ -79,12 +79,12 @@ export function SlotTargetsEditor({ data, onChange }: { data: Record<string, unk
               <input type="checkbox" checked={r.important} onChange={e => set(i, { important: e.target.checked })}
                 className="checkbox checkbox-xs" />
             </div>
-            <button key={`d${i}`} onClick={() => remove(i)}
+            <button type="button" key={`d${i}`} onClick={() => remove(i)}
               className="text-base-content/30 hover:text-error text-lg leading-none px-1">×</button>
           </>
         ))}
       </div>
-      <button onClick={add} className="mt-2 text-xs text-base-content/40 hover:text-base-content">+ Add slot type</button>
+      <button type="button" onClick={add} className="mt-2 text-xs text-base-content/40 hover:text-base-content">+ Add slot type</button>
     </div>
   )
 }
