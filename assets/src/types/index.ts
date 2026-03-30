@@ -36,6 +36,7 @@ export interface Routine {
   position: number;
   only_tags: string[];
   except_tags: string[];
+  new_column: boolean;
   tasks: Task[];
 }
 

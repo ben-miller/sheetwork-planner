@@ -128,66 +128,76 @@ defmodule Sheetwork.Doc.Builder do
   defp build_day_map(%ResolvedDay{} = rd) do
     day = rd.day
 
-    filtered_items =
-      Enum.flat_map(rd.routines, fn routine ->
-        case routine.kind do
-          :hint_block ->
-            hints =
-              routine.tasks
-              |> Enum.filter(&(&1.kind == :hint))
-              |> Enum.map(& &1.text)
+    layout_pinned = MapSet.member?(rd.tag_set, "layout-pinned")
 
-            if hints == [] do
-              []
-            else
-              hint_map = %{"hint_block" => routine.name, "hints" => hints}
-              sep = Enum.find(routine.tasks, &(&1.kind == :separator))
-              hint_map = if sep, do: Map.put(hint_map, "separator", sep.text), else: hint_map
-              [hint_map]
-            end
+    {filtered_items, _} =
+      Enum.reduce(rd.routines, {[], false}, fn routine, {acc, pending_new_col} ->
+        this_new_col = layout_pinned and (pending_new_col or Map.get(routine, :new_column, false))
 
-          _ ->
-            items = routine.tasks |> Enum.flat_map(&expand_item/1) |> strip_empty_splits()
-            has_real_items = Enum.any?(items, fn
-              "---" -> false
-              "___" -> false
-              s when is_binary(s) -> not String.match?(s, ~r/^---.*---$/)
-              %{"tail_separator" => _} -> false
-              _ -> true
-            end)
-            cond do
-              has_real_items and routine.name ->
-                sep =
-                  cond do
-                    Map.get(routine, :highlight) -> %{"text" => "--- #{routine.name} ---", "highlight" => true}
-                    Map.get(routine, :important) -> %{"text" => "--- #{routine.name} ---", "important" => true}
-                    true -> "--- #{routine.name} ---"
-                  end
-                sep = if Map.get(routine, :new_column) do
-                  sep_map = if is_binary(sep), do: %{"text" => sep}, else: sep
-                  Map.put(sep_map, "new_column", true)
-                else
-                  sep
-                end
-                [sep | items]
+        result =
+          case routine.kind do
+            :hint_block ->
+              hints =
+                routine.tasks
+                |> Enum.filter(&(&1.kind == :hint))
+                |> Enum.map(& &1.text)
 
-              has_real_items ->
-                items
-
-              routine.kind == :delimiter ->
-                # Intentional section terminator — render tail separator even with no real items
-                items
-
-              true ->
+              if hints == [] do
                 []
-            end
+              else
+                hint_map = %{"hint_block" => routine.name, "hints" => hints}
+                sep = Enum.find(routine.tasks, &(&1.kind == :separator))
+                hint_map = if sep, do: Map.put(hint_map, "separator", sep.text), else: hint_map
+                hint_map = if this_new_col, do: Map.put(hint_map, "new_column", true), else: hint_map
+                [hint_map]
+              end
+
+            _ ->
+              items = routine.tasks |> Enum.flat_map(&expand_item/1) |> strip_empty_splits()
+              has_real_items = Enum.any?(items, fn
+                "---" -> false
+                "___" -> false
+                s when is_binary(s) -> not String.match?(s, ~r/^---.*---$/)
+                %{"tail_separator" => _} -> false
+                _ -> true
+              end)
+              cond do
+                has_real_items and routine.name ->
+                  sep =
+                    cond do
+                      Map.get(routine, :highlight) -> %{"text" => "--- #{routine.name} ---", "highlight" => true}
+                      Map.get(routine, :important) -> %{"text" => "--- #{routine.name} ---", "important" => true}
+                      true -> "--- #{routine.name} ---"
+                    end
+                  sep = if this_new_col do
+                    sep_map = if is_binary(sep), do: %{"text" => sep}, else: sep
+                    Map.put(sep_map, "new_column", true)
+                  else
+                    sep
+                  end
+                  [sep | items]
+
+                has_real_items ->
+                  items
+
+                routine.kind == :delimiter ->
+                  # Intentional section terminator — render tail separator even with no real items
+                  items
+
+                true ->
+                  []
+              end
+          end
+
+        case result do
+          [] -> {acc, this_new_col}
+          items -> {acc ++ items, false}
         end
       end)
 
-    has_pins = Enum.any?(rd.routines, &Map.get(&1, :new_column, false))
     layout = cond do
       MapSet.member?(rd.tag_set, "layout-cram") -> "layout-cram"
-      has_pins -> "layout-pinned"
+      layout_pinned -> "layout-pinned"
       true -> "flow"
     end
 

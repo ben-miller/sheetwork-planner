@@ -81,6 +81,7 @@ type DayCol = {
   appliedTags: string[];
   dayOffers: string[];
   agendaItems: AgendaItem[];
+  layoutPinnedMismatch: boolean;
 };
 
 // ── Data ──────────────────────────────────────────────────────────────────────
@@ -162,6 +163,7 @@ function buildCols(
     appliedTags: [],
     dayOffers: [],
     agendaItems: [],
+    layoutPinnedMismatch: false,
   };
 
   const dayCols: DayCol[] = week.days.map((day) => {
@@ -213,6 +215,11 @@ function buildCols(
     const appliedTags = [
       ...new Set(slots.flatMap((s) => s.items.flatMap((i) => i.applies))),
     ].filter((t) => !customTagSet.has(t));
+    const hasLayoutPinned = (day.tags ?? []).includes("layout-pinned");
+    const pinCount = (day.resolved_routines ?? []).filter(
+      (r) => r.new_column,
+    ).length;
+    const layoutPinnedMismatch = hasLayoutPinned && pinCount !== 2;
     return {
       id: `day-${day.id}`,
       dayId: day.id,
@@ -225,6 +232,7 @@ function buildCols(
       appliedTags,
       dayOffers: day.day_offers ?? [],
       agendaItems: day.agenda_items,
+      layoutPinnedMismatch,
     };
   });
 
@@ -249,6 +257,7 @@ function buildCols(
     appliedTags: [],
     dayOffers: [],
     agendaItems: [],
+    layoutPinnedMismatch: false,
   };
 
   return [inboxCol, ...dayCols, nextCol];
@@ -766,6 +775,7 @@ function DayColumn({
       date={col.date}
       tags={col.customTags}
       appliedTags={col.appliedTags}
+      layoutPinnedMismatch={col.layoutPinnedMismatch}
       onLabelClick={col.dayId !== null ? () => onEditDayTags(col) : undefined}
     >
       <div>

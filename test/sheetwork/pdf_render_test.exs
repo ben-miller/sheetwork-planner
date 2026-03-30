@@ -256,7 +256,7 @@ defmodule Sheetwork.PdfRenderTest do
       assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
     end
 
-    test "renders weekly doc with new_column pinned layout" do
+    test "layout-pinned tag activates pinned layout; new_column routines set column breaks" do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
@@ -264,7 +264,9 @@ defmodule Sheetwork.PdfRenderTest do
         "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "Quote.", "author" => "Author"},
-        "day_tags" => %{},
+        "days" => %{
+          "mon" => %{"tags" => ["layout-pinned"]}
+        },
         "core_habits" => [],
         "daily_checklist_section" => %{
           "layout" => "flow",
@@ -281,7 +283,11 @@ defmodule Sheetwork.PdfRenderTest do
       doc = Builder.from_data(data)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "layout-pinned",
-             "new_column routines should activate layout-pinned"
+             "layout-pinned tag should activate pinned layout"
+
+      tuesday = Enum.at(doc.data["days"], 1)
+      assert tuesday["checklist_section"]["layout"] == "flow",
+             "days without layout-pinned tag should use flow"
 
       result = Pdf.render(doc)
       assert is_binary(result), "render failed: #{inspect(result)}"

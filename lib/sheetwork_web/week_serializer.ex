@@ -139,6 +139,7 @@ defmodule SheetworkWeb.WeekSerializer do
       position: routine.position,
       only_tags: routine.only_tags,
       except_tags: routine.except_tags,
+      new_column: Map.get(routine, :new_column, false) || false,
       tasks: tasks
     }
   end

@@ -311,7 +311,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
   end
 
-  describe "layout-pinned (new_column flag)" do
+  describe "layout-pinned tag" do
     setup do
       seed_template([
         {:routine, "Morning", [{:item, %{text: "Wake up"}}], []},
@@ -321,15 +321,24 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       :ok
     end
 
-    test "day with new_column routines has layout-pinned in checklist_section" do
+    test "day without layout-pinned tag ignores new_column markers, uses flow" do
       {:ok, saved} = Importer.import_weekly_map(@base_data)
+      doc = Builder.from_week(saved.id)
+      monday = hd(doc.data["days"])
+      assert monday["checklist_section"]["layout"] == "flow"
+    end
+
+    test "day with layout-pinned tag activates layout-pinned" do
+      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      add_day_tag(saved, 1, "layout-pinned")
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "layout-pinned"
     end
 
-    test "new_column separator item carries new_column: true key" do
+    test "new_column separator item carries new_column: true only when tag is active" do
       {:ok, saved} = Importer.import_weekly_map(@base_data)
+      add_day_tag(saved, 1, "layout-pinned")
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
@@ -338,14 +347,6 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         %{"new_column" => true} -> true
         _ -> false
       end), "expected a separator with new_column: true in items, got: #{inspect(items)}"
-    end
-
-    test "day without new_column routines still has layout: flow" do
-      seed_template([{:routine, "Morning", [{:item, %{text: "Wake up"}}], []}])
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
-      doc = Builder.from_week(saved.id)
-      monday = hd(doc.data["days"])
-      assert monday["checklist_section"]["layout"] == "flow"
     end
   end
 

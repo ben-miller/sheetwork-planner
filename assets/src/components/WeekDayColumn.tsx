@@ -16,6 +16,7 @@ export function WeekDayColumn({
   onLabelClick,
   tags,
   appliedTags,
+  layoutPinnedMismatch,
   children,
 }: {
   header: string;
@@ -25,12 +26,14 @@ export function WeekDayColumn({
   onLabelClick?: () => void;
   tags?: string[];
   appliedTags?: string[];
+  layoutPinnedMismatch?: boolean;
   children: ReactNode;
 }) {
   const { isPast, isToday } = useDayStatus(date);
   const customTags = tags?.filter((t) => t.length > 0) ?? [];
   const derived = appliedTags?.filter((t) => t.length > 0) ?? [];
-  const hasTags = customTags.length > 0 || derived.length > 0;
+  const hasTags =
+    customTags.length > 0 || derived.length > 0 || layoutPinnedMismatch;
 
   return (
     <div
@@ -82,6 +85,11 @@ export function WeekDayColumn({
                   {t}
                 </span>
               ))}
+              {layoutPinnedMismatch && (
+                <span className="inline-flex items-center px-1 py-px rounded border text-[10px] font-libertinus-sans bg-error/10 border-error/50 text-error whitespace-nowrap [hyphens:none]">
+                  layout-pinned
+                </span>
+              )}
             </div>
           </div>
         )}
