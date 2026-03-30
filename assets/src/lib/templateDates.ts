@@ -9,6 +9,6 @@ export function computePastDates(
   freezeToday: boolean,
 ): string[] {
   return days
-    .filter(d => d.date < today || (freezeToday && d.date === today))
-    .map(d => d.date)
+    .filter((d) => d.date < today || (freezeToday && d.date === today))
+    .map((d) => d.date);
 }
