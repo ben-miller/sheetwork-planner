@@ -85,6 +85,7 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       "except_tags" => routine.except_tags || [],
       "highlight" => routine.highlight || false,
       "important" => routine.important || false,
+      "new_column" => routine.new_column || false,
       "tasks" => Enum.map(routine.tasks || [], &serialize_task/1)
     }
   end
@@ -136,7 +137,7 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
   end
 
   defp deserialize_routine(m, index) do
-    kind = parse_kind(m["kind"], [:routine, :hint_block, :delimiter], :routine)
+    kind = parse_kind(m["kind"], [:routine, :hint_block, :delimiter, :core_habits], :routine)
 
     %Routine{
       id: m["id"],
@@ -147,12 +148,13 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       except_tags: m["except_tags"] || [],
       highlight: m["highlight"] || false,
       important: m["important"] || false,
+      new_column: m["new_column"] || false,
       tasks: Enum.map(m["tasks"] || [], &deserialize_task/1)
     }
   end
 
   defp deserialize_task(m) do
-    kind = parse_kind(m["kind"], [:item, :hint, :separator, :spacer, :slot, :routine, :hint_block, :delimiter], :item)
+    kind = parse_kind(m["kind"], [:item, :hint, :separator, :spacer, :slot, :routine, :hint_block, :delimiter, :core_habits], :item)
     children = Enum.map(m["children"] || [], &deserialize_task/1)
 
     %Task{
