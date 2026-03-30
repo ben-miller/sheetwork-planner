@@ -80,7 +80,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
 
     routines =
       day.schedule.routines
-      |> Enum.reject(&(&1.name == "Core Habits"))
+      |> Enum.reject(&(&1.kind == :core_habits))
       |> Enum.filter(&matches_tags?(&1, day_tag_names))
       |> Enum.map(fn routine ->
         all_tasks = routine_tasks(routine)

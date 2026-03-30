@@ -95,7 +95,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       Sheetwork.PdfWorker.rerender_and_notify()
       broadcast_template_changed()
       serialized =
-        if updated_task.text == "Core Habits" do
+        if updated_task.kind == :core_habits do
           serialize_core_habits_routine(updated_task)
         else
           serialize_routine(updated_task, container_id)
@@ -153,21 +153,19 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   # Translate a 1-based visible position (Core Habits excluded) to a
   # 1-based absolute position among all root tasks (as used by move_and_reorder).
   defp visible_to_absolute_position(%Task{id: task_id, container_id: container_id}, visible_pos) do
-    excluded = ["Core Habits"]
-
     others =
       Repo.all(
         from t in Task,
           where: t.container_id == ^container_id and is_nil(t.parent_id) and t.id != ^task_id,
           order_by: t.order_key,
-          select: %{text: t.text}
+          select: %{kind: t.kind}
       )
 
-    # Build a list of 1-based absolute positions for each visible (non-excluded) task in others.
+    # Build a list of 1-based absolute positions for each visible (non-core_habits) task in others.
     visible_abs_positions =
       others
       |> Enum.with_index(1)
-      |> Enum.reject(fn {t, _} -> t.text in excluded end)
+      |> Enum.reject(fn {t, _} -> t.kind == :core_habits end)
       |> Enum.map(fn {_, abs} -> abs end)
 
     case Enum.at(visible_abs_positions, visible_pos - 1) do
@@ -182,7 +180,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       date = Date.from_iso8601!(date_str)
       routines =
         TemplateRoutines.load_for_date(date)
-        |> Enum.reject(&(&1.name == "Core Habits"))
+        |> Enum.reject(&(&1.kind == :core_habits))
       serialized = Enum.map(routines, &serialize_routine_from_struct/1)
       {date_str, serialized}
     end)
@@ -208,11 +206,11 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
           template.container.tasks
           |> Enum.filter(&is_nil(&1.parent_id))
 
-        core_habits_task = Enum.find(all_roots, &(&1.text == "Core Habits"))
+        core_habits_task = Enum.find(all_roots, &(&1.kind == :core_habits))
 
         root_tasks =
           all_roots
-          |> Enum.reject(&(&1.text == "Core Habits"))
+          |> Enum.reject(&(&1.kind == :core_habits))
           |> Enum.sort_by(& &1.order_key)
 
         {template, container_id, root_tasks, core_habits_task}

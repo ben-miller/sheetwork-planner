@@ -5,7 +5,7 @@ defmodule Sheetwork.Schema.Task do
   alias Sheetwork.Schema.{Container, SlotTrack}
 
   schema "tasks" do
-    field :kind,      Ecto.Enum, values: [:item, :hint, :separator, :spacer, :slot, :routine, :hint_block, :delimiter]
+    field :kind,      Ecto.Enum, values: [:item, :hint, :separator, :spacer, :slot, :routine, :hint_block, :delimiter, :core_habits]
     field :text,      :string
     field :order_key, :string
 

@@ -73,7 +73,7 @@ defmodule Sheetwork.Scheduling do
     filtered_routines =
       day.schedule.routines
       |> Enum.sort_by(& &1.position)
-      |> Enum.reject(&(&1.name == "Core Habits"))
+      |> Enum.reject(&(&1.kind == :core_habits))
       |> Enum.filter(&matches_tags?(&1, day_tag_set))
 
     tag_filtered_tasks =
@@ -89,7 +89,7 @@ defmodule Sheetwork.Scheduling do
     all_routines =
       day.schedule.routines
       |> Enum.sort_by(& &1.position)
-      |> Enum.reject(&(&1.name == "Core Habits"))
+      |> Enum.reject(&(&1.kind == :core_habits))
 
     full_slot_order =
       Enum.flat_map(all_routines, &source_tasks/1)
@@ -305,7 +305,7 @@ defmodule Sheetwork.Scheduling do
   defp extract_core_habits([]), do: []
 
   defp extract_core_habits([first_day | _]) do
-    routine = Enum.find(first_day.schedule.routines, &(&1.name == "Core Habits"))
+    routine = Enum.find(first_day.schedule.routines, &(&1.kind == :core_habits))
 
     case routine do
       nil -> []

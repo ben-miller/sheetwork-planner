@@ -157,7 +157,7 @@ defmodule Sheetwork.SchedulingTest do
     end
 
     test "Core Habits routine excluded" do
-      core = make_routine(%{name: "Core Habits", position: 1})
+      core = make_routine(%{name: "Core Habits", kind: :core_habits, position: 1})
       other = make_routine(%{name: "Morning", position: 2})
       day = make_day(%{schedule: %DailySchedule{id: nil, routines: [core, other]}})
       rd = Scheduling.resolve_day(day)
@@ -611,7 +611,7 @@ defmodule Sheetwork.SchedulingTest do
     end
 
     test "Core Habits template routine excluded from resolved_routines" do
-      core = make_routine(%{name: "Core Habits", position: 0, tasks: [make_task(%{text: "Run", order_key: "0001"})]})
+      core = make_routine(%{name: "Core Habits", kind: :core_habits, position: 0, tasks: [make_task(%{text: "Run", order_key: "0001"})]})
       morning = make_routine(%{name: "Morning", position: 1, tasks: []})
       day = make_day(%{schedule: %DailySchedule{id: nil, routines: [core, morning]}})
 
@@ -667,7 +667,7 @@ defmodule Sheetwork.SchedulingTest do
 
     test "core_habits extracted from first day's Core Habits routine" do
       habit = make_task(%{text: "Meditate", order_key: "0001"})
-      core_routine = make_routine(%{name: "Core Habits", position: 1, tasks: [habit]})
+      core_routine = make_routine(%{name: "Core Habits", kind: :core_habits, position: 1, tasks: [habit]})
       other_routine = make_routine(%{name: "Morning", position: 2, tasks: []})
 
       d1 = make_day(%{date: ~D[2026-03-09],
@@ -684,7 +684,7 @@ defmodule Sheetwork.SchedulingTest do
     test "core_habits extracted from first day after date sort" do
       # d2 has earlier date — should be first after sort
       habit = make_task(%{text: "Run", order_key: "0001"})
-      core_routine = make_routine(%{name: "Core Habits", position: 1, tasks: [habit]})
+      core_routine = make_routine(%{name: "Core Habits", kind: :core_habits, position: 1, tasks: [habit]})
       d_later = make_day(%{date: ~D[2026-03-10], schedule: %DailySchedule{id: nil, routines: []}})
       d_first = make_day(%{date: ~D[2026-03-09],
         schedule: %DailySchedule{id: nil, routines: [core_routine]}})

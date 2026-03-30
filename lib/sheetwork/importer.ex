@@ -237,7 +237,7 @@ defmodule Sheetwork.Importer do
 
   defp maybe_add_core_habits_routine(acc, items, tag_map) do
     tasks = build_tasks(items, tag_map)
-    acc ++ [%Routine{position: 0, name: "Core Habits", kind: :routine, only_tags: [], except_tags: [], tasks: tasks}]
+    acc ++ [%Routine{position: 0, name: "Core Habits", kind: :core_habits, only_tags: [], except_tags: [], tasks: tasks}]
   end
 
   defp add_daily_routines(acc, routines_raw, tag_map) do
