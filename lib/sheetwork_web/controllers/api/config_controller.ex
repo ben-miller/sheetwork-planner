@@ -91,6 +91,7 @@ defmodule SheetworkWeb.Api.ConfigController do
       Enum.each(track_ids, &Sheetwork.Importer.ensure_insertion_containers_for_track/1)
 
       Sheetwork.PdfWorker.invalidate_weekly_cache()
+      Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "config"})
       json(conn, %{ok: true})
     end
   end
@@ -110,6 +111,7 @@ defmodule SheetworkWeb.Api.ConfigController do
           Repo.delete_all(from st in SlotTrack, where: st.id == ^track.id)
         end)
         Sheetwork.PdfWorker.invalidate_weekly_cache()
+        Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "config"})
         json(conn, %{ok: true})
     end
   end

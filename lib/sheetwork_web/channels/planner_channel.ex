@@ -32,7 +32,7 @@ defmodule SheetworkWeb.PlannerChannel do
   # Push updated week data when the template or this week changes externally
   @impl true
   def handle_info(%{path: path}, socket) when is_binary(path) do
-    if path == socket.assigns.start_date or path == "template" do
+    if path == socket.assigns.start_date or path == "template" or path == "config" do
       week = WeekSerializer.load_week(socket.assigns.start_date)
       push(socket, "week_updated", %{week: WeekSerializer.week_json(week)})
     end

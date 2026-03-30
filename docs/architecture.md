@@ -127,6 +127,102 @@ Key operations in `resolve_day/2`:
 - Sorts `week_slots` by position
 - Extracts `core_habits` from the first (date-sorted) day's "Core Habits" routine
 
+## Scheduling Constraints & Planner Data Flow
+
+### Task constraint fields
+
+Tasks carry several fields that drive planner drag-and-drop and sidebar scheduling:
+
+| Field | Type | Purpose |
+|-------|------|---------|
+| `requires` | `string \| nil` | Boolean expression; must be satisfied by target slot's `offers` for a drop to be allowed. |
+| `satisfies` | `string[]` | Names of `SchedulingTarget` slots this task counts toward (sidebar scheduling counts). |
+| `applies` | `string[]` | Tags this task injects into the day's effective tag set when present in an insertion or day_tags container. Used to derive implicit day state (e.g. "in-kichijoji" applied by a location task). |
+| `prefers` | `string[]` | Soft-preference slot names; drives drag highlight but not enforcement. |
+
+`offers` lives on **`SlotTrack`**, not on tasks. It declares what a slot provides to
+tasks that `requires` something. Special value `"*"` in `offers` satisfies any
+`requires` expression unconditionally.
+
+### `requires` expression grammar
+
+Evaluated in `assets/src/lib/requiresExpr.ts` (`evaluateRequires(expr, offers)`).
+Pure frontend — no backend evaluation.
+
+```
+expr := or
+or   := and ('OR' and)*
+and  := not ('AND' not)*
+not  := 'NOT' atom | atom
+atom := '(' expr ')' | tag
+```
+
+Tags are `[a-z0-9-]+` matched against the slot's `offers` array (case-sensitive).
+`AND`/`OR`/`NOT` keywords are case-insensitive. `"*"` in `offers` short-circuits
+the whole expression to `true`.
+
+`tryEvaluateRequires` is the permissive wrapper — returns `true` on parse error
+(permissive by design so typos don't break the UI).
+
+Evaluated in three places:
+- **During drag** (`WeekColumnsPage.tsx`): every visible slot gets `isHighlighted` /
+  `isExcluded` recomputed as the dragged item moves.
+- **`onDragOver` / `onDragEnd`**: gates whether a cross-slot move is committed.
+- **Item render**: `error` prop on `SortableTaskItem` flags a misplaced item
+  (item is already in a slot that doesn't satisfy its `requires`).
+
+### `slot_registry` data flow
+
+```
+slot_tracks table (DB)
+  └─ WeekSerializer.week_json/1         (lib/sheetwork_web/week_serializer.ex)
+       SELECT * FROM slot_tracks
+       → slot_registry = %{name => %{label, scope, offers}}
+       → embedded in week JSON as week.slot_registry
+  └─ Frontend: week.slot_registry       (Week type, assets/src/types/index.ts)
+       → buildCols(week, nextWeek, week.slot_registry)
+         runs on every `week_updated` push   (WeekColumnsPage.tsx)
+  └─ Per day-scoped slot:
+       slot.offers = [
+         ...slotRegistry[name].offers,   // slot-track level — e.g. ["morning"] or ["*"]
+         ...IMPLICIT_DAY_TAGS[dow],       // hardcoded by day-of-week, e.g. ["mon","weekday"]
+         ...day.day_offers                // per-day additions via DayTagsModal
+       ]
+```
+
+`slot.offers` is baked in at `buildCols` time and only refreshes on the next
+`week_updated` push or page reload. Mutations that change `slot_registry` or
+`day_offers` must trigger a push for the planner to reflect them immediately.
+
+Inbox and Next Week columns have `offers: ["*"]` hardcoded — they always accept
+any task.
+
+### `day.day_offers`
+
+Per-day additional offers stored on the `days` table (`{:array, :string}`). Edited
+via the DayTagsModal Offers picker. Merged into every day-scoped slot's `offers`
+at `buildCols` time. Distinct from `IMPLICIT_DAY_TAGS` (those are derived from
+`day_of_week` in `DayTagsModal.tsx` and always present regardless of `day_offers`).
+
+### PubSub live-update contract
+
+Topic: `"worksheets:changed"`. `PlannerChannel` subscribes on join
+(`lib/sheetwork_web/channels/planner_channel.ex`). On receiving a message it checks
+the `path` and, if relevant, pushes a fresh `week_updated` to the client.
+
+| path value         | trigger                                                |
+|--------------------|--------------------------------------------------------|
+| ISO date string    | any planner mutation for that week                     |
+| `"template"`       | routine template mutated                               |
+| `"config"`         | slot_registry or other global config changed           |
+
+Separate topic `"pdf:invalidated"` is for PDF preview refresh only (handled by
+`WorksheetLive`, not `PlannerChannel`).
+
+`PdfWorker.invalidate_weekly_cache/0` clears the PDF ETS + Postgres cache but does
+**not** broadcast on `"worksheets:changed"` — callers that also need a planner push
+must broadcast separately.
+
 ## Elixir → Rust Boundary
 
 `Sheetwork.Pdf.render(doc)` serializes `doc.data` to JSON and passes it to the NIF.
