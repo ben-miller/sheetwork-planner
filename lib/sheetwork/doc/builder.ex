@@ -178,11 +178,12 @@ defmodule Sheetwork.Doc.Builder do
         end
       end)
 
+    layout = if MapSet.member?(rd.tag_set, "flow-cram"), do: "flow-cram", else: "flow"
+
     checklist_section = %{
-      "layout" => "flow",
+      "layout" => layout,
       "num_cols" => 3,
-      "items" => filtered_items,
-      "cram" => MapSet.member?(rd.tag_set, "cram-columns")
+      "items" => filtered_items
     }
 
     # agenda_items already computed by Scheduling; convert to string-keyed maps
