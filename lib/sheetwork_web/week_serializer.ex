@@ -23,10 +23,7 @@ defmodule SheetworkWeb.WeekSerializer do
       days: [
         :tags,
         day_tags_container: [tasks: :children],
-        insertion_containers: [:slot_track, tasks: :children],
-        schedule: [
-          routines: [container: [tasks: [:children, :slot_track]]]
-        ]
+        insertion_containers: [:slot_track, tasks: :children]
       ]
     ])
   end
@@ -39,10 +36,7 @@ defmodule SheetworkWeb.WeekSerializer do
       days: [
         :tags,
         day_tags_container: [tasks: :children],
-        insertion_containers: [:slot_track, tasks: :children],
-        schedule: [
-          routines: [container: [tasks: [:children, :slot_track]]]
-        ]
+        insertion_containers: [:slot_track, tasks: :children]
       ]
     ])
   end
@@ -186,21 +180,11 @@ defmodule SheetworkWeb.WeekSerializer do
 
   defp normalize_week_with_dates(week) do
     {days, _cache} = Enum.map_reduce(week.days, %{}, fn day, cache ->
-      if has_db_routines?(day) do
-        routines = Enum.map(day.schedule.routines, &with_root_tasks/1)
-        schedule = day.schedule || %{routines: []}
-        insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
-        day_tags_container = with_root_tasks(day.day_tags_container)
-        normalized = %{day | schedule: %{schedule | routines: routines}, insertion_containers: insertion_containers, day_tags_container: day_tags_container}
-        {normalized, cache}
-      else
-        {template, new_cache} = cached_load_for_date(day.date, cache)
-        schedule = day.schedule || %{routines: []}
-        insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
-        day_tags_container = with_root_tasks(day.day_tags_container)
-        normalized = %{day | schedule: %{schedule | routines: template}, insertion_containers: insertion_containers, day_tags_container: day_tags_container}
-        {normalized, new_cache}
-      end
+      {template, new_cache} = cached_load_for_date(day.date, cache)
+      insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
+      day_tags_container = with_root_tasks(day.day_tags_container)
+      normalized = %{day | schedule: %{routines: template}, insertion_containers: insertion_containers, day_tags_container: day_tags_container}
+      {normalized, new_cache}
     end)
 
     week_slot_containers = (week.week_slot_containers || []) |> Enum.map(&with_root_tasks/1)
@@ -214,14 +198,6 @@ defmodule SheetworkWeb.WeekSerializer do
       :error ->
         routines = TemplateRoutines.load_for_date(date)
         {routines, Map.put(cache, date, routines)}
-    end
-  end
-
-  defp has_db_routines?(day) do
-    case day.schedule do
-      nil -> false
-      %Ecto.Association.NotLoaded{} -> false
-      schedule -> schedule.routines != []
     end
   end
 

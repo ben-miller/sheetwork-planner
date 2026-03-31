@@ -367,4 +367,57 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       refute Map.has_key?(monday, "day_items")
     end
   end
+
+  describe "normalize_week/2" do
+    setup do
+      seed_template([
+        {:routine, "Morning", [{:item, %{text: "Stretch"}}], []},
+        {:hint_block, "Ideas", [{:hint, %{text: "Read"}}], []}
+      ])
+      :ok
+    end
+
+    test "day with no pre-set schedule falls back to template_routines arg" do
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+      week = Sheetwork.Repo.get!(Sheetwork.Schema.Week, saved.id)
+             |> Sheetwork.Repo.preload([
+               week_slot_containers: [:slot_track, tasks: :children],
+               days: [:tags, insertion_containers: [:slot_track, tasks: :children], day_tags_container: [tasks: :children]]
+             ])
+
+      # Pass explicit template routines — days have no pre-set schedule (virtual field is nil)
+      template = Sheetwork.TemplateRoutines.load_for_date(~D[2026-01-05])
+      normalized = Builder.normalize_week(week, template)
+
+      monday = hd(normalized.days)
+      assert monday.schedule.routines != [],
+             "expected template routines to be set on day with no pre-set schedule"
+      assert Enum.any?(monday.schedule.routines, &(&1.name == "Morning"))
+    end
+
+    test "day with pre-set schedule preserves its routines over template_routines arg" do
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+      week = Sheetwork.Repo.get!(Sheetwork.Schema.Week, saved.id)
+             |> Sheetwork.Repo.preload([
+               week_slot_containers: [:slot_track, tasks: :children],
+               days: [:tags, insertion_containers: [:slot_track, tasks: :children], day_tags_container: [tasks: :children]]
+             ])
+
+      custom_routine = %Sheetwork.Schema.Routine{position: 1, name: "Custom", kind: :routine, tasks: [], only_tags: [], except_tags: []}
+
+      # Pre-set schedule on first day
+      [first | rest] = week.days
+      week_with_schedule = %{week | days: [%{first | schedule: %{routines: [custom_routine]}} | rest]}
+
+      # Even passing a different template, the pre-set schedule should be preserved
+      other_template = [%Sheetwork.Schema.Routine{position: 1, name: "Other", kind: :routine, tasks: [], only_tags: [], except_tags: []}]
+      normalized = Builder.normalize_week(week_with_schedule, other_template)
+
+      monday = hd(normalized.days)
+      assert Enum.any?(monday.schedule.routines, &(&1.name == "Custom")),
+             "expected pre-set routine to be preserved"
+      refute Enum.any?(monday.schedule.routines, &(&1.name == "Other")),
+             "expected template_routines arg to be ignored when schedule is pre-set"
+    end
+  end
 end

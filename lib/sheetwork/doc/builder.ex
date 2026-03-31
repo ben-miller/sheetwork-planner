@@ -16,7 +16,7 @@ defmodule Sheetwork.Doc.Builder do
   alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Scheduling.ResolvedDay
-  alias Sheetwork.Schema.{Week, Day, DailySchedule, Routine, Task, Tag, ReflectionPrompt}
+  alias Sheetwork.Schema.{Week, Day, Routine, Task, Tag, ReflectionPrompt}
 
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
   @day_names_short ~w[Mon Tue Wed Thu Fri Sat Sun]
@@ -84,10 +84,7 @@ defmodule Sheetwork.Doc.Builder do
         days: [
           :tags,
           day_tags_container: [tasks: :children],
-          insertion_containers: [:slot_track, tasks: :children],
-          schedule: [
-            routines: [container: [tasks: :children]]
-          ]
+          insertion_containers: [:slot_track, tasks: :children]
         ]
       ])
 
@@ -359,15 +356,14 @@ defmodule Sheetwork.Doc.Builder do
   @doc "Normalize a preloaded `%Week{}` for use with `Sheetwork.Scheduling.resolve_week/1`."
   def normalize_week(week, template_routines \\ []) do
     days = Enum.map(week.days, fn day ->
+      # Preserve pre-built routines (in-memory/from_data path); fall back to template_routines.
       routines =
         case day.schedule do
-          %{routines: [_ | _] = rs} -> Enum.map(rs, &with_root_tasks/1)
+          %{routines: [_ | _] = rs} -> rs
           _ -> template_routines
         end
-
-      schedule = day.schedule || %{routines: []}
       insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
-      %{day | schedule: %{schedule | routines: routines}, insertion_containers: insertion_containers}
+      %{day | schedule: %{routines: routines}, insertion_containers: insertion_containers}
     end)
 
     reflection_prompts =
@@ -389,21 +385,10 @@ defmodule Sheetwork.Doc.Builder do
       end
 
     {days, _cache} = Enum.map_reduce(week.days, %{}, fn day, cache ->
-      case day.schedule do
-        %{routines: [_ | _] = rs} ->
-          routines = Enum.map(rs, &with_root_tasks/1)
-          schedule = day.schedule || %{routines: []}
-          insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
-          normalized = %{day | schedule: %{schedule | routines: routines}, insertion_containers: insertion_containers}
-          {normalized, cache}
-
-        _ ->
-          {template, new_cache} = cached_load_for_date(day.date, cache)
-          schedule = day.schedule || %{routines: []}
-          insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
-          normalized = %{day | schedule: %{schedule | routines: template}, insertion_containers: insertion_containers}
-          {normalized, new_cache}
-      end
+      {template, new_cache} = cached_load_for_date(day.date, cache)
+      insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
+      normalized = %{day | schedule: %{routines: template}, insertion_containers: insertion_containers}
+      {normalized, new_cache}
     end)
 
     week_slot_containers = (week.week_slot_containers || []) |> Enum.map(&with_root_tasks/1)
@@ -604,7 +589,7 @@ defmodule Sheetwork.Doc.Builder do
       |> Enum.with_index(1)
       |> Enum.map(fn {r, pos} -> %{r | position: pos} end)
 
-    %DailySchedule{routines: routines}
+    %{routines: routines}
   end
 
   defp parse_maybe_core_habits(acc, nil, _), do: acc

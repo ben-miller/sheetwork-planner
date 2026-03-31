@@ -60,17 +60,14 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   defp load_week(start_date) do
     Repo.get_by!(Week, start_date: start_date)
     |> Repo.preload([
-      :quote,
       week_slot_containers: [:slot_track, tasks: :children],
       reflection_prompts: [],
       days: [
         :tags,
-        insertion_containers: [:slot_track, tasks: :children],
-        schedule: [
-          routines: [container: [tasks: [:children, :slot_track]]]
-        ]
+        insertion_containers: [:slot_track, tasks: :children]
       ]
     ])
+    |> Builder.normalize_week()
   end
 
   # ── Tag-based schedule resolution ─────────────────────────────────────────────
