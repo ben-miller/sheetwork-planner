@@ -1,0 +1,9 @@
+# portree - Git Worktree Server Manager configuration
+# See: https://github.com/fairy-pitta/portree
+
+[services.phoenix]
+command = "mix phx.server"
+dir = ""
+port_range = { min = 4100, max = 4199 }
+proxy_port = 4000
+

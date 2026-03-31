@@ -48,3 +48,6 @@ npm-debug.log
 # Claude Code local files
 .claude/settings.local.json
 .claude/worktrees/
+
+# Portree runtime state
+.portree/
