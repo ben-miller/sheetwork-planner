@@ -7,7 +7,7 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.TaskMover
-  alias Sheetwork.Schema.{Day, Task, Tag, Week, Quote}
+  alias Sheetwork.Schema.{Day, Task, Tag, Week}
   alias SheetworkWeb.WeekSerializer
 
   @implicit_tags %{
@@ -112,12 +112,14 @@ defmodule SheetworkWeb.PlannerChannel do
     author = Map.get(payload, "author")
     week = Repo.get_by!(Week, start_date: Date.from_iso8601!(socket.assigns.start_date))
 
-    Repo.transaction(fn ->
-      Repo.delete_all(from q in Quote, where: q.week_id == ^week.id)
+    new_meta =
       if text && text != "" do
-        Repo.insert!(%Quote{week_id: week.id, text: text, author: author})
+        Map.put(week.meta || %{}, "quote", %{"text" => text, "author" => author})
+      else
+        Map.delete(week.meta || %{}, "quote")
       end
-    end)
+
+    week |> Ecto.Changeset.change(meta: new_meta) |> Repo.update!()
 
     broadcast_and_reply(socket)
   end

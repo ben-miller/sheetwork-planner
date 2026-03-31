@@ -11,8 +11,8 @@ defmodule Sheetwork.WeekFactory do
 
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
-    Week, Day, Container, Tag, Quote, ReflectionPrompt,
-    SlotTrack, DefaultDayTag, DefaultQuote
+    Week, Day, Container, Tag, ReflectionPrompt,
+    SlotTrack, DefaultDayTag, DefaultMeta
   }
 
   @reflection_prompts [
@@ -54,7 +54,8 @@ defmodule Sheetwork.WeekFactory do
        end) ++ (Map.values(default_tags) |> List.flatten()))
       |> Enum.uniq()
 
-    default_quote = Repo.one(DefaultQuote)
+    default_meta = Repo.one(DefaultMeta)
+    default_meta_data = (default_meta && default_meta.data) || %{}
 
     lock_key = :erlang.phash2(Date.to_iso8601(start_date))
 
@@ -69,8 +70,9 @@ defmodule Sheetwork.WeekFactory do
       end)
       |> Ecto.Multi.run(:week, fn _repo, _changes ->
         now = DateTime.utc_now() |> DateTime.truncate(:second)
-        attrs = %{start_date: start_date, end_date: end_date, config: %{},
+        attrs = %{start_date: start_date, end_date: end_date, config: %{}, meta: default_meta_data,
                   inserted_at: now, updated_at: now}
+        # meta is intentionally NOT in the on_conflict replace list — existing weeks keep their custom meta
         {_, [saved]} = Repo.insert_all(Week, [attrs],
           on_conflict: {:replace, [:end_date, :config, :updated_at]},
           conflict_target: [:start_date],
@@ -78,17 +80,8 @@ defmodule Sheetwork.WeekFactory do
         {:ok, saved}
       end)
       |> Ecto.Multi.run(:clear_week_data, fn _repo, %{week: saved_week} ->
-        Repo.delete_all(from q in Quote, where: q.week_id == ^saved_week.id)
         Repo.delete_all(from rp in ReflectionPrompt, where: rp.week_id == ^saved_week.id)
         {:ok, :ok}
-      end)
-      |> Ecto.Multi.run(:quote, fn _repo, %{week: saved_week} ->
-        case default_quote do
-          %DefaultQuote{text: text} when is_binary(text) and text != "" ->
-            Repo.insert(%Quote{week_id: saved_week.id, text: text, author: default_quote.author})
-          _ ->
-            {:ok, nil}
-        end
       end)
       |> Ecto.Multi.run(:reflection_prompts, fn _repo, %{week: saved_week} ->
         prompts = @reflection_prompts
@@ -114,8 +107,8 @@ defmodule Sheetwork.WeekFactory do
       |> Repo.transaction()
 
     case result do
-      {:ok, %{week: saved_week, quote: saved_quote, reflection_prompts: prompts, days: days}} ->
-        {:ok, %{saved_week | quote: saved_quote, reflection_prompts: prompts, days: days,
+      {:ok, %{week: saved_week, reflection_prompts: prompts, days: days}} ->
+        {:ok, %{saved_week | reflection_prompts: prompts, days: days,
                               week_slot_containers: []}}
       {:error, _step, reason, _changes} ->
         {:error, reason}

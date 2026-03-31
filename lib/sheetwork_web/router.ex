@@ -56,7 +56,6 @@ defmodule SheetworkWeb.Router do
 
     live_session :admin, on_mount: Backpex.InitAssigns do
       live_resources "/weeks", Admin.WeekLive
-      live_resources "/quotes", Admin.QuoteLive
       live_resources "/tags", Admin.TagLive
       live_resources "/days", Admin.DayLive
       live_resources "/slot-tracks", Admin.SlotTrackLive

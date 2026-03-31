@@ -18,7 +18,6 @@ defmodule SheetworkWeb.WeekSerializer do
   def load_week(%Date{} = start_date) do
     Repo.get_by!(Week, start_date: start_date)
     |> Repo.preload([
-      :quote,
       reflection_prompts: [],
       week_slot_containers: [:slot_track, tasks: :children],
       days: [
@@ -35,7 +34,6 @@ defmodule SheetworkWeb.WeekSerializer do
   def load_week_by_id(week_id) do
     Repo.get!(Week, week_id)
     |> Repo.preload([
-      :quote,
       reflection_prompts: [],
       week_slot_containers: [:slot_track, tasks: :children],
       days: [
@@ -78,9 +76,9 @@ defmodule SheetworkWeb.WeekSerializer do
       config: week.config,
       slot_registry: slot_registry,
       slot_targets: slot_targets,
-      quote: case week.quote do
-        nil -> nil
-        q -> %{text: q.text, author: q.author}
+      quote: case week.meta["quote"] do
+        %{"text" => text} = q -> %{text: text, author: q["author"]}
+        _ -> nil
       end,
       week_slots: Enum.map(resolved_week.week_slots, &week_slot_json/1),
       days: Enum.map(resolved_week.days, &day_json/1),

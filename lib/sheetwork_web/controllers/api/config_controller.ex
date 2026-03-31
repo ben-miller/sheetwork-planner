@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.ConfigController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{DefaultDayTag, DefaultQuote, Tag, SlotTrack, SchedulingTarget, AppSetting, Container, Task}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultMeta, Tag, SlotTrack, SchedulingTarget, AppSetting, Container, Task}
 
   def show(conn, _params) do
     rows = Repo.all(from d in DefaultDayTag, order_by: [d.day_of_week, d.tag_name])
@@ -17,15 +17,21 @@ defmodule SheetworkWeb.Api.ConfigController do
   end
 
   def show_quote(conn, _params) do
-    q = Repo.one(DefaultQuote) || %DefaultQuote{}
-    json(conn, %{default_quote: %{text: q.text, author: q.author}})
+    dm = Repo.one(DefaultMeta) || %DefaultMeta{}
+    q = (dm.data || %{})["quote"] || %{}
+    json(conn, %{default_quote: %{text: q["text"], author: q["author"]}})
   end
 
   def update_quote(conn, %{"text" => text} = params) do
     author = Map.get(params, "author")
     Repo.transaction(fn ->
-      Repo.delete_all(DefaultQuote)
-      Repo.insert!(%DefaultQuote{text: text, author: author})
+      dm = Repo.one(DefaultMeta)
+      new_data = ((dm && dm.data) || %{}) |> Map.put("quote", %{"text" => text, "author" => author})
+      if dm do
+        dm |> Ecto.Changeset.change(data: new_data) |> Repo.update!()
+      else
+        Repo.insert!(%DefaultMeta{data: new_data})
+      end
     end)
     json(conn, %{ok: true})
   end

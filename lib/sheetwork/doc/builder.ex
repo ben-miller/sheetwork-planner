@@ -16,7 +16,7 @@ defmodule Sheetwork.Doc.Builder do
   alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Scheduling.ResolvedDay
-  alias Sheetwork.Schema.{Week, Day, DailySchedule, Routine, Task, Quote, Tag, ReflectionPrompt}
+  alias Sheetwork.Schema.{Week, Day, DailySchedule, Routine, Task, Tag, ReflectionPrompt}
 
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
   @day_names_short ~w[Mon Tue Wed Thu Fri Sat Sun]
@@ -79,7 +79,6 @@ defmodule Sheetwork.Doc.Builder do
     week =
       Repo.get!(Week, week_id)
       |> Repo.preload([
-        :quote,
         week_slot_containers: [:slot_track, tasks: :children],
         reflection_prompts: [],
         days: [
@@ -325,11 +324,11 @@ defmodule Sheetwork.Doc.Builder do
   defp task_to_raw_map(%Task{kind: :separator, text: text}), do: "--- #{text} ---"
   defp task_to_raw_map(%Task{text: text}), do: text
 
-  defp maybe_put_quote(data, %Week{quote: nil}), do: data
-  defp maybe_put_quote(data, %Week{quote: %Ecto.Association.NotLoaded{}}), do: data
-
-  defp maybe_put_quote(data, %Week{quote: %Quote{text: text, author: author}}) do
-    Map.put(data, "quote", %{"text" => text, "author" => author})
+  defp maybe_put_quote(data, %Week{meta: meta}) do
+    case meta["quote"] do
+      %{"text" => text} = q -> Map.put(data, "quote", %{"text" => text, "author" => q["author"]})
+      _ -> data
+    end
   end
 
   # ── Normalization (Ecto boundary) ────────────────────────────────────────────
@@ -486,10 +485,10 @@ defmodule Sheetwork.Doc.Builder do
 
     days = Enum.map(dates, fn date -> parse_build_day(date, data, day_config, tag_map) end)
 
-    quote_val =
+    meta =
       case {get_in(data, ["quote", "text"]), get_in(data, ["quote", "author"])} do
-        {nil, nil} -> nil
-        {text, author} -> %Quote{text: text, author: author}
+        {nil, nil} -> %{}
+        {text, author} -> %{"quote" => %{"text" => text, "author" => author}}
       end
 
     reflection_prompts = parse_build_reflection_prompts(data["reflection_items"] || [], tag_map)
@@ -497,7 +496,7 @@ defmodule Sheetwork.Doc.Builder do
     %Week{
       start_date: List.first(dates),
       end_date:   List.last(dates),
-      quote:      quote_val,
+      meta:       meta,
       config:     %{},
       days:       days,
       reflection_prompts: reflection_prompts,

@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.WeekController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{Week, Quote}
+  alias Sheetwork.Schema.Week
   alias SheetworkWeb.WeekSerializer
 
   def index(conn, _params) do
@@ -97,10 +97,13 @@ defmodule SheetworkWeb.Api.WeekController do
     author = Map.get(params, "author")
     with {:ok, date} <- Date.from_iso8601(start_date_str),
          %Week{} = week <- Repo.get_by(Week, start_date: date) do
-      Repo.transaction(fn ->
-        Repo.delete_all(from q in Quote, where: q.week_id == ^week.id)
-        if text && text != "", do: Repo.insert!(%Quote{week_id: week.id, text: text, author: author})
-      end)
+      new_meta =
+        if text && text != "" do
+          Map.put(week.meta || %{}, "quote", %{"text" => text, "author" => author})
+        else
+          Map.delete(week.meta || %{}, "quote")
+        end
+      week |> Ecto.Changeset.change(meta: new_meta) |> Repo.update!()
       Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: start_date_str})
       json(conn, %{ok: true})
     else
