@@ -12,6 +12,7 @@ export default defineConfig(({ command }) => ({
   build: {
     outDir: '../priv/static/app',
     emptyOutDir: true,
+    minify: false,
   },
 
   test: {

@@ -223,6 +223,51 @@ Separate topic `"pdf:invalidated"` is for PDF preview refresh only (handled by
 **not** broadcast on `"worksheets:changed"` — callers that also need a planner push
 must broadcast separately.
 
+## Drag-and-Drop (`WeekColumnsPage.tsx`)
+
+Uses `@dnd-kit/core` + `@dnd-kit/sortable` with a multi-container setup (one
+`SortableContext` per slot).
+
+### State model
+
+`cols: DayCol[]` is the single source of truth. It is mutated directly in
+`onDragOver` as the user drags — no separate "projection" or "display" state. The
+drag overlay is a `DragOverlay` clone; the original item renders as a placeholder
+inside the slot to show the gap.
+
+### Drop position rule
+
+**The drop position is always `arrayMove(items, activeIdx, overIdx)`** — exactly
+what dnd-kit uses internally to show the visual gap. `over.id` from dnd-kit tells
+you which item the active item is currently sitting on; `arrayMove` to that index
+is the correct commit. No pointer-Y or midpoint math.
+
+### `onDragOver` vs `onDragEnd` responsibilities
+
+- **`onDragOver`**: mutates `cols` to track gap position. Handles cross-slot moves
+  (removes item from source, inserts at `overIndex` in destination) and within-slot
+  moves that have already crossed slots (direct `arrayMove`).
+- **`onDragEnd`**: commits `position: finalIdx + 1` to the server via `move_task`.
+  For within-slot origin-slot drops (item never left its original slot), `onDragOver`
+  can't mutate `cols` without triggering a dnd-kit remeasure loop, so `onDragEnd`
+  reads `over.id` directly and does one final `arrayMove` before committing.
+
+### Collision detection
+
+Custom `collisionDetection` (module-level, see `collisionDetection` const): uses
+`pointerWithin` to find which slot the pointer is in, then `closestCenter` among
+items within that slot. Slot droppable IDs are tracked in a module-level `slotIds`
+Set populated by `registerSlotId` on each `DroppableSlot` render.
+
+### Debug logging
+
+Add `?debug` to the URL to activate:
+- `console.log` is relayed to the Phoenix terminal via the planner channel (`[fe]` lines).
+- Each drag logs: drag start, every `onDragOver` collision, every gap mutation, and
+  the final drop commit.
+- `?debug=verbose` adds extra detail (currently reserved for future use).
+- `tmp/fe_debug.log` accumulates all drag logs for offline inspection.
+
 ## Elixir → Rust Boundary
 
 `Sheetwork.Pdf.render(doc)` serializes `doc.data` to JSON and passes it to the NIF.

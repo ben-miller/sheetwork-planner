@@ -26,6 +26,7 @@ import { useParams } from "react-router-dom";
 import { fetchAllTags } from "../api/config";
 import {
   dndDebug,
+  dndVerbose,
   joinPlannerChannel,
   type PlannerPush,
 } from "../api/planner_channel";
@@ -44,20 +45,15 @@ import {
 import { WeekDayColumn } from "../components/WeekDayColumn";
 import WeekLayout from "../components/WeekLayout";
 import { evaluateRequires, tryEvaluateRequires } from "../lib/requiresExpr";
+import {
+  asItemId,
+  asSlotId,
+  type ItemId,
+  type SlotId,
+} from "../lib/dndProjection";
 import type { SlotTrackCfg, Week } from "../types";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
-
-// ── Branded ID types ──────────────────────────────────────────────────────────
-// SlotId  = "<name>:<dayId>"          e.g. "main_tasks:5101"
-// ItemId  = "<slotId>:<order_key>"    e.g. "main_tasks:5101:000004"
-// active.id is always ItemId; over.id is SlotId | ItemId.
-
-type SlotId = string & { readonly _brand: "SlotId" };
-type ItemId = string & { readonly _brand: "ItemId" };
-
-const asSlotId = (s: string): SlotId => s as SlotId;
-const asItemId = (s: string): ItemId => s as ItemId;
 
 // ── Domain types ──────────────────────────────────────────────────────────────
 
@@ -1084,7 +1080,16 @@ export default function WeekColumnsPage() {
 
   useEffect(() => {
     if (!week) return;
-    setCols(buildCols(week, nextWeek, week.slot_registry ?? {}));
+    const next = buildCols(week, nextWeek, week.slot_registry ?? {});
+    if (dndDebug()) {
+      const lines = next.flatMap((col) =>
+        col.slots.flatMap((slot) =>
+          slot.items.map((it) => `  ${it.id}  "${it.text}"`),
+        ),
+      );
+      console.log(`[cards]\n${lines.join("\n")}`);
+    }
+    setCols(next);
   }, [week, nextWeek]);
 
   const sensors = useSensors(
@@ -1113,6 +1118,7 @@ export default function WeekColumnsPage() {
     const found = findSlotForItem(activeId);
     setActiveItem(found?.slot.items.find((it) => it.id === activeId) ?? null);
     setDragSourceSlotId(found?.slot.id ?? null);
+    if (dndDebug()) console.log(`=== drag start: "${found?.slot.items.find((it) => it.id === activeId)?.text}" ===`);
   }
 
   function onDragOver({ active, over }: DragOverEvent) {
@@ -1122,57 +1128,56 @@ export default function WeekColumnsPage() {
     const origSrcSlotId = dragSourceSlotIdRef.current;
 
     const src = findSlotForItem(activeId);
-    if (!src) return;
+    if (!src) { if (dndDebug()) console.log(`dragOver: src not found for ${activeId}`); return; }
 
-    // over.id is either a SlotId (droppable container) or an ItemId (sortable item)
     const dst =
-      findSlotById(asSlotId(overRawId)) ??
-      findSlotForItem(asItemId(overRawId));
-    if (!dst) return;
+      findSlotById(asSlotId(overRawId)) ?? findSlotForItem(asItemId(overRawId));
+    if (!dst) { if (dndDebug()) console.log(`dragOver: dst not found for over=${overRawId}`); return; }
 
-    // Insert after over item if pointer is past the over item's midpoint.
+    const translated = active.rect.current.translated;
+    const activeCenter = translated
+      ? translated.top + translated.height / 2
+      : pointerYRef.current;
     const isBelowOverItem =
-      !!over.rect && pointerYRef.current > over.rect.top + over.rect.height / 2;
+      !!over.rect && activeCenter > over.rect.top + over.rect.height / 2;
+
+    const overItemText = dst.slot.items.find((it) => it.id === overRawId)?.text ?? overRawId;
+    if (dndDebug()) console.log(`dragOver: active="${activeItemRef.current?.text}" over="${overItemText}" belowMid=${isBelowOverItem} activeCenter=${Math.round(activeCenter)} rectMid=${over.rect ? Math.round(over.rect.top + over.rect.height / 2) : null}`);
 
     if (src.slot.id === dst.slot.id) {
-      // Within-slot repositioning — only needed after a cross-slot move.
-      // Pure within-source-slot movement is handled by onDragEnd.
       if (src.slot.id === origSrcSlotId) return;
-
       const overId = asItemId(overRawId);
       const overIndex = src.slot.items.findIndex((it) => it.id === overId);
       if (overIndex < 0) return;
       const currentIndex = src.slot.items.findIndex((it) => it.id === activeId);
       if (currentIndex < 0) return;
-      const newIndex = overIndex + (isBelowOverItem ? 1 : 0);
-      const adjustedIndex = newIndex > currentIndex ? newIndex - 1 : newIndex;
-      if (adjustedIndex === currentIndex) return;
+      if (overIndex === currentIndex) return;
 
+      if (dndDebug()) console.log(`gap within-slot: "${activeItemRef.current?.text}" [${currentIndex}→${overIndex}] over="${src.slot.items[overIndex]?.text}"(${overIndex})`);
       setCols((prev) =>
         prev.map((col) => ({
           ...col,
           slots: col.slots.map((slot) => {
             if (slot.id !== src.slot.id) return slot;
-            return { ...slot, items: arrayMove(slot.items, currentIndex, adjustedIndex) };
+            return { ...slot, items: arrayMove(slot.items, currentIndex, overIndex) };
           }),
         })),
       );
       return;
     }
 
-    if (
-      activeItemRef.current &&
-      !tryEvaluateRequires(activeItemRef.current.requires, dst.slot.offers)
-    )
+    if (activeItemRef.current && !tryEvaluateRequires(activeItemRef.current.requires, dst.slot.offers)) {
+      if (dndDebug()) console.log(`dragOver: requires="${activeItemRef.current.requires}" blocked by dst offers=${JSON.stringify(dst.slot.offers)}`);
       return;
+    }
 
     const item = src.slot.items.find((it) => it.id === activeId);
     if (!item) return;
     const overId = asItemId(overRawId);
     const overIndex = dst.slot.items.findIndex((it) => it.id === overId);
-    const newIndex =
-      overIndex >= 0 ? overIndex + (isBelowOverItem ? 1 : 0) : dst.slot.items.length;
+    const newIndex = overIndex >= 0 ? overIndex : dst.slot.items.length;
 
+    if (dndDebug()) console.log(`gap cross-slot: "${activeItemRef.current?.text}" ${src.slot.id}→${dst.slot.id}[${newIndex}] over="${dst.slot.items[overIndex]?.text ?? overRawId}"`);
     setCols((prev) =>
       prev.map((col) => ({
         ...col,
@@ -1195,101 +1200,51 @@ export default function WeekColumnsPage() {
     const srcSlotId = dragSourceSlotIdRef.current;
     setActiveItem(null);
     setDragSourceSlotId(null);
+    if (!currentItem) return;
 
-    const log = (msg: string) => {
-      if (dndDebug()) pushRef.current?.("log", { msg });
-    };
-
-    if (!currentItem) {
-      log("no currentItem");
-      return;
-    }
     const activeId = asItemId(String(active.id));
-    const overId = over ? asItemId(String(over.id)) : null;
 
-    // Find where the item actually is now (colsRef is always current)
+    // onDragOver has already positioned the item correctly in cols.
+    // Just find where it ended up and commit.
     let finalSlot: Slot | null = null;
     let finalIdx = -1;
     for (const col of colsRef.current) {
       for (const slot of col.slots) {
         const idx = slot.items.findIndex((it) => it.id === activeId);
-        if (idx !== -1) {
-          finalSlot = slot;
-          finalIdx = idx;
-          break;
-        }
+        if (idx !== -1) { finalSlot = slot; finalIdx = idx; break; }
       }
       if (finalSlot) break;
     }
-    if (!finalSlot) {
-      log(`item not found in colsRef: ${activeId}`);
-      return;
-    }
-    if (!finalSlot.containerId) {
-      log(`no containerId: ${finalSlot.id}`);
-      return;
-    }
-    log(
-      `finalSlot=${finalSlot.id} src=${srcSlotId} idx=${finalIdx} taskId=${currentItem.taskId}`,
-    );
+    if (!finalSlot?.containerId) return;
 
-    if (finalSlot.id !== srcSlotId) {
-      // Cross-slot: apply final position correction in case onDragOver didn't
-      // fire for the last pointer movement before drop.
-      let commitIdx = finalIdx;
-      if (over && overId) {
-        const overIdxAtEnd = finalSlot.items.findIndex((it) => it.id === overId);
-        if (overIdxAtEnd >= 0 && over.rect) {
-          const isBelowAtDrop = pointerYRef.current > over.rect.top + over.rect.height / 2;
-          const targetIdx = overIdxAtEnd + (isBelowAtDrop ? 1 : 0);
-          const adjusted = targetIdx > finalIdx ? targetIdx - 1 : targetIdx;
-          if (adjusted !== finalIdx) {
-            setCols((prev) =>
-              prev.map((col) => ({
-                ...col,
-                slots: col.slots.map((slot) => {
-                  if (slot.id !== finalSlot!.id) return slot;
-                  return { ...slot, items: arrayMove(slot.items, finalIdx, adjusted) };
-                }),
-              })),
-            );
-            commitIdx = adjusted;
-          }
-        }
+    if (finalSlot.id === srcSlotId &&
+        !tryEvaluateRequires(currentItem.requires, finalSlot.offers)) return;
+
+    // For within-slot origin-slot moves: onDragOver never mutated cols, so
+    // Within-slot origin-slot: onDragOver returned early (mutating cols here would
+    // trigger a dnd-kit remeasure loop). finalIdx = original position. Use over.id
+    // → arrayMove, which is exactly how dnd-kit computes its visual gap.
+    let commitIdx = finalIdx;
+    if (finalSlot.id === srcSlotId && over) {
+      const overId = asItemId(String(over.id));
+      const overIdx = finalSlot.items.findIndex((it) => it.id === overId);
+      if (overIdx >= 0 && overIdx !== finalIdx) {
+        commitIdx = overIdx;
+        setCols((prev) => prev.map((col) => ({
+          ...col,
+          slots: col.slots.map((slot) => {
+            if (slot.id !== finalSlot!.id) return slot;
+            return { ...slot, items: arrayMove(slot.items, finalIdx, overIdx) };
+          }),
+        })));
       }
-      log(`cross-slot pos=${commitIdx + 1}`);
-      pushRef.current?.("move_task", {
-        task_id: currentItem.taskId,
-        dst_container_id: finalSlot.containerId,
-        position: commitIdx + 1,
-      });
-      return;
     }
 
-    // Within-slot reorder — only possible if over is non-null
-    if (!over) {
-      log("within-slot drop with no over, skipping");
-      return;
-    }
-    if (!tryEvaluateRequires(currentItem.requires, finalSlot.offers)) return;
-    const overIdx = finalSlot.items.findIndex((it) => it.id === overId);
-    const endIdx = finalSlot.items.length - 1;
-    const newIdx = overIdx >= 0 ? overIdx : endIdx;
-    if (newIdx === finalIdx) return;
-    setCols((prev) =>
-      prev.map((col) => ({
-        ...col,
-        slots: col.slots.map((slot) => {
-          if (slot.id !== finalSlot.id) return slot;
-          return { ...slot, items: arrayMove(slot.items, finalIdx, newIdx) };
-        }),
-      })),
-    );
-    log(`within-slot pos=${newIdx + 1}`);
+    if (dndDebug()) console.log(`drop: "${currentItem.text}" → slot=${finalSlot.id} idx=${commitIdx} crossSlot=${finalSlot.id !== srcSlotId}`);
     pushRef.current?.("move_task", {
       task_id: currentItem.taskId,
       dst_container_id: finalSlot.containerId,
-      position: newIdx + 1,
+      position: commitIdx + 1,
     });
   }
 

@@ -15,7 +15,7 @@ config :sheetwork, SheetworkWeb.Endpoint,
   debug_errors: true,
   secret_key_base: "QrUNnnOUvEYYCB8wkuUTMkhqRVQ/OTnRK6Ok0P7jeOoFFcV+cVHzOd1LGLgYDcvZ",
   watchers: [
-    esbuild: {Esbuild, :install_and_run, [:sheetwork, ~w(--sourcemap=inline --watch)]},
+    esbuild: {Esbuild, :install_and_run, [:sheetwork, ~w(--sourcemap=inline --watch --define:process.env.NODE_ENV=\"development\")]},
     tailwind: {Tailwind, :install_and_run, [:sheetwork, ~w(--watch)]},
     npm: ["run", "watch", cd: Path.expand("../assets", __DIR__)]
   ]

@@ -22,10 +22,10 @@ defmodule SheetworkWeb.PlannerChannel do
 
   @doc "Join the planner channel for a given week start date, subscribing to worksheet change events."
   @impl true
-  def join("planner:" <> start_date, _params, socket) do
-    debug = Application.get_env(:sheetwork, :dnd_debug, false)
+  def join("planner:" <> start_date, params, socket) do
+    debug = Map.get(params, "debug", false)
     Phoenix.PubSub.subscribe(Sheetwork.PubSub, "worksheets:changed")
-    {:ok, %{debug: debug}, assign(socket, :start_date, start_date)}
+    {:ok, %{debug: debug}, socket |> assign(:start_date, start_date) |> assign(:debug, debug)}
   end
 
   # Push updated week data when the template or this week changes externally
@@ -122,8 +122,15 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   def handle_in("log", %{"msg" => msg}, socket) do
-    require Logger
-    Logger.debug("[planner-fe] #{msg}")
+    IO.puts("\e[36m[fe] #{msg}\e[0m")
+    if socket.assigns[:debug] do
+      File.write!("tmp/fe_debug.log", "[#{timestamp()}] #{msg}\n", [:append])
+    end
+    {:noreply, socket}
+  end
+
+  def handle_in("log_clear", _payload, socket) do
+    if socket.assigns[:debug], do: File.write!("tmp/fe_debug.log", "")
     {:noreply, socket}
   end
 
@@ -185,6 +192,10 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── Helpers ───────────────────────────────────────────────────────────────────
+
+  defp timestamp do
+    DateTime.utc_now() |> DateTime.to_time() |> Time.to_string() |> binary_part(0, 12)
+  end
 
   defp fetch_task(id) do
     case Repo.get(Task, id) do
