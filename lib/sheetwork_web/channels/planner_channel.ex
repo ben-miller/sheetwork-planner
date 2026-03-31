@@ -74,13 +74,12 @@ defmodule SheetworkWeb.PlannerChannel do
       # Upsert tags
       now = DateTime.utc_now() |> DateTime.truncate(:second)
       tag_rows = Enum.map(all_tag_names, fn name ->
-        label = name |> String.split("-") |> Enum.map_join(" ", &String.capitalize/1)
-        %{name: name, label: label, inserted_at: now, updated_at: now}
+        %{name: name, inserted_at: now, updated_at: now}
       end)
 
       if tag_rows != [] do
         Repo.insert_all(Tag, tag_rows,
-          on_conflict: {:replace, [:label, :updated_at]},
+          on_conflict: {:replace, [:updated_at]},
           conflict_target: :name
         )
       end

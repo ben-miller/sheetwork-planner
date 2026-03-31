@@ -13,7 +13,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     week = Repo.preload(saved, :days)
     day = Enum.find(week.days, &(&1.day_of_week == day_of_week))
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    Repo.insert_all(Tag, [%{name: tag_name, label: tag_name, inserted_at: now, updated_at: now}], on_conflict: :nothing)
+    Repo.insert_all(Tag, [%{name: tag_name, inserted_at: now, updated_at: now}], on_conflict: :nothing)
     tag = Repo.get_by!(Tag, name: tag_name)
     Repo.insert_all("day_tags", [%{day_id: day.id, tag_id: tag.id}], on_conflict: :nothing)
   end

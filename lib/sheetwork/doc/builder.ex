@@ -517,7 +517,7 @@ defmodule Sheetwork.Doc.Builder do
     names =
       (parse_auto_tag_names(dates) ++ parse_custom_tag_names(day_config))
       |> Enum.uniq()
-    Map.new(names, fn n -> {n, %Tag{name: n, label: parse_title_case(n)}} end)
+    Map.new(names, fn n -> {n, %Tag{name: n}} end)
   end
 
   defp parse_auto_tag_names(dates) do
@@ -641,7 +641,4 @@ defmodule Sheetwork.Doc.Builder do
     end)
   end
 
-  defp parse_title_case(slug) do
-    slug |> String.split("-") |> Enum.map_join(" ", &String.capitalize/1)
-  end
 end

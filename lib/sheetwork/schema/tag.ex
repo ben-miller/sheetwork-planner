@@ -6,7 +6,6 @@ defmodule Sheetwork.Schema.Tag do
 
   schema "tags" do
     field :name, :string
-    field :label, :string
 
     many_to_many :days, Day, join_through: "day_tags"
 
@@ -15,8 +14,8 @@ defmodule Sheetwork.Schema.Tag do
 
   def changeset(tag, attrs) do
     tag
-    |> cast(attrs, [:name, :label])
-    |> validate_required([:name, :label])
+    |> cast(attrs, [:name])
+    |> validate_required([:name])
     |> unique_constraint(:name)
   end
 

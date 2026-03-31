@@ -196,11 +196,11 @@ defmodule Sheetwork.WeekFactory do
   defp upsert_tags(names) do
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     rows = Enum.map(names, fn name ->
-      %{name: name, label: title_case(name), inserted_at: now, updated_at: now}
+      %{name: name, inserted_at: now, updated_at: now}
     end)
 
     Repo.insert_all(Tag, rows,
-      on_conflict: {:replace, [:label, :updated_at]},
+      on_conflict: {:replace, [:updated_at]},
       conflict_target: :name)
 
     tags = Repo.all(from t in Tag, where: t.name in ^names)
@@ -210,9 +210,5 @@ defmodule Sheetwork.WeekFactory do
   defp load_default_day_tags do
     Repo.all(from d in DefaultDayTag, select: {d.day_of_week, d.tag_name})
     |> Enum.group_by(fn {dow, _} -> dow end, fn {_, tag} -> tag end)
-  end
-
-  defp title_case(slug) do
-    slug |> String.split("-") |> Enum.map(&String.capitalize/1) |> Enum.join(" ")
   end
 end
