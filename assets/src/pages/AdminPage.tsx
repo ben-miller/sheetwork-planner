@@ -766,7 +766,7 @@ export default function AdminPage() {
                   }}
                   className="checkbox checkbox-sm"
                 />
-                <span className="text-sm">Template DnD active for today</span>
+                <span className="text-sm">Structure DnD active for today</span>
               </label>
             </section>
 

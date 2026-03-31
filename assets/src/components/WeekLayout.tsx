@@ -138,7 +138,7 @@ export default function WeekLayout({ children, actions }: Props) {
             to={`/week/${startDate}/template`}
             className={tabClass("template")}
           >
-            Template
+            Structure
           </Link>
           <Link
             to={`/week/${startDate}/worksheet`}
