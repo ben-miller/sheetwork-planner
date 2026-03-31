@@ -172,7 +172,7 @@ export function buildCols(
     ].filter((t) => !customTagSet.has(t));
     const hasLayoutPinned = (day.tags ?? []).includes("layout-pinned");
     const pinCount = (day.resolved_routines ?? []).filter(
-      (r) => r.new_column,
+      (r) => r.new_column && r.tasks.length > 0,
     ).length;
     const layoutPinnedMismatch = hasLayoutPinned && pinCount !== 2;
     return {
