@@ -8,7 +8,7 @@ defmodule Sheetwork.Scheduling.ResolvedDay do
   Resolved day: routines filtered by tags + sorted, slot tasks expanded,
   agenda items and slot order pre-computed.
   """
-  defstruct [:day, :tag_set, :routines, :agenda_items, :slot_order, :full_slot_order, :reflection_items]
+  defstruct [:day, :tag_set, :routines, :agenda_items, :slot_order, :full_slot_order, :reflection_items, :hidden_gating_tags]
 end
 
 defmodule Sheetwork.Scheduling do
@@ -137,6 +137,18 @@ defmodule Sheetwork.Scheduling do
       |> Enum.filter(&matches_tags?(&1, day_tag_set))
       |> Enum.map(& &1.text)
 
+    # Tags that are active and gate template tasks, but none of those tasks made it
+    # through tag filtering (e.g. because the parent routine requires an additional tag).
+    all_gating_tags =
+      all_routines |> Enum.flat_map(&source_tasks/1) |> Enum.flat_map(& &1.only_tags) |> MapSet.new()
+
+    visible_gating_tags =
+      tag_filtered_tasks |> Enum.flat_map(& &1.only_tags) |> MapSet.new()
+
+    hidden_gating_tags =
+      day_tag_set
+      |> Enum.filter(&(MapSet.member?(all_gating_tags, &1) and not MapSet.member?(visible_gating_tags, &1)))
+
     %ResolvedDay{
       day: day,
       tag_set: day_tag_set,
@@ -144,7 +156,8 @@ defmodule Sheetwork.Scheduling do
       agenda_items: agenda_items,
       slot_order: slot_order,
       full_slot_order: full_slot_order,
-      reflection_items: reflection_items
+      reflection_items: reflection_items,
+      hidden_gating_tags: hidden_gating_tags
     }
   end
 

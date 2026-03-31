@@ -101,7 +101,8 @@ defmodule SheetworkWeb.WeekSerializer do
       agenda_items: rd.agenda_items,
       day_tags_container_id: day.day_tags_container_id,
       day_tasks: (day.day_tags_container.tasks || []) |> Enum.map(&task_json/1),
-      day_offers: day.day_offers || []
+      day_offers: day.day_offers || [],
+      hidden_gating_tags: rd.hidden_gating_tags || []
     }
   end
 

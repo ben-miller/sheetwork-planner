@@ -52,6 +52,7 @@ export interface Day {
   day_tags_container_id: number;
   day_tasks: Task[];
   day_offers: string[];
+  hidden_gating_tags: string[];
 }
 
 export interface WeekSlot {

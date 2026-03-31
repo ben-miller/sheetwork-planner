@@ -17,6 +17,7 @@ export function WeekDayColumn({
   tags,
   appliedTags,
   layoutPinnedMismatch,
+  hiddenGatingTags,
   children,
 }: {
   header: string;
@@ -27,11 +28,13 @@ export function WeekDayColumn({
   tags?: string[];
   appliedTags?: string[];
   layoutPinnedMismatch?: boolean;
+  hiddenGatingTags?: string[];
   children: ReactNode;
 }) {
   const { isPast, isToday } = useDayStatus(date);
   const customTags = tags?.filter((t) => t.length > 0) ?? [];
   const derived = appliedTags?.filter((t) => t.length > 0) ?? [];
+  const hiddenGatingSet = new Set(hiddenGatingTags ?? []);
   const hasTags =
     customTags.length > 0 || derived.length > 0 || layoutPinnedMismatch;
 
@@ -72,7 +75,7 @@ export function WeekDayColumn({
               {customTags.map((t) => (
                 <span
                   key={t}
-                  className="inline-flex items-center px-1 py-px rounded border text-[10px] font-libertinus-sans bg-base-200 border-base-300 text-base-content/50 whitespace-nowrap [hyphens:none]"
+                  className={`inline-flex items-center px-1 py-px rounded border text-[10px] font-libertinus-sans whitespace-nowrap [hyphens:none] ${hiddenGatingSet.has(t) ? "bg-error/10 border-error/50 text-error" : "bg-base-200 border-base-300 text-base-content/50"}`}
                 >
                   {t}
                 </span>

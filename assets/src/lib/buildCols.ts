@@ -51,6 +51,7 @@ export type DayCol = {
   dayOffers: string[];
   agendaItems: AgendaItem[];
   layoutPinnedMismatch: boolean;
+  hiddenGatingTags: string[];
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -85,6 +86,7 @@ export function sortedItems(
       satisfies: t.satisfies ?? [],
       applies: t.applies ?? [],
       requires: t.requires ?? null,
+      onlyTags: t.only_tags ?? [],
     }));
 }
 
@@ -175,6 +177,7 @@ export function buildCols(
       (r) => r.new_column && r.tasks.length > 0,
     ).length;
     const layoutPinnedMismatch = hasLayoutPinned && pinCount !== 2;
+    const hiddenGatingTags = day.hidden_gating_tags ?? [];
     return {
       id: `day-${day.id}`,
       dayId: day.id,
@@ -188,6 +191,7 @@ export function buildCols(
       dayOffers: day.day_offers ?? [],
       agendaItems: day.agenda_items,
       layoutPinnedMismatch,
+      hiddenGatingTags,
     };
   });
 

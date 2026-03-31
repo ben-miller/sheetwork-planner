@@ -254,6 +254,7 @@ function DayColumn({
       tags={col.customTags}
       appliedTags={col.appliedTags}
       layoutPinnedMismatch={col.layoutPinnedMismatch}
+      hiddenGatingTags={col.hiddenGatingTags}
       onLabelClick={col.dayId !== null ? () => onEditDayTags(col) : undefined}
     >
       <div>
