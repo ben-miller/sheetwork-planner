@@ -48,8 +48,21 @@ import type { SlotTrackCfg, Week } from "../types";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
+// ── Branded ID types ──────────────────────────────────────────────────────────
+// SlotId  = "<name>:<dayId>"          e.g. "main_tasks:5101"
+// ItemId  = "<slotId>:<order_key>"    e.g. "main_tasks:5101:000004"
+// active.id is always ItemId; over.id is SlotId | ItemId.
+
+type SlotId = string & { readonly _brand: "SlotId" };
+type ItemId = string & { readonly _brand: "ItemId" };
+
+const asSlotId = (s: string): SlotId => s as SlotId;
+const asItemId = (s: string): ItemId => s as ItemId;
+
+// ── Domain types ──────────────────────────────────────────────────────────────
+
 type SlotItem = {
-  id: string;
+  id: ItemId;
   taskId: number;
   containerId: number;
   text: string;
@@ -61,7 +74,7 @@ type SlotItem = {
   prefers: string[];
 };
 type Slot = {
-  id: string;
+  id: SlotId;
   containerId: number;
   label: string;
   items: SlotItem[];
@@ -109,12 +122,12 @@ function sortedItems(
     requires?: string | null;
     prefers?: string[];
   }[],
-  prefix: string,
+  prefix: SlotId,
 ): SlotItem[] {
   return [...tasks]
     .sort((a, b) => a.order_key.localeCompare(b.order_key))
     .map((t) => ({
-      id: `${prefix}:${t.order_key}`,
+      id: asItemId(`${prefix}:${t.order_key}`),
       taskId: t.id,
       containerId: t.container_id,
       text: t.text ?? "",
@@ -151,10 +164,10 @@ function buildCols(
     header: "Inbox",
     slots: [
       {
-        id: "inbox-slot",
+        id: asSlotId("inbox-slot"),
         containerId: inboxContainerId,
         label: "Inbox",
-        items: sortedItems(inbox?.tasks ?? [], "inbox"),
+        items: sortedItems(inbox?.tasks ?? [], asSlotId("inbox-slot")),
         offers: ["*"],
       },
     ],
@@ -171,11 +184,12 @@ function buildCols(
       day.insertions.map((ins) => [ins.name, ins]),
     );
     const visibleNames = new Set(day.slot_order);
+    const allDaySlotId = asSlotId(`day_tags:${day.id}`);
     const allDaySlot: Slot = {
-      id: `day_tags:${day.id}`,
+      id: allDaySlotId,
       containerId: day.day_tags_container_id,
       label: "Day Tags",
-      items: sortedItems(day.day_tasks ?? [], `day_tags:${day.id}`),
+      items: sortedItems(day.day_tasks ?? [], allDaySlotId),
       offers: slotRegistry["day_tags"]?.offers ?? ["day-tag"],
     };
     // Build ordered slot list from full_slot_order; hidden slots only included when non-empty
@@ -196,9 +210,10 @@ function buildCols(
           ...(IMPLICIT_DAY_TAGS[day.day_of_week] ?? []),
           ...day.day_offers,
         ];
-        const items = sortedItems(ins?.tasks ?? [], `${name}:${day.id}`);
+        const slotId = asSlotId(`${name}:${day.id}`);
+        const items = sortedItems(ins?.tasks ?? [], slotId);
         return {
-          id: `${name}:${day.id}`,
+          id: slotId,
           containerId: ins.container_id,
           label: slotRegistry[name].label ?? name,
           items,
@@ -244,10 +259,10 @@ function buildCols(
     slots: nextContainerId
       ? [
           {
-            id: "next-slot",
+            id: asSlotId("next-slot"),
             containerId: nextContainerId,
             label: "Next Week",
-            items: sortedItems(nextInbox?.tasks ?? [], "next"),
+            items: sortedItems(nextInbox?.tasks ?? [], asSlotId("next-slot")),
             offers: ["*"],
           },
         ]
@@ -617,7 +632,7 @@ function DroppableSlot({
   isExcluded: boolean;
   showEmpty: boolean;
   onAddTask: (slotId: string, text: string) => void;
-  onHoverItem: (id: string | null) => void;
+  onHoverItem: (id: ItemId | null) => void;
   onEditItem: (item: SlotItem) => void;
 }) {
   const { setNodeRef } = useDroppable({ id: slot.id, disabled: isExcluded });
@@ -755,7 +770,7 @@ function DayColumn({
   dragSourceSlotId: string | null;
   activeItem: SlotItem | null;
   onAddTask: (slotId: string, text: string) => void;
-  onHoverItem: (id: string | null) => void;
+  onHoverItem: (id: ItemId | null) => void;
   onEditItem: (item: SlotItem) => void;
   onEditDayTags: (col: DayCol) => void;
 }) {
@@ -835,22 +850,22 @@ function DayColumn({
 // ── Collision detection ───────────────────────────────────────────────────────
 // Use pointerWithin to find the slot, then closestCenter within that slot for items.
 
-const slotIds = new Set<string>();
-function registerSlotId(id: string) {
+const slotIds = new Set<SlotId>();
+function registerSlotId(id: SlotId) {
   slotIds.add(id);
 }
 
 const collisionDetection: CollisionDetection = (args) => {
   // First: find which slot droppable the pointer is within
   const slotMatches = pointerWithin(args).filter(({ id }) =>
-    slotIds.has(String(id)),
+    slotIds.has(asSlotId(String(id))),
   );
   if (slotMatches.length > 0) {
-    const slotId = String(getFirstCollision(slotMatches, "id"));
+    const slotId = asSlotId(String(getFirstCollision(slotMatches, "id")));
     // Within this slot, find the closest item
     const itemCandidates = args.droppableContainers.filter(
       (c) =>
-        !slotIds.has(String(c.id)) &&
+        !slotIds.has(asSlotId(String(c.id))) &&
         pointerWithin({ ...args, droppableContainers: [c] }).length > 0,
     );
     if (itemCandidates.length > 0) {
@@ -874,20 +889,19 @@ export default function WeekColumnsPage() {
   };
 
   const [showEmpty, setShowEmpty] = useState(true);
-  const [dragSourceSlotId, _setDragSourceSlotId] = useState<string | null>(
-    null,
-  );
-  const dragSourceSlotIdRef = useRef<string | null>(null);
-  const setDragSourceSlotId = (id: string | null) => {
+  const [dragSourceSlotId, _setDragSourceSlotId] = useState<SlotId | null>(null);
+  const dragSourceSlotIdRef = useRef<SlotId | null>(null);
+  const setDragSourceSlotId = (id: SlotId | null) => {
     dragSourceSlotIdRef.current = id;
     _setDragSourceSlotId(id);
   };
 
   const [editingItem, setEditingItem] = useState<SlotItem | null>(null);
   const [editingDayCol, setEditingDayCol] = useState<DayCol | null>(null);
-  const hoveredItemId = useRef<string | null>(null);
+  const hoveredItemId = useRef<ItemId | null>(null);
   const colsRef = useRef<DayCol[]>([]);
   const pushRef = useRef<PlannerPush | null>(null);
+  const pointerYRef = useRef<number>(0);
   const nextStartDateRef = useRef<string | null>(null);
   const qc = useQueryClient();
 
@@ -913,6 +927,12 @@ export default function WeekColumnsPage() {
       pushRef.current = null;
     };
   }, [startDate]);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => { pointerYRef.current = e.clientY; };
+    window.addEventListener("pointermove", onPointerMove);
+    return () => window.removeEventListener("pointermove", onPointerMove);
+  }, []);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -999,7 +1019,7 @@ export default function WeekColumnsPage() {
         slots: col.slots.map((s) => {
           if (s.id !== slotId) return s;
           const newItem: SlotItem = {
-            id: `tmp-${Date.now()}-${Math.random()}`,
+            id: asItemId(`tmp-${Date.now()}-${Math.random()}`),
             taskId: 0,
             containerId,
             text,
@@ -1071,7 +1091,7 @@ export default function WeekColumnsPage() {
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
   );
 
-  function findSlotForItem(itemId: string): { col: DayCol; slot: Slot } | null {
+  function findSlotForItem(itemId: ItemId): { col: DayCol; slot: Slot } | null {
     for (const col of cols) {
       for (const slot of col.slots) {
         if (slot.items.some((it) => it.id === itemId)) return { col, slot };
@@ -1080,7 +1100,7 @@ export default function WeekColumnsPage() {
     return null;
   }
 
-  function findSlotById(slotId: string): { col: DayCol; slot: Slot } | null {
+  function findSlotById(slotId: SlotId): { col: DayCol; slot: Slot } | null {
     for (const col of cols) {
       const slot = col.slots.find((s) => s.id === slotId);
       if (slot) return { col, slot };
@@ -1089,23 +1109,57 @@ export default function WeekColumnsPage() {
   }
 
   function onDragStart({ active }: DragStartEvent) {
-    const found = findSlotForItem(String(active.id));
-    setActiveItem(
-      found?.slot.items.find((it) => it.id === String(active.id)) ?? null,
-    );
+    const activeId = asItemId(String(active.id));
+    const found = findSlotForItem(activeId);
+    setActiveItem(found?.slot.items.find((it) => it.id === activeId) ?? null);
     setDragSourceSlotId(found?.slot.id ?? null);
   }
 
   function onDragOver({ active, over }: DragOverEvent) {
     if (!over) return;
-    const activeId = String(active.id);
-    const overId = String(over.id);
+    const activeId = asItemId(String(active.id));
+    const overRawId = String(over.id);
+    const origSrcSlotId = dragSourceSlotIdRef.current;
 
     const src = findSlotForItem(activeId);
     if (!src) return;
 
-    const dst = findSlotById(overId) ?? findSlotForItem(overId);
-    if (!dst || src.slot.id === dst.slot.id) return;
+    // over.id is either a SlotId (droppable container) or an ItemId (sortable item)
+    const dst =
+      findSlotById(asSlotId(overRawId)) ??
+      findSlotForItem(asItemId(overRawId));
+    if (!dst) return;
+
+    // Insert after over item if pointer is past the over item's midpoint.
+    const isBelowOverItem =
+      !!over.rect && pointerYRef.current > over.rect.top + over.rect.height / 2;
+
+    if (src.slot.id === dst.slot.id) {
+      // Within-slot repositioning — only needed after a cross-slot move.
+      // Pure within-source-slot movement is handled by onDragEnd.
+      if (src.slot.id === origSrcSlotId) return;
+
+      const overId = asItemId(overRawId);
+      const overIndex = src.slot.items.findIndex((it) => it.id === overId);
+      if (overIndex < 0) return;
+      const currentIndex = src.slot.items.findIndex((it) => it.id === activeId);
+      if (currentIndex < 0) return;
+      const newIndex = overIndex + (isBelowOverItem ? 1 : 0);
+      const adjustedIndex = newIndex > currentIndex ? newIndex - 1 : newIndex;
+      if (adjustedIndex === currentIndex) return;
+
+      setCols((prev) =>
+        prev.map((col) => ({
+          ...col,
+          slots: col.slots.map((slot) => {
+            if (slot.id !== src.slot.id) return slot;
+            return { ...slot, items: arrayMove(slot.items, currentIndex, adjustedIndex) };
+          }),
+        })),
+      );
+      return;
+    }
+
     if (
       activeItemRef.current &&
       !tryEvaluateRequires(activeItemRef.current.requires, dst.slot.offers)
@@ -1114,27 +1168,17 @@ export default function WeekColumnsPage() {
 
     const item = src.slot.items.find((it) => it.id === activeId);
     if (!item) return;
+    const overId = asItemId(overRawId);
     const overIndex = dst.slot.items.findIndex((it) => it.id === overId);
-
-    // Determine insert position using pointer position relative to over item
-    const isBelowOverItem =
-      over.rect &&
-      active.rect.current.translated &&
-      active.rect.current.translated.top > over.rect.top + over.rect.height;
     const newIndex =
-      overIndex >= 0
-        ? overIndex + (isBelowOverItem ? 1 : 0)
-        : dst.slot.items.length;
+      overIndex >= 0 ? overIndex + (isBelowOverItem ? 1 : 0) : dst.slot.items.length;
 
     setCols((prev) =>
       prev.map((col) => ({
         ...col,
         slots: col.slots.map((slot) => {
           if (slot.id === src.slot.id)
-            return {
-              ...slot,
-              items: slot.items.filter((it) => it.id !== activeId),
-            };
+            return { ...slot, items: slot.items.filter((it) => it.id !== activeId) };
           if (slot.id === dst.slot.id) {
             const next = slot.items.filter((it) => it.id !== activeId);
             next.splice(newIndex, 0, item);
@@ -1160,8 +1204,8 @@ export default function WeekColumnsPage() {
       log("no currentItem");
       return;
     }
-    const activeId = String(active.id);
-    const overId = over ? String(over.id) : null;
+    const activeId = asItemId(String(active.id));
+    const overId = over ? asItemId(String(over.id)) : null;
 
     // Find where the item actually is now (colsRef is always current)
     let finalSlot: Slot | null = null;
@@ -1190,12 +1234,34 @@ export default function WeekColumnsPage() {
     );
 
     if (finalSlot.id !== srcSlotId) {
-      // Cross-slot: onDragOver already positioned the item correctly in colsRef
-      log(`cross-slot pos=${finalIdx + 1}`);
+      // Cross-slot: apply final position correction in case onDragOver didn't
+      // fire for the last pointer movement before drop.
+      let commitIdx = finalIdx;
+      if (over && overId) {
+        const overIdxAtEnd = finalSlot.items.findIndex((it) => it.id === overId);
+        if (overIdxAtEnd >= 0 && over.rect) {
+          const isBelowAtDrop = pointerYRef.current > over.rect.top + over.rect.height / 2;
+          const targetIdx = overIdxAtEnd + (isBelowAtDrop ? 1 : 0);
+          const adjusted = targetIdx > finalIdx ? targetIdx - 1 : targetIdx;
+          if (adjusted !== finalIdx) {
+            setCols((prev) =>
+              prev.map((col) => ({
+                ...col,
+                slots: col.slots.map((slot) => {
+                  if (slot.id !== finalSlot!.id) return slot;
+                  return { ...slot, items: arrayMove(slot.items, finalIdx, adjusted) };
+                }),
+              })),
+            );
+            commitIdx = adjusted;
+          }
+        }
+      }
+      log(`cross-slot pos=${commitIdx + 1}`);
       pushRef.current?.("move_task", {
         task_id: currentItem.taskId,
         dst_container_id: finalSlot.containerId,
-        position: finalIdx + 1,
+        position: commitIdx + 1,
       });
       return;
     }
