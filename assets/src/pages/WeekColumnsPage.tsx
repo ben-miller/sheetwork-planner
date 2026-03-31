@@ -27,6 +27,7 @@ import { fetchAllTags } from "../api/config";
 import {
   dndDebug,
   dndVerbose,
+  logVerbose,
   joinPlannerChannel,
   type PlannerPush,
 } from "../api/planner_channel";
@@ -1118,7 +1119,7 @@ export default function WeekColumnsPage() {
       !!over.rect && activeCenter > over.rect.top + over.rect.height / 2;
 
     const overItemText = dst.slot.items.find((it) => it.id === overRawId)?.text ?? overRawId;
-    if (dndDebug()) console.log(`dragOver: active="${activeItemRef.current?.text}" over="${overItemText}" belowMid=${isBelowOverItem} activeCenter=${Math.round(activeCenter)} rectMid=${over.rect ? Math.round(over.rect.top + over.rect.height / 2) : null}`);
+    if (dndVerbose()) logVerbose(`dragOver: active="${activeItemRef.current?.text}" over="${overItemText}" belowMid=${isBelowOverItem} activeCenter=${Math.round(activeCenter)} rectMid=${over.rect ? Math.round(over.rect.top + over.rect.height / 2) : null}`);
 
     if (src.slot.id === dst.slot.id) {
       if (src.slot.id === origSrcSlotId) return;
@@ -1129,7 +1130,7 @@ export default function WeekColumnsPage() {
       if (currentIndex < 0) return;
       if (overIndex === currentIndex) return;
 
-      if (dndDebug()) console.log(`gap within-slot: "${activeItemRef.current?.text}" [${currentIndex}→${overIndex}] over="${src.slot.items[overIndex]?.text}"(${overIndex})`);
+      if (dndVerbose()) logVerbose(`gap within-slot: "${activeItemRef.current?.text}" [${currentIndex}→${overIndex}] over="${src.slot.items[overIndex]?.text}"(${overIndex})`);
       setCols((prev) =>
         prev.map((col) => ({
           ...col,
@@ -1143,7 +1144,7 @@ export default function WeekColumnsPage() {
     }
 
     if (activeItemRef.current && !tryEvaluateRequires(activeItemRef.current.requires, dst.slot.offers)) {
-      if (dndDebug()) console.log(`dragOver: requires="${activeItemRef.current.requires}" blocked by dst offers=${JSON.stringify(dst.slot.offers)}`);
+      if (dndVerbose()) logVerbose(`dragOver: requires="${activeItemRef.current.requires}" blocked by dst offers=${JSON.stringify(dst.slot.offers)}`);
       return;
     }
 
@@ -1153,7 +1154,7 @@ export default function WeekColumnsPage() {
     const overIndex = dst.slot.items.findIndex((it) => it.id === overId);
     const newIndex = overIndex >= 0 ? overIndex : dst.slot.items.length;
 
-    if (dndDebug()) console.log(`gap cross-slot: "${activeItemRef.current?.text}" ${src.slot.id}→${dst.slot.id}[${newIndex}] over="${dst.slot.items[overIndex]?.text ?? overRawId}"`);
+    if (dndVerbose()) logVerbose(`gap cross-slot: "${activeItemRef.current?.text}" ${src.slot.id}→${dst.slot.id}[${newIndex}] over="${dst.slot.items[overIndex]?.text ?? overRawId}"`);
     setCols((prev) =>
       prev.map((col) => ({
         ...col,

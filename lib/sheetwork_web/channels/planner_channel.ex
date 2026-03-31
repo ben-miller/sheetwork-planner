@@ -23,9 +23,11 @@ defmodule SheetworkWeb.PlannerChannel do
   @doc "Join the planner channel for a given week start date, subscribing to worksheet change events."
   @impl true
   def join("planner:" <> start_date, params, socket) do
-    debug = Map.get(params, "debug", false)
+    requested = Map.get(params, "debug", "off")
+    dev_baseline = if Mix.env() == :dev, do: "normal", else: "off"
+    debug_level = max_debug_level(requested, dev_baseline)
     Phoenix.PubSub.subscribe(Sheetwork.PubSub, "worksheets:changed")
-    {:ok, %{debug: debug}, socket |> assign(:start_date, start_date) |> assign(:debug, debug)}
+    {:ok, %{debug_level: debug_level}, socket |> assign(:start_date, start_date) |> assign(:debug_level, debug_level)}
   end
 
   # Push updated week data when the template or this week changes externally
@@ -122,15 +124,22 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   def handle_in("log", %{"msg" => msg}, socket) do
-    IO.puts("\e[36m[fe] #{msg}\e[0m")
-    if socket.assigns[:debug] do
+    if socket.assigns[:debug_level] != "off" do
+      IO.puts("\e[36m[fe] #{msg}\e[0m")
       File.write!("tmp/fe_debug.log", "[#{timestamp()}] #{msg}\n", [:append])
     end
     {:noreply, socket}
   end
 
+  def handle_in("log_verbose", %{"msg" => msg}, socket) do
+    if socket.assigns[:debug_level] == "verbose" do
+      File.write!("tmp/fe_debug.log", "[#{timestamp()}] [v] #{msg}\n", [:append])
+    end
+    {:noreply, socket}
+  end
+
   def handle_in("log_clear", _payload, socket) do
-    if socket.assigns[:debug], do: File.write!("tmp/fe_debug.log", "")
+    if socket.assigns[:debug_level] != "off", do: File.write!("tmp/fe_debug.log", "")
     {:noreply, socket}
   end
 
@@ -191,6 +200,11 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── Helpers ───────────────────────────────────────────────────────────────────
+
+  defp max_debug_level(a, b) do
+    rank = %{"off" => 0, "normal" => 1, "verbose" => 2}
+    if Map.get(rank, a, 0) >= Map.get(rank, b, 0), do: a, else: b
+  end
 
   defp timestamp do
     DateTime.utc_now() |> DateTime.to_time() |> Time.to_string() |> binary_part(0, 12)

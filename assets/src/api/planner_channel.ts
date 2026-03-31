@@ -5,8 +5,16 @@ export type PlannerPush = (event: string, payload: object) => void;
 
 type DebugLevel = "off" | "normal" | "verbose";
 let _debugLevel: DebugLevel = "off";
+let _verbosePush: PlannerPush | null = null;
+
 export const dndDebug = () => _debugLevel !== "off";
 export const dndVerbose = () => _debugLevel === "verbose";
+
+// Send a verbose-only log to the server (file only, not terminal).
+// Only call when dndVerbose() is true.
+export function logVerbose(msg: string) {
+  _verbosePush?.("log_verbose", { msg });
+}
 
 // Intercept console.log and forward to the server so you can see JS logs in
 // the Phoenix terminal without copy-pasting. Active only when debug mode is on.
@@ -28,22 +36,30 @@ function removeConsoleRelay() {
     console.log = _origLog;
     _origLog = null;
   }
+  _verbosePush = null;
 }
 
 export function joinPlannerChannel(
   startDate: string,
   onWeekUpdated?: (week: Week) => void,
 ): { push: PlannerPush; leave: () => void } {
+  // URL param can request verbose; server may upgrade the baseline (e.g. dev mode → normal).
   const debugParam = new URLSearchParams(window.location.search).get("debug");
-  _debugLevel = debugParam === null ? "off" : debugParam === "verbose" ? "verbose" : "normal";
+  const requested: DebugLevel = debugParam === "verbose" ? "verbose" : debugParam !== null ? "normal" : "off";
 
   const socket = new Socket("/socket");
   socket.connect();
-  const channel: Channel = socket.channel(`planner:${startDate}`, { debug: dndDebug() });
+  const channel: Channel = socket.channel(`planner:${startDate}`, { debug: requested });
   channel
     .join()
-    .receive("ok", () => {
-      if (dndDebug()) installConsoleRelay(push);
+    .receive("ok", (reply: Record<string, unknown>) => {
+      // Server is authoritative: it knows Mix.env and may upgrade the level.
+      const serverLevel = (reply.debug_level as DebugLevel | undefined) ?? "off";
+      _debugLevel = serverLevel;
+      if (dndDebug()) {
+        installConsoleRelay(push);
+        if (dndVerbose()) _verbosePush = push;
+      }
     })
     .receive("error", (err: unknown) =>
       console.error("planner channel join error", err),
