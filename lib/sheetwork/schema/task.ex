@@ -23,7 +23,6 @@ defmodule Sheetwork.Schema.Task do
     field :satisfies, {:array, :string}, default: []
     field :applies,   {:array, :string}, default: []
     field :requires,  :string
-    field :prefers,   {:array, :string}, default: []
     field :short_name, :string
 
     # Virtual: populated from YAML during in-memory build; resolved to slot_track_id on persist.
@@ -46,7 +45,7 @@ defmodule Sheetwork.Schema.Task do
     task
     |> cast(attrs, [
       :kind, :text, :order_key, :important, :appointment, :core_task, :highlight, :new_column,
-      :only_insert, :only_tags, :except_tags, :satisfies, :applies, :requires, :prefers,
+      :only_insert, :only_tags, :except_tags, :satisfies, :applies, :requires,
       :short_name, :slot_track_id, :container_id, :parent_id
     ])
     |> validate_required([:kind, :order_key, :container_id])

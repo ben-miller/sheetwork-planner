@@ -112,7 +112,6 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       "satisfies" => task.satisfies || [],
       "applies" => task.applies || [],
       "requires" => task.requires,
-      "prefers" => task.prefers || [],
       "short_name" => task.short_name,
       "slot_name" => slot_name
     }
@@ -173,7 +172,6 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
       satisfies: m["satisfies"] || [],
       applies: m["applies"] || [],
       requires: m["requires"],
-      prefers: m["prefers"] || [],
       short_name: m["short_name"],
       slot_name: m["slot_name"],
       children: children

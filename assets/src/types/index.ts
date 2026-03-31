@@ -12,7 +12,6 @@ export interface Task {
   satisfies: string[];
   applies: string[];
   requires: string | null;
-  prefers: string[];
   short_name: string | null;
   slot_name: string | null;
   only_tags: string[];

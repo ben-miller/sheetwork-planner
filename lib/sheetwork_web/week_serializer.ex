@@ -175,7 +175,6 @@ defmodule SheetworkWeb.WeekSerializer do
       satisfies: task.satisfies || [],
       applies: task.applies || [],
       requires: task.requires,
-      prefers: task.prefers || [],
       short_name: task.short_name,
       slot_name: slot_name,
       only_tags: task.only_tags || [],

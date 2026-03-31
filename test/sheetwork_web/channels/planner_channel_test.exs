@@ -25,7 +25,7 @@ defmodule SheetworkWeb.PlannerChannelTest do
       kind: :item, text: "Buy groceries",
       container_id: inbox_container.id,
       order_key: Task.order_key(1),
-      satisfies: [], applies: [], requires: nil, prefers: [], only_tags: [], except_tags: [], only_insert: []
+      satisfies: [], applies: [], requires: nil, only_tags: [], except_tags: [], only_insert: []
     })
 
     # Seed an errands task
@@ -36,7 +36,7 @@ defmodule SheetworkWeb.PlannerChannelTest do
       kind: :item, text: "Post office",
       container_id: errands.id,
       order_key: Task.order_key(1),
-      satisfies: [], applies: [], requires: nil, prefers: [], only_tags: [], except_tags: [], only_insert: []
+      satisfies: [], applies: [], requires: nil, only_tags: [], except_tags: [], only_insert: []
     })
 
     %{saved: saved, inbox_task: task, errands_task: errands_task,
@@ -96,7 +96,7 @@ defmodule SheetworkWeb.PlannerChannelTest do
 
     test "updates text and satisfies", %{inbox_task: task} do
       socket = join_channel("2026-01-05")
-      ref = push(socket, "update_task", %{"task_id" => task.id, "text" => "Updated", "satisfies" => ["movie"], "requires" => nil, "prefers" => []})
+      ref = push(socket, "update_task", %{"task_id" => task.id, "text" => "Updated", "satisfies" => ["movie"], "requires" => nil})
       assert_reply ref, :ok, %{week: _}
       updated = Repo.get!(Task, task.id)
       assert updated.text == "Updated"

@@ -163,7 +163,6 @@ defmodule SheetworkWeb.PlannerChannel do
       satisfies: [],
       applies: [],
       requires: requires,
-      prefers: [],
       only_tags: [],
       except_tags: [],
       only_insert: []
@@ -174,12 +173,12 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── update_task ───────────────────────────────────────────────────────────────
-  # Payload: %{"task_id" => id, "text" => _, "tags" => _, "requires" => _, "prefers" => _}
+  # Payload: %{"task_id" => id, "text" => _, "tags" => _, "requires" => _}
 
   def handle_in("update_task", %{"task_id" => task_id} = payload, socket) do
     case fetch_task(task_id) do
       {:ok, task} ->
-        attrs = Map.take(payload, ["text", "satisfies", "applies", "requires", "prefers", "important", "appointment"])
+        attrs = Map.take(payload, ["text", "satisfies", "applies", "requires", "important", "appointment"])
                |> Map.new(fn {k, v} -> {String.to_existing_atom(k), v} end)
 
         case task |> Ecto.Changeset.change(attrs) |> Repo.update() do

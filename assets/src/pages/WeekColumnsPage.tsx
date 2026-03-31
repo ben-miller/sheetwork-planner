@@ -67,7 +67,6 @@ type SlotItem = {
   satisfies: string[];
   applies: string[];
   requires: string | null;
-  prefers: string[];
 };
 type Slot = {
   id: SlotId;
@@ -116,7 +115,6 @@ function sortedItems(
     satisfies?: string[];
     applies?: string[];
     requires?: string | null;
-    prefers?: string[];
   }[],
   prefix: SlotId,
 ): SlotItem[] {
@@ -132,18 +130,10 @@ function sortedItems(
       satisfies: t.satisfies ?? [],
       applies: t.applies ?? [],
       requires: t.requires ?? null,
-      prefers: t.prefers ?? [],
     }));
 }
 
 // ── Slot matching ──────────────────────────────────────────────────────────────
-
-function prefersMatch(offers: string[], wanted: string[]) {
-  return (
-    wanted.length > 0 &&
-    (offers.includes("*") || wanted.some((p) => offers.includes(p)))
-  );
-}
 
 function buildCols(
   week: Week,
@@ -558,12 +548,6 @@ function TaskEditModal({
             onChange={(v) => setDraft((d) => ({ ...d, requires: v }))}
           />
         </div>
-        <TagPicker
-          label="Prefers"
-          values={draft.prefers}
-          options={offerOptions}
-          onChange={(v) => setDraft((d) => ({ ...d, prefers: v }))}
-        />
         <div className="flex items-center justify-between pt-1">
           <div className="flex gap-4">
             <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -771,9 +755,7 @@ function DayColumn({
   onEditDayTags: (col: DayCol) => void;
 }) {
   const reqExpr = activeItem?.requires ?? null;
-  const prefTags = activeItem?.prefers ?? [];
   const hasRequires = !!reqExpr?.trim();
-  const hasConstraints = hasRequires || prefTags.length > 0;
 
   const visibleSlots = col.slots.filter(
     (s) => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId,
@@ -813,11 +795,7 @@ function DayColumn({
                   : "mt-1";
           const mb = isDayTags ? "mb-1" : "";
           const reqOk = tryEvaluateRequires(reqExpr, slot.offers);
-          const prefOk = prefersMatch(slot.offers, prefTags);
-          const isHighlighted =
-            activeItem !== null &&
-            hasConstraints &&
-            (hasRequires ? reqOk : prefOk);
+          const isHighlighted = activeItem !== null && hasRequires && reqOk;
           const isExcluded =
             activeItem !== null &&
             hasRequires &&
@@ -978,7 +956,6 @@ export default function WeekColumnsPage() {
       satisfies: updated.satisfies,
       applies: updated.applies,
       requires: updated.requires,
-      prefers: updated.prefers,
       important: updated.important ?? false,
       appointment: updated.appointment ?? false,
     });
@@ -1022,7 +999,6 @@ export default function WeekColumnsPage() {
             satisfies: [],
             applies: [],
             requires,
-            prefers: [],
           };
           return { ...s, items: [...s.items, newItem] };
         }),

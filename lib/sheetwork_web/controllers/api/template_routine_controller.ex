@@ -285,7 +285,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   @core_habits_top_keys ~w[core_habits]
   @separator_top_keys  ~w[separator only except]
   @item_keys ~w[text important appointment core_task highlight hide_when_empty
-                only_insert only except requires prefers satisfies applies short_name items]
+                only_insert only except requires satisfies applies short_name items]
   @insert_keys   ~w[insert important only except]
   @separator_keys ~w[separator only except]
   @sep_type_keys  ~w[type name text only except]

@@ -268,7 +268,6 @@ defmodule Sheetwork.TemplateRoutines do
           satisfies:     task.satisfies || [],
           applies:       task.applies || [],
           requires:      normalize_requires(task.requires),
-          prefers:       task.prefers || [],
           short_name:    task.short_name,
           only_insert:   task.only_insert || [],
           only_tags:     task.only_tags || [],

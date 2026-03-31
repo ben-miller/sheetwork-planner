@@ -186,7 +186,6 @@ defmodule Sheetwork.TemplateRoutines.SnapshotsTest do
                 "satisfies" => [],
                 "applies" => [],
                 "requires" => nil,
-                "prefers" => [],
                 "short_name" => nil,
                 "slot_name" => nil,
                 "separator" => nil
