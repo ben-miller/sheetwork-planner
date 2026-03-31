@@ -126,6 +126,23 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
       assert "Morning Updated" in names
     end
 
+    test "saving core_habits YAML preserves kind: :core_habits in the DB", %{conn: conn} do
+      {container, _morning, _gym} = seed_template()
+
+      core = Repo.insert!(%Task{
+        kind: :core_habits, text: "Core Habits",
+        container_id: container.id, order_key: Task.order_key(3),
+        only_tags: [], except_tags: [], only_insert: []
+      })
+
+      yaml = "core_habits:\n  - Meditate\n  - Run\n"
+      conn = put(conn, ~p"/api/template/routines/#{core.id}", %{yaml: yaml})
+      assert json_response(conn, 200)
+
+      updated = Repo.get!(Task, core.id)
+      assert updated.kind == :core_habits
+    end
+
     test "can change kind from routine to hint_block", %{conn: conn} do
       {_container, morning, _gym} = seed_template()
 

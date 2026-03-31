@@ -26,6 +26,18 @@ defmodule Sheetwork.TemplateRoutinesTest do
     })
   end
 
+  # ── build_daily_routine/2 ────────────────────────────────────────────────────
+
+  describe "build_daily_routine/2" do
+    test "core_habits map produces kind: :core_habits routine" do
+      r = %{"core_habits" => "Core Habits", "items" => ["Meditate", "Run"]}
+      routine = TemplateRoutines.build_daily_routine(r, %{})
+      assert routine.kind == :core_habits
+      assert routine.name == "Core Habits"
+      assert length(routine.tasks) == 2
+    end
+  end
+
   # ── load_for_date/1 ─────────────────────────────────────────────────────────
 
   describe "TemplateRoutines.load_for_date/1" do
