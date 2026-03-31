@@ -9,6 +9,6 @@ defmodule Sheetwork.Schema.Routine do
     except_tags: [],
     highlight: false,
     important: false,
-    new_column: false
+    col_num: nil
   ]
 end

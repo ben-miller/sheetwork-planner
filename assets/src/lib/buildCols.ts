@@ -173,10 +173,9 @@ export function buildCols(
       ...new Set(slots.flatMap((s) => s.items.flatMap((i) => i.applies))),
     ].filter((t) => !customTagSet.has(t));
     const hasLayoutPinned = (day.tags ?? []).includes("layout-pinned");
-    const pinCount = (day.resolved_routines ?? []).filter(
-      (r) => r.new_column && r.tasks.length > 0,
-    ).length;
-    const layoutPinnedMismatch = hasLayoutPinned && pinCount !== 2;
+    const layoutPinnedMismatch =
+      hasLayoutPinned &&
+      (day.resolved_routines ?? []).some((r) => r.tasks.length > 0 && r.column == null);
     const hiddenGatingTags = day.hidden_gating_tags ?? [];
     return {
       id: `day-${day.id}`,

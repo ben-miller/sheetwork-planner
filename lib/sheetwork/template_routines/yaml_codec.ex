@@ -62,6 +62,7 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
     |> put("routine", task.text)
     |> put_list_if_nonempty("only", task.only_tags)
     |> put_list_if_nonempty("except", task.except_tags)
+    |> then(fn acc -> if task.col_num, do: acc ++ ["column: #{task.col_num}"], else: acc end)
     |> then(fn acc -> if task.highlight, do: acc ++ ["highlight: true"], else: acc end)
     |> then(fn acc -> if task.important, do: acc ++ ["important: true"], else: acc end)
     |> then(fn acc ->

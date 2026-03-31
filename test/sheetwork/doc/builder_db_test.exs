@@ -82,7 +82,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         except_tags: Keyword.get(opts, :except_tags, []),
         highlight: Keyword.get(opts, :highlight, false),
         important: Keyword.get(opts, :important, false),
-        new_column: Keyword.get(opts, :new_column, false)
+        col_num: Keyword.get(opts, :col_num, nil)
       })
 
       Enum.with_index(children, 0)
@@ -308,9 +308,9 @@ defmodule Sheetwork.Doc.BuilderDbTest do
   describe "layout-pinned tag" do
     setup do
       seed_template([
-        {:routine, "Morning", [{:item, %{text: "Wake up"}}], []},
-        {:routine, "Afternoon", [{:item, %{text: "Lunch"}}], [new_column: true]},
-        {:routine, "Evening", [{:item, %{text: "Dinner"}}], [new_column: true]}
+        {:routine, "Morning", [{:item, %{text: "Wake up"}}], [col_num: 0]},
+        {:routine, "Afternoon", [{:item, %{text: "Lunch"}}], [col_num: 1]},
+        {:routine, "Evening", [{:item, %{text: "Dinner"}}], [col_num: 2]}
       ])
       :ok
     end
@@ -330,7 +330,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       assert monday["checklist_section"]["layout"] == "layout-pinned"
     end
 
-    test "new_column separator item carries new_column: true only when tag is active" do
+    test "column separator item carries new_column: true only when layout-pinned tag is active" do
       {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       add_day_tag(saved, 1, "layout-pinned")
       doc = Builder.from_week(saved.id)

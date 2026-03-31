@@ -101,7 +101,7 @@ defmodule Sheetwork.TemplateRoutines do
       except_tags: task.except_tags,
       highlight:   task.highlight || false,
       important:   task.important || false,
-      new_column:  task.new_column || false,
+      col_num:     task.col_num,
       tasks:       children
     }
   end
@@ -192,7 +192,7 @@ defmodule Sheetwork.TemplateRoutines do
       except_tags: List.wrap(r["except"]),
       highlight: Map.get(r, "highlight", false) || false,
       important: Map.get(r, "important", false) || false,
-      new_column: Map.get(r, "new_column", false) || false,
+      col_num:    r["column"],
       tasks: tasks
     }
   end

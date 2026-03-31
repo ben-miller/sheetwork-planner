@@ -65,6 +65,18 @@ Within a routine's `items` list, items can be:
 | `- separator: Label` | `:separator` | Named section divider |
 | `- insert: slot_name` | `:slot` | Inline slot insertion point |
 
+### Routine-level keys
+
+In addition to `items:`, a routine block supports:
+
+| Key | Effect |
+|-----|--------|
+| `only: [tag1, tag2]` | Routine only appears on days that have all listed tags |
+| `except: [tag1]` | Routine is hidden on days with any listed tag |
+| `column: N` | 0-indexed column assignment for `layout-pinned` days (0 = left, 1 = middle, 2 = right) |
+| `highlight: true` | Routine name separator is rendered highlighted |
+| `important: true` | Routine name separator is rendered as important |
+
 **Tip: visual gap between routines.** A named separator followed by a spacer creates a labeled section footer with a write-in line below it — useful for padding between dense routines in the PDF:
 
 ```yaml
@@ -87,6 +99,7 @@ They are not pre-defined in the DB — just add them to a day like any other tag
 |-----|--------|
 | `exclude-agenda` | Suppresses the agenda line (day items) in the PDF for that day. |
 | `layout-cram` | Disables routine-grouping in the flow layout. Items are distributed across columns individually, so column cuts can fall mid-routine. |
+| `layout-pinned` | Enables explicit column layout in the PDF. Routines are distributed into columns based on their `column:` number (0-indexed). Every visible routine must have a `column:` assigned; any routine missing one is flagged as an error in the planner. |
 
 ## Development
 

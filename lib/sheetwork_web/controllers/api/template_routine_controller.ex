@@ -268,7 +268,8 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
           only_tags: routine.only_tags,
           except_tags: routine.except_tags,
           highlight: routine.highlight || false,
-          important: routine.important || false
+          important: routine.important || false,
+          col_num: routine.col_num
         )
         |> Repo.update()
 
@@ -280,7 +281,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     end)
   end
 
-  @routine_top_keys    ~w[routine name items only except highlight important]
+  @routine_top_keys    ~w[routine name items only except highlight important column]
   @hint_block_top_keys ~w[hint_block hints only except]
   @core_habits_top_keys ~w[core_habits]
   @separator_top_keys  ~w[separator only except]
@@ -489,6 +490,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       kind: routine.kind,
       only_tags: routine.only_tags || [],
       except_tags: routine.except_tags || [],
+      col_num: routine.col_num,
       children: tasks
     }
 

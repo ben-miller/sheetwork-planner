@@ -126,9 +126,12 @@ defmodule Sheetwork.Doc.Builder do
 
     layout_pinned = MapSet.member?(rd.tag_set, "layout-pinned")
 
-    {filtered_items, _} =
-      Enum.reduce(rd.routines, {[], false}, fn routine, {acc, pending_new_col} ->
-        this_new_col = layout_pinned and (pending_new_col or Map.get(routine, :new_column, false))
+    {filtered_items, _, _} =
+      Enum.reduce(rd.routines, {[], 0, false}, fn routine, {acc, current_col, pending_break} ->
+        routine_col = Map.get(routine, :col_num)
+        this_new_col =
+          layout_pinned and
+            (if routine_col != nil, do: routine_col > current_col, else: pending_break)
 
         result =
           case routine.kind do
@@ -186,8 +189,8 @@ defmodule Sheetwork.Doc.Builder do
           end
 
         case result do
-          [] -> {acc, this_new_col}
-          items -> {acc ++ items, false}
+          [] -> {acc, current_col, this_new_col}
+          items -> {acc ++ items, routine_col || current_col, false}
         end
       end)
 
