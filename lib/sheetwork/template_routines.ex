@@ -117,7 +117,19 @@ defmodule Sheetwork.TemplateRoutines do
 
   # ── YAML → in-memory struct (used by TemplateRoutineController) ─────────────
 
-  @doc "Build a `%Routine{}` struct from a raw routine map entry (hint_block, separator, or normal routine)."
+  @doc "Build a `%Routine{}` struct from a raw routine map entry (hint_block, separator, core_habits, or normal routine)."
+  def build_daily_routine(%{"core_habits" => name} = r, tag_map) do
+    tasks = build_tasks(r["items"] || [], tag_map)
+    %Routine{
+      position: 0,
+      name: name,
+      kind: :core_habits,
+      only_tags: [],
+      except_tags: [],
+      tasks: tasks
+    }
+  end
+
   def build_daily_routine(%{"hint_block" => name} = r, _tag_map) do
     hints =
       List.wrap(r["hints"] || [])

@@ -411,7 +411,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   end
 
   defp normalize_routine_map(%{"core_habits" => items} = _map) do
-    %{"routine" => "Core Habits", "items" => List.wrap(items)}
+    %{"core_habits" => "Core Habits", "items" => List.wrap(items)}
   end
 
   defp normalize_routine_map(map), do: map
