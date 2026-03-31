@@ -1,0 +1,219 @@
+import { asItemId, asSlotId, type ItemId, type SlotId } from "./dndProjection";
+import type { SlotTrackCfg, Week } from "../types";
+
+// ── Implicit day tags (by day-of-week) ────────────────────────────────────────
+
+export const IMPLICIT_DAY_TAGS: Record<number, string[]> = {
+  1: ["mon", "weekday"],
+  2: ["tue", "weekday"],
+  3: ["wed", "weekday"],
+  4: ["thu", "weekday"],
+  5: ["fri", "weekday"],
+  6: ["sat", "weekend"],
+  7: ["sun", "weekend"],
+};
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+export type SlotItem = {
+  id: ItemId;
+  taskId: number;
+  containerId: number;
+  text: string;
+  important?: boolean;
+  appointment?: boolean;
+  satisfies: string[];
+  applies: string[];
+  requires: string | null;
+};
+
+export type Slot = {
+  id: SlotId;
+  containerId: number;
+  label: string;
+  items: SlotItem[];
+  offers: string[];
+  hidden?: boolean;
+};
+
+export type AgendaItem = { text: string; bold: boolean };
+
+export type DayCol = {
+  id: string;
+  dayId: number | null;
+  header: string;
+  subHeader?: string;
+  date?: string;
+  slots: Slot[];
+  tags: string[];
+  customTags: string[];
+  appliedTags: string[];
+  dayOffers: string[];
+  agendaItems: AgendaItem[];
+  layoutPinnedMismatch: boolean;
+};
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+const DAY_NAMES = [
+  "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+];
+
+export function sortedItems(
+  tasks: {
+    id: number;
+    container_id: number;
+    order_key: string;
+    text: string | null;
+    important?: boolean;
+    appointment?: boolean;
+    satisfies?: string[];
+    applies?: string[];
+    requires?: string | null;
+  }[],
+  prefix: SlotId,
+): SlotItem[] {
+  return [...tasks]
+    .sort((a, b) => a.order_key.localeCompare(b.order_key))
+    .map((t) => ({
+      id: asItemId(`${prefix}:${t.order_key}`),
+      taskId: t.id,
+      containerId: t.container_id,
+      text: t.text ?? "",
+      important: t.important,
+      appointment: t.appointment,
+      satisfies: t.satisfies ?? [],
+      applies: t.applies ?? [],
+      requires: t.requires ?? null,
+    }));
+}
+
+// ── buildCols ─────────────────────────────────────────────────────────────────
+
+export function buildCols(
+  week: Week,
+  nextWeek: Week | undefined,
+  slotRegistry: Record<string, SlotTrackCfg>,
+): DayCol[] {
+  const inbox = week.week_slots.find((s) => s.slot_type === "inbox");
+  const nextInbox = nextWeek?.week_slots.find((s) => s.slot_type === "inbox");
+
+  const inboxContainerId = inbox?.container_id ?? 0;
+  const inboxCol: DayCol = {
+    id: "inbox",
+    dayId: null,
+    header: "Inbox",
+    slots: [
+      {
+        id: asSlotId("inbox-slot"),
+        containerId: inboxContainerId,
+        label: "Inbox",
+        items: sortedItems(inbox?.tasks ?? [], asSlotId("inbox-slot")),
+        offers: ["*"],
+      },
+    ],
+    tags: [],
+    customTags: [],
+    appliedTags: [],
+    dayOffers: [],
+    agendaItems: [],
+    layoutPinnedMismatch: false,
+  };
+
+  const dayCols: DayCol[] = week.days.map((day) => {
+    const insertionsByName = Object.fromEntries(
+      day.insertions.map((ins) => [ins.name, ins]),
+    );
+    const visibleNames = new Set(day.slot_order);
+    const allDaySlotId = asSlotId(`day_tags:${day.id}`);
+    const allDaySlot: Slot = {
+      id: allDaySlotId,
+      containerId: day.day_tags_container_id,
+      label: "Day Tags",
+      items: sortedItems(day.day_tasks ?? [], allDaySlotId),
+      offers: slotRegistry["day_tags"]?.offers ?? ["day-tag"],
+    };
+    const orderedSlots: Slot[] = (day.full_slot_order ?? day.slot_order)
+      .filter((name) => {
+        if (!slotRegistry[name] || !insertionsByName[name]?.container_id)
+          return false;
+        return (
+          visibleNames.has(name) ||
+          (insertionsByName[name]?.tasks?.length ?? 0) > 0
+        );
+      })
+      .map((name) => {
+        const ins = insertionsByName[name];
+        const hidden = !visibleNames.has(name);
+        const offers = [
+          ...(slotRegistry[name].offers ?? []),
+          ...(IMPLICIT_DAY_TAGS[day.day_of_week] ?? []),
+          ...day.day_offers,
+        ];
+        const slotId = asSlotId(`${name}:${day.id}`);
+        const items = sortedItems(ins?.tasks ?? [], slotId);
+        return {
+          id: slotId,
+          containerId: ins.container_id,
+          label: slotRegistry[name].label ?? name,
+          items,
+          offers,
+          hidden,
+        };
+      });
+    const slots: Slot[] = [allDaySlot, ...orderedSlots];
+    const d = new Date(day.date + "T00:00:00");
+    const subHeader = `${d.getMonth() + 1}/${d.getDate()}`;
+    const implicit = IMPLICIT_DAY_TAGS[day.day_of_week] ?? [];
+    const customTags = (day.tags ?? []).filter((t) => !implicit.includes(t));
+    const customTagSet = new Set(customTags);
+    const appliedTags = [
+      ...new Set(slots.flatMap((s) => s.items.flatMap((i) => i.applies))),
+    ].filter((t) => !customTagSet.has(t));
+    const hasLayoutPinned = (day.tags ?? []).includes("layout-pinned");
+    const pinCount = (day.resolved_routines ?? []).filter(
+      (r) => r.new_column,
+    ).length;
+    const layoutPinnedMismatch = hasLayoutPinned && pinCount !== 2;
+    return {
+      id: `day-${day.id}`,
+      dayId: day.id,
+      header: DAY_NAMES[day.day_of_week - 1],
+      subHeader,
+      date: day.date,
+      slots,
+      tags: day.tags,
+      customTags,
+      appliedTags,
+      dayOffers: day.day_offers ?? [],
+      agendaItems: day.agenda_items,
+      layoutPinnedMismatch,
+    };
+  });
+
+  const nextContainerId = nextInbox?.container_id ?? 0;
+  const nextCol: DayCol = {
+    id: "next-week",
+    dayId: null,
+    header: "Next Week",
+    slots: nextContainerId
+      ? [
+          {
+            id: asSlotId("next-slot"),
+            containerId: nextContainerId,
+            label: "Next Week",
+            items: sortedItems(nextInbox?.tasks ?? [], asSlotId("next-slot")),
+            offers: ["*"],
+          },
+        ]
+      : [],
+    tags: [],
+    customTags: [],
+    appliedTags: [],
+    dayOffers: [],
+    agendaItems: [],
+    layoutPinnedMismatch: false,
+  };
+
+  return [inboxCol, ...dayCols, nextCol];
+}

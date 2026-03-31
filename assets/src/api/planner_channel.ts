@@ -52,9 +52,10 @@ export function joinPlannerChannel(
   const channel: Channel = socket.channel(`planner:${startDate}`, { debug: requested });
   channel
     .join()
-    .receive("ok", (reply: Record<string, unknown>) => {
+    .receive("ok", (reply: unknown) => {
+      const r = (reply ?? {}) as Record<string, unknown>;
       // Server is authoritative: it knows Mix.env and may upgrade the level.
-      const serverLevel = (reply.debug_level as DebugLevel | undefined) ?? "off";
+      const serverLevel = (r.debug_level as DebugLevel | undefined) ?? "off";
       _debugLevel = serverLevel;
       if (dndDebug()) {
         installConsoleRelay(push);

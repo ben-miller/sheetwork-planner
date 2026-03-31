@@ -24,6 +24,7 @@ import {
 } from "../components/Modal";
 import { TagPicker } from "../components/TagPicker";
 import WeekLayout from "../components/WeekLayout";
+import { IMPLICIT_DAY_TAGS } from "../lib/buildCols";
 import type { WeekSummary } from "../types";
 
 const DAY_NAMES = [
@@ -35,16 +36,6 @@ const DAY_NAMES = [
   "Saturday",
   "Sunday",
 ];
-
-const IMPLICIT_DAY_TAGS: Record<number, string[]> = {
-  1: ["mon", "weekday"],
-  2: ["tue", "weekday"],
-  3: ["wed", "weekday"],
-  4: ["thu", "weekday"],
-  5: ["fri", "weekday"],
-  6: ["sat", "weekend"],
-  7: ["sun", "weekend"],
-};
 
 function nextMonday(): string {
   const d = new Date();

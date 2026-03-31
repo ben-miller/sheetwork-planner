@@ -1,16 +1,7 @@
 import { useState } from "react";
+import { IMPLICIT_DAY_TAGS } from "../lib/buildCols";
 import { Modal, useDiscardConfirm } from "./Modal";
 import { TagPicker } from "./TagPicker";
-
-export const IMPLICIT_DAY_TAGS: Record<number, string[]> = {
-  1: ["mon", "weekday"],
-  2: ["tue", "weekday"],
-  3: ["wed", "weekday"],
-  4: ["thu", "weekday"],
-  5: ["fri", "weekday"],
-  6: ["sat", "weekend"],
-  7: ["sun", "weekend"],
-};
 
 export function DayTagsModal({
   header,
