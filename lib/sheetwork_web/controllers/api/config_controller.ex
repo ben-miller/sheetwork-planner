@@ -88,7 +88,7 @@ defmodule SheetworkWeb.Api.ConfigController do
         end)
 
       {:ok, track_ids} = track_ids
-      Enum.each(track_ids, &Sheetwork.Importer.ensure_insertion_containers_for_track/1)
+      Enum.each(track_ids, &Sheetwork.SlotTracks.ensure_insertion_containers_for_track/1)
 
       Sheetwork.PdfWorker.invalidate_weekly_cache()
       Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: "config"})

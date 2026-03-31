@@ -2,7 +2,7 @@ defmodule Sheetwork.TemplateRoutines.SnapshotsTest do
   use Sheetwork.DataCase, async: false
 
   alias Sheetwork.Repo
-  alias Sheetwork.Importer
+  alias Sheetwork.Schema.Task
   alias Sheetwork.Schema.{Container, Task, RoutineTemplate, RoutineTemplateSnapshot}
   alias Sheetwork.TemplateRoutines.Snapshots
 
@@ -23,7 +23,7 @@ defmodule Sheetwork.TemplateRoutines.SnapshotsTest do
       kind: :routine,
       text: name,
       container_id: container.id,
-      order_key: Importer.order_key(position),
+      order_key: Task.order_key(position),
       only_tags: Keyword.get(opts, :only_tags, []),
       except_tags: Keyword.get(opts, :except_tags, []),
       only_insert: []
@@ -61,7 +61,7 @@ defmodule Sheetwork.TemplateRoutines.SnapshotsTest do
         kind: :routine,
         text: "Afternoon",
         container_id: template.container_id,
-        order_key: Importer.order_key(2),
+        order_key: Task.order_key(2),
         only_tags: [],
         except_tags: [],
         only_insert: []
@@ -84,7 +84,7 @@ defmodule Sheetwork.TemplateRoutines.SnapshotsTest do
           kind: :routine,
           text: "Weekday Routine",
           container_id: container.id,
-          order_key: Importer.order_key(1),
+          order_key: Task.order_key(1),
           only_tags: ["weekday"],
           except_tags: ["holiday"],
           only_insert: []

@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Importer
+  alias Sheetwork.Schema.Task
   alias Sheetwork.Schema.{Container, Task, RoutineTemplate, RoutineTemplateSnapshot}
 
   # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -19,7 +19,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
         kind: :routine,
         text: "Morning",
         container_id: container.id,
-        order_key: Importer.order_key(1),
+        order_key: Task.order_key(1),
         only_tags: ["weekday"],
         except_tags: [],
         only_insert: []
@@ -30,7 +30,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
       text: "Wake up",
       container_id: container.id,
       parent_id: morning.id,
-      order_key: Importer.order_key(1),
+      order_key: Task.order_key(1),
       only_tags: [],
       except_tags: [],
       only_insert: []
@@ -41,7 +41,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
         kind: :routine,
         text: "Gym",
         container_id: container.id,
-        order_key: Importer.order_key(2),
+        order_key: Task.order_key(2),
         only_tags: [],
         except_tags: [],
         only_insert: []

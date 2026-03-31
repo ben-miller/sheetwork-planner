@@ -7,7 +7,6 @@ defmodule Sheetwork.TaskMover do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Importer
   alias Sheetwork.Schema.Task
 
   @doc """
@@ -42,7 +41,7 @@ defmodule Sheetwork.TaskMover do
       ordered = List.insert_at(others, pos - 1, task)
 
       Enum.each(Enum.with_index(ordered, 1), fn {t, i} ->
-        Repo.update_all(from(tt in Task, where: tt.id == ^t.id), set: [order_key: Importer.order_key(i)])
+        Repo.update_all(from(tt in Task, where: tt.id == ^t.id), set: [order_key: Task.order_key(i)])
       end)
 
       task

@@ -2,7 +2,7 @@ defmodule Sheetwork.TemplateRoutinesTest do
   use Sheetwork.DataCase, async: false
 
   alias Sheetwork.Repo
-  alias Sheetwork.Importer
+  alias Sheetwork.Schema.Task
   alias Sheetwork.Schema.{Container, Task, SlotTrack, RoutineTemplate, RoutineTemplateSnapshot}
   alias Sheetwork.TemplateRoutines
   alias Sheetwork.TemplateRoutines.Snapshots
@@ -14,7 +14,7 @@ defmodule Sheetwork.TemplateRoutinesTest do
     {:ok, _} = Repo.insert(%RoutineTemplate{container_id: container.id})
     Repo.insert!(%Task{
       kind: :routine, text: name, container_id: container.id,
-      order_key: Importer.order_key(1), only_tags: [], except_tags: [], only_insert: []
+      order_key: Task.order_key(1), only_tags: [], except_tags: [], only_insert: []
     })
     container
   end
@@ -87,12 +87,12 @@ defmodule Sheetwork.TemplateRoutinesTest do
 
       routine_task = Repo.insert!(%Task{
         kind: :routine, text: "Morning", container_id: rt_container.id,
-        order_key: Importer.order_key(1), only_tags: [], except_tags: [], only_insert: []
+        order_key: Task.order_key(1), only_tags: [], except_tags: [], only_insert: []
       })
       Repo.insert!(%Task{
         kind: :slot, text: nil, container_id: rt_container.id, parent_id: routine_task.id,
         slot_track_id: track.id,
-        order_key: Importer.order_key(1), only_tags: [], except_tags: [], only_insert: []
+        order_key: Task.order_key(1), only_tags: [], except_tags: [], only_insert: []
       })
 
       yesterday = Date.add(Date.utc_today(), -1)
@@ -116,12 +116,12 @@ defmodule Sheetwork.TemplateRoutinesTest do
 
       routine_task = Repo.insert!(%Task{
         kind: :routine, text: "Evening", container_id: rt_container.id,
-        order_key: Importer.order_key(1), only_tags: [], except_tags: [], only_insert: []
+        order_key: Task.order_key(1), only_tags: [], except_tags: [], only_insert: []
       })
       Repo.insert!(%Task{
         kind: :slot, text: nil, container_id: rt_container.id, parent_id: routine_task.id,
         slot_track_id: track.id,
-        order_key: Importer.order_key(1), only_tags: [], except_tags: [], only_insert: []
+        order_key: Task.order_key(1), only_tags: [], except_tags: [], only_insert: []
       })
 
       yesterday = Date.add(Date.utc_today(), -1)

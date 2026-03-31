@@ -37,6 +37,11 @@ defmodule Sheetwork.Schema.Task do
     timestamps(type: :utc_datetime)
   end
 
+  @doc "Convert a 1-based position integer to a zero-padded 6-digit lexicographic order key."
+  def order_key(pos) when is_integer(pos) and pos >= 1 do
+    String.pad_leading(Integer.to_string(pos), 6, "0")
+  end
+
   def changeset(task, attrs) do
     task
     |> cast(attrs, [

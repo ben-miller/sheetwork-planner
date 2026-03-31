@@ -4,8 +4,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
   use Sheetwork.DataCase, async: false
 
   alias Sheetwork.Doc.Builder
-  alias Sheetwork.Importer
-  alias Sheetwork.Repo
+  alias Sheetwork.{Repo, WeekFactory}
   import Ecto.Query
 
   alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack, Tag}
@@ -25,7 +24,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     day = Enum.find(week.days, &(&1.day_of_week == day_of_week))
     ins = Enum.find(day.insertion_containers, &(&1.slot_track.name == insertion_name))
     Enum.each(Enum.with_index(tasks, 1), fn {attrs, pos} ->
-      Repo.insert!(struct(Task, Map.merge(%{container_id: ins.id, kind: :item, order_key: Importer.order_key(pos)}, attrs)))
+      Repo.insert!(struct(Task, Map.merge(%{container_id: ins.id, kind: :item, order_key: Task.order_key(pos)}, attrs)))
     end)
   end
 
@@ -49,7 +48,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       end
 
     Enum.each(Enum.with_index(tasks, 1), fn {attrs, pos} ->
-      Repo.insert!(struct(Task, Map.merge(%{container_id: container.id, kind: :item, order_key: Importer.order_key(pos)}, attrs)))
+      Repo.insert!(struct(Task, Map.merge(%{container_id: container.id, kind: :item, order_key: Task.order_key(pos)}, attrs)))
     end)
   end
 
@@ -99,22 +98,6 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end)
   end
 
-  @base_data %{
-    "template" => "weekly",
-    "paper" => "a5",
-    "blanklist_width" => "85%",
-    "reflection_item_height" => "8em",
-    "week_date_range" => %{"start" => "2026-01-05", "end" => "2026-01-11"},
-    "core_habits" => [],
-    "daily_checklist_section" => %{
-      "layout" => "flow",
-      "num_cols" => 3,
-      "routines" => []
-    },
-    "days" => %{},
-    "reflection_items" => ["What went well?"]
-  }
-
   describe "from_week/1 with DB-loaded week (container.tasks path)" do
     setup do
       seed_template([
@@ -131,7 +114,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "routine tasks are resolved correctly from DB" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
 
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
@@ -145,7 +128,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "insertion items are expanded correctly from DB" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       seed_insertion_tasks(saved, 1, "errands", [
         %{text: "Post office"},
         %{text: "Dentist", appointment: false}
@@ -167,7 +150,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "appointment insertion items appear in day_items agenda" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       seed_insertion_tasks(saved, 1, "errands", [%{text: "Dentist", appointment: true}])
 
       doc = Builder.from_week(saved.id)
@@ -180,7 +163,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "hint_block hints appear in checklist" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
 
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
@@ -199,7 +182,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
           {:hint, %{text: "Anime"}}
         ], []}
       ])
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
 
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
@@ -212,7 +195,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "week_slots resolved correctly from DB" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       seed_week_slot_tasks(saved, "movies", [%{text: "Stalker"}, %{text: "Rashomon"}])
 
       doc = Builder.from_week(saved.id)
@@ -228,15 +211,26 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "in-memory and DB paths produce identical routine items for monday" do
-      in_memory_data = put_in(@base_data, ["daily_checklist_section", "routines"], [
-        %{"name" => "Morning", "items" => ["Wake up", %{"insert" => "errands", "important" => true}]},
-        %{"hint_block" => "Ideas", "hints" => ["Read", "Walk"]}
-      ])
+      in_memory_data = %{
+        "template" => "weekly",
+        "paper" => "a5",
+        "week_date_range" => %{"start" => "2026-01-05", "end" => "2026-01-11"},
+        "core_habits" => [],
+        "daily_checklist_section" => %{
+          "layout" => "flow",
+          "num_cols" => 3,
+          "routines" => [
+            %{"name" => "Morning", "items" => ["Wake up", %{"insert" => "errands", "important" => true}]},
+            %{"hint_block" => "Ideas", "hints" => ["Read", "Walk"]}
+          ]
+        },
+        "days" => %{},
+        "reflection_items" => []
+      }
 
-      {:ok, in_memory_week} = Importer.parse_weekly_map(in_memory_data)
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
 
-      doc_memory = Builder.from_week(in_memory_week)
+      doc_memory = Builder.from_data(in_memory_data)
       doc_db = Builder.from_week(saved.id)
 
       monday_memory = hd(doc_memory.data["days"])
@@ -265,7 +259,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "highlight: true on routine emits highlighted separator in checklist" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
@@ -277,7 +271,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "important: true on routine emits important separator in checklist" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
@@ -296,14 +290,14 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "day without layout-crammed has layout: flow in checklist_section" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "flow"
     end
 
     test "day with layout-crammed tag has layout: layout-crammed in checklist_section" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       add_day_tag(saved, 1, "layout-crammed")
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
@@ -322,14 +316,14 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "day without layout-pinned tag ignores new_column markers, uses flow" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "flow"
     end
 
     test "day with layout-pinned tag activates layout-pinned" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       add_day_tag(saved, 1, "layout-pinned")
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
@@ -337,7 +331,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "new_column separator item carries new_column: true only when tag is active" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       add_day_tag(saved, 1, "layout-pinned")
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
@@ -357,7 +351,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "day without exclude-agenda has day_items when there are agenda-worthy items" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
 
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
@@ -365,7 +359,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
 
     test "day with exclude-agenda tag has no day_items even with agenda-worthy items" do
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       add_day_tag(saved, 1, "exclude-agenda")
 
       doc = Builder.from_week(saved.id)

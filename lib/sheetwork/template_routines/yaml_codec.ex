@@ -1,7 +1,7 @@
 defmodule Sheetwork.TemplateRoutines.YamlCodec do
   @moduledoc """
   Serializes a routine/hint_block Task (with preloaded children) to a YAML
-  string, and parses a YAML string back into a data map for Importer.
+  string, and parses a YAML string back into a data map for TemplateRoutineController.
   """
 
   alias Sheetwork.Schema.Task

@@ -7,21 +7,9 @@ defmodule SheetworkWeb.WeekSerializerTest do
 
   import Ecto.Query
 
-  alias Sheetwork.{Repo, Importer}
+  alias Sheetwork.{Repo, WeekFactory}
   alias Sheetwork.Schema.{SlotTrack, SchedulingTarget, Container, Task}
   alias SheetworkWeb.WeekSerializer
-
-  @base_data %{
-    "template" => "weekly",
-    "paper" => "a5",
-    "blanklist_width" => "85%",
-    "reflection_item_height" => "8em",
-    "week_date_range" => %{"start" => "2026-01-05", "end" => "2026-01-11"},
-    "core_habits" => [],
-    "daily_checklist_section" => %{"layout" => "flow", "num_cols" => 3, "routines" => []},
-    "days" => %{},
-    "reflection_items" => []
-  }
 
   defp insert_track!(attrs) do
     Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", offers: []}, attrs)))
@@ -39,7 +27,7 @@ defmodule SheetworkWeb.WeekSerializerTest do
       insert_track!(%{name: "shibuya_am", display_name: "Shibuya AM", scope: "day", offers: ["in-shibuya", "morning"]})
       insert_track!(%{name: "errands", display_name: "Errands", scope: "week", offers: []})
 
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       week_data = load_week(saved) |> WeekSerializer.week_json()
 
       reg = week_data.slot_registry
@@ -55,7 +43,7 @@ defmodule SheetworkWeb.WeekSerializerTest do
       Repo.delete_all(SlotTrack)
       insert_track!(%{name: "lunch", scope: "day"})
 
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       week_data = load_week(saved) |> WeekSerializer.week_json()
 
       assert week_data.slot_registry["lunch"][:label] == "lunch"
@@ -71,7 +59,7 @@ defmodule SheetworkWeb.WeekSerializerTest do
 
       # Create the slot_track before importing so the importer creates its insertion containers
       {:ok, test_track} = Repo.insert(%SlotTrack{name: "test_slot", display_name: "Test Slot", scope: "day", offers: []})
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
 
       # Find the insertion container the importer created for test_slot on Monday
       week = Repo.preload(saved, days: [])
@@ -139,7 +127,7 @@ defmodule SheetworkWeb.WeekSerializerTest do
       Repo.delete_all(SchedulingTarget)
       Repo.insert!(%SchedulingTarget{name: "chores", display_name: "Chores", target: "2-8"})
 
-      {:ok, saved} = Importer.import_weekly_map(@base_data)
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
       week_data = load_week(saved) |> WeekSerializer.week_json()
 
       assert week_data.slot_targets["chores"]["target"] == "2-8"

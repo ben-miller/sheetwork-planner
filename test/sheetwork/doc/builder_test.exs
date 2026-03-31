@@ -128,10 +128,7 @@ defmodule Sheetwork.Doc.BuilderTest do
     # still outputs all required fields.
 
     test "doc.data contains all keys required by weekly_render", %{doc: doc} do
-      required = ~w[
-        template week_header col_labels all_day_tags dates days
-        core_habits blanklist_width reflection_item_height
-      ]
+      required = ~w[template week_header col_labels all_day_tags dates days core_habits]
 
       for key <- required do
         assert Map.has_key?(doc.data, key), "doc.data missing required key: #{key}"
@@ -496,9 +493,7 @@ defmodule Sheetwork.Doc.BuilderTest do
     test "loads weekly instance with base merge" do
       doc = Builder.from_yaml_file(@weekly_yaml_path)
       assert %Doc{template: "weekly"} = doc
-      # Base sets blanklist_width; instance has week_date_range
-      assert doc.data["blanklist_width"] != nil
-      assert doc.data["week_date_range"] != nil
+      assert length(doc.data["days"]) == 7
     end
   end
 

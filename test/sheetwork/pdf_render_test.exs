@@ -18,7 +18,7 @@ defmodule Sheetwork.PdfRenderTest do
     end
 
     test "returns :compile_error for a doc missing required fields" do
-      # weekly_render requires blanklist_width, reflection_item_height, days, etc.
+      # weekly_render requires week_header, days, core_habits, etc.
       # A near-empty doc should trigger a Typst compile error.
       doc = %Doc{template: "weekly", data: %{"template" => "weekly"}}
       result = Pdf.render(doc)
@@ -29,8 +29,6 @@ defmodule Sheetwork.PdfRenderTest do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
-        "blanklist_width" => "85%",
-        "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "Quote.", "author" => "Author"},
         "day_tags" => %{},
@@ -67,8 +65,6 @@ defmodule Sheetwork.PdfRenderTest do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
-        "blanklist_width" => "85%",
-        "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "Quote.", "author" => "Author"},
         "day_tags" => %{
@@ -108,8 +104,6 @@ defmodule Sheetwork.PdfRenderTest do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
-        "blanklist_width" => "85%",
-        "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "Quote.", "author" => "Author"},
         "days" => %{
@@ -147,8 +141,6 @@ defmodule Sheetwork.PdfRenderTest do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
-        "blanklist_width" => "85%",
-        "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "Quote.", "author" => "Author"},
         "days" => %{
@@ -183,8 +175,6 @@ defmodule Sheetwork.PdfRenderTest do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
-        "blanklist_width" => "85%",
-        "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "Quote.", "author" => "Author"},
         "day_tags" => %{},
@@ -224,8 +214,6 @@ defmodule Sheetwork.PdfRenderTest do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
-        "blanklist_width" => "85%",
-        "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "Quote.", "author" => "Author"},
         "day_tags" => %{},
@@ -260,8 +248,6 @@ defmodule Sheetwork.PdfRenderTest do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
-        "blanklist_width" => "85%",
-        "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "Quote.", "author" => "Author"},
         "days" => %{
@@ -298,8 +284,6 @@ defmodule Sheetwork.PdfRenderTest do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
-        "blanklist_width" => "85%",
-        "reflection_item_height" => "8em",
         "week_date_range" => %{"start" => "2026-02-09", "end" => "2026-02-15"},
         "quote" => %{"text" => "Quote.", "author" => "Author"},
         "day_tags" => %{},

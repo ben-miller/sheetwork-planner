@@ -16,7 +16,7 @@ defmodule Sheetwork.Doc.Builder do
   alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Scheduling.ResolvedDay
-  alias Sheetwork.Schema.{Week, Task, Quote}
+  alias Sheetwork.Schema.{Week, Day, DailySchedule, Routine, Task, Quote, Tag, ReflectionPrompt}
 
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
   @day_names_short ~w[Mon Tue Wed Thu Fri Sat Sun]
@@ -45,7 +45,7 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   def from_data(%{"template" => "weekly"} = data) do
-    {:ok, week} = Sheetwork.Importer.parse_weekly_map(data)
+    week = parse_weekly_data(data)
     from_week(week)
   end
 
@@ -348,7 +348,7 @@ defmodule Sheetwork.Doc.Builder do
   """
   def resolve_week(%Week{} = week) do
     # Only hit the DB for template routines when this is a persisted week.
-    # In-memory weeks (from parse_weekly_map / from_data) have id: nil and
+    # In-memory weeks (from from_data) have id: nil and
     # carry YAML-parsed routines already; no DB query needed.
     if week.id do
       week |> normalize_week_with_dates() |> Scheduling.resolve_week()
@@ -473,4 +473,175 @@ defmodule Sheetwork.Doc.Builder do
   defp ordinal_suffix(n) when n in [2, 22], do: "nd"
   defp ordinal_suffix(n) when n in [3, 23], do: "rd"
   defp ordinal_suffix(_), do: "th"
+
+  # ── In-memory weekly parse (no DB) ───────────────────────────────────────────
+  # Used by from_data/1 for the "weekly" template path (tests + yaml-file rendering).
+
+  @day_abbrevs ~w[mon tue wed thu fri sat sun]
+
+  defp parse_weekly_data(data) do
+    dates = parse_generate_dates(data["week_date_range"])
+    day_config = data["days"] || data["day_tags"] || %{}
+    tag_map = parse_collect_tags(dates, day_config)
+
+    days = Enum.map(dates, fn date -> parse_build_day(date, data, day_config, tag_map) end)
+
+    quote_val =
+      case {get_in(data, ["quote", "text"]), get_in(data, ["quote", "author"])} do
+        {nil, nil} -> nil
+        {text, author} -> %Quote{text: text, author: author}
+      end
+
+    reflection_prompts = parse_build_reflection_prompts(data["reflection_items"] || [], tag_map)
+
+    %Week{
+      start_date: List.first(dates),
+      end_date:   List.last(dates),
+      quote:      quote_val,
+      config:     %{},
+      days:       days,
+      reflection_prompts: reflection_prompts,
+      week_slot_containers: []
+    }
+  end
+
+  defp parse_generate_dates(%{"start" => s, "end" => e}) do
+    Date.range(parse_date(s), parse_date(e)) |> Enum.to_list()
+  end
+
+  defp parse_date(%Date{} = d), do: d
+  defp parse_date(v) when is_binary(v), do: Date.from_iso8601!(v)
+  defp parse_date(v), do: Date.from_iso8601!(to_string(v))
+
+  defp parse_collect_tags(dates, day_config) do
+    names =
+      (parse_auto_tag_names(dates) ++ parse_custom_tag_names(day_config))
+      |> Enum.uniq()
+    Map.new(names, fn n -> {n, %Tag{name: n, label: parse_title_case(n)}} end)
+  end
+
+  defp parse_auto_tag_names(dates) do
+    Enum.flat_map(dates, fn date ->
+      dow = Date.day_of_week(date)
+      [Enum.at(@day_abbrevs, dow - 1), if(dow >= 6, do: "weekend", else: "weekday")]
+    end)
+  end
+
+  defp parse_custom_tag_names(day_config) do
+    Enum.flat_map(day_config, fn {_k, v} ->
+      case v do
+        %{"tags" => tags} -> List.wrap(tags)
+        list when is_list(list) -> list
+        str when is_binary(str) -> [str]
+        _ -> []
+      end
+    end)
+  end
+
+  defp parse_build_day(date, data, day_config, tag_map) do
+    dow = Date.day_of_week(date)
+    abbrev = Enum.at(@day_abbrevs, dow - 1)
+
+    day_tag_names = parse_day_tag_names(date, day_config)
+    day_tags = Enum.map(day_tag_names, &Map.fetch!(tag_map, &1))
+
+    schedule = parse_build_schedule(data, tag_map)
+
+    %Day{
+      date:        date,
+      day_of_week: dow,
+      tags:        day_tags,
+      insertion_containers: build_day_insertions(abbrev, day_config),
+      schedule:    schedule
+    }
+  end
+
+  defp parse_day_tag_names(date, day_config) do
+    dow = Date.day_of_week(date)
+    abbrev = Enum.at(@day_abbrevs, dow - 1)
+    base = [abbrev, if(dow >= 6, do: "weekend", else: "weekday")]
+
+    custom_raw = Map.get(day_config, abbrev, [])
+    custom =
+      case custom_raw do
+        %{"tags" => t} -> List.wrap(t)
+        list when is_list(list) -> list
+        str when is_binary(str) -> [str]
+        _ -> []
+      end
+
+    Enum.reduce(custom, base, fn tag, acc ->
+      if tag in acc, do: acc, else: acc ++ [tag]
+    end)
+  end
+
+  # Build insertion containers from the "days" / "day_tags" config map.
+  # Each entry may have an "insertions" key listing slot names + items.
+  defp build_day_insertions(abbrev, day_config) do
+    day_cfg = Map.get(day_config, abbrev, %{})
+    insertions =
+      case day_cfg do
+        %{"insertions" => ins} -> List.wrap(ins)
+        _ -> []
+      end
+
+    Enum.map(insertions, fn ins ->
+      tasks =
+        List.wrap(ins["items"] || [])
+        |> Enum.with_index(1)
+        |> Enum.map(fn {item, pos} ->
+          text = if is_binary(item), do: item, else: item["text"] || ""
+          %Task{kind: :item, order_key: Task.order_key(pos), text: text, only_tags: [], except_tags: [], children: []}
+        end)
+      %{slot_track: %{name: ins["insertion"]}, tasks: tasks, kind: "insertion"}
+    end)
+  end
+
+  defp parse_build_schedule(data, tag_map) do
+    routines =
+      []
+      |> parse_maybe_core_habits(data["core_habits"], tag_map)
+      |> parse_add_routines(get_in(data, ["daily_checklist_section", "routines"]) || [], tag_map)
+      |> Enum.with_index(1)
+      |> Enum.map(fn {r, pos} -> %{r | position: pos} end)
+
+    %DailySchedule{routines: routines}
+  end
+
+  defp parse_maybe_core_habits(acc, nil, _), do: acc
+  defp parse_maybe_core_habits(acc, [], _), do: acc
+  defp parse_maybe_core_habits(acc, items, tag_map) do
+    tasks = TemplateRoutines.build_tasks(items, tag_map)
+    acc ++ [%Routine{position: 0, name: "Core Habits", kind: :core_habits, only_tags: [], except_tags: [], tasks: tasks}]
+  end
+
+  defp parse_add_routines(acc, raw, tag_map) do
+    daily =
+      raw
+      |> Enum.reject(fn r ->
+        is_map(r) and Map.has_key?(r, "insert") and
+          not Map.has_key?(r, "name") and not Map.has_key?(r, "routine") and not Map.has_key?(r, "hint_block")
+      end)
+      |> Enum.map(&TemplateRoutines.build_daily_routine(&1, tag_map))
+
+    acc ++ daily
+  end
+
+  defp parse_build_reflection_prompts(items, _tag_map) do
+    items
+    |> Enum.with_index(1)
+    |> Enum.map(fn {item, pos} ->
+      case item do
+        text when is_binary(text) ->
+          %ReflectionPrompt{position: pos, text: text, only_tags: [], except_tags: []}
+        %{"text" => text} = m ->
+          %ReflectionPrompt{position: pos, text: text,
+            only_tags: List.wrap(m["only"]), except_tags: List.wrap(m["except"])}
+      end
+    end)
+  end
+
+  defp parse_title_case(slug) do
+    slug |> String.split("-") |> Enum.map_join(" ", &String.capitalize/1)
+  end
 end

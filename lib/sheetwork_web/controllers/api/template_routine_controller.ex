@@ -3,7 +3,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
 
   import Ecto.Query
 
-  alias Sheetwork.{Repo, Importer, TaskMover, TemplateRoutines}
+  alias Sheetwork.{Repo, TaskMover, TemplateRoutines}
   alias Sheetwork.Schema.{RoutineTemplate, Task, SlotTrack}
   alias Sheetwork.TemplateRoutines.{YamlCodec, Snapshots}
 
@@ -87,7 +87,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
          {:ok, map} <- YamlCodec.parse(yaml),
          :ok <- validate_structure(map),
          :ok <- validate_slot_names(map),
-         routine <- Importer.build_daily_routine(normalize_routine_map(map), %{}),
+         routine <- TemplateRoutines.build_daily_routine(normalize_routine_map(map), %{}),
          {:ok, updated_task} <- apply_routine_update(task, routine) do
       updated_task = Repo.preload(updated_task, [children: [:slot_track, children: :slot_track]], force: true)
       container_id = updated_task.container_id
@@ -274,7 +274,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
 
       # Insert new children — persist_tasks auto-upserts slot_tracks and creates
       # insertion containers for all existing days when new slot names appear.
-      Importer.persist_tasks(routine.tasks, task.container_id, task.id)
+      TemplateRoutines.persist_tasks(routine.tasks, task.container_id, task.id)
 
       updated
     end)

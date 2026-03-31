@@ -3,27 +3,8 @@ defmodule SheetworkWeb.PlannerChannelTest do
 
   import Ecto.Query
 
-  alias Sheetwork.{Importer, Repo}
+  alias Sheetwork.{WeekFactory, Repo}
   alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack}
-
-  @base_data %{
-    "template" => "weekly",
-    "paper" => "a5",
-    "blanklist_width" => "85%",
-    "reflection_item_height" => "8em",
-    "week_date_range" => %{"start" => "2026-01-05", "end" => "2026-01-11"},
-    "core_habits" => [],
-    "daily_checklist_section" => %{
-      "layout" => "flow",
-      "num_cols" => 3,
-      "routines" => [%{"name" => "Morning", "items" => ["Wake up", %{"insert" => "errands"}]}]
-    },
-    "days" => %{},
-    "slot_targets" => %{
-      "inbox" => %{"scope" => "week"}
-    },
-    "reflection_items" => []
-  }
 
   defp seed_errands_template do
     {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
@@ -36,14 +17,14 @@ defmodule SheetworkWeb.PlannerChannelTest do
 
   defp setup_week(_ctx) do
     seed_errands_template()
-    {:ok, saved} = Importer.import_weekly_map(@base_data)
+    {:ok, saved} = WeekFactory.create(~D[2026-01-05])
 
     # Create a plain container for inbox tasks (slot_targets no longer auto-creates these)
     {:ok, inbox_container} = Repo.insert(%Container{kind: "week_slot"})
     {:ok, task} = Repo.insert(%Task{
       kind: :item, text: "Buy groceries",
       container_id: inbox_container.id,
-      order_key: Importer.order_key(1),
+      order_key: Task.order_key(1),
       satisfies: [], applies: [], requires: nil, prefers: [], only_tags: [], except_tags: [], only_insert: []
     })
 
@@ -54,7 +35,7 @@ defmodule SheetworkWeb.PlannerChannelTest do
     {:ok, errands_task} = Repo.insert(%Task{
       kind: :item, text: "Post office",
       container_id: errands.id,
-      order_key: Importer.order_key(1),
+      order_key: Task.order_key(1),
       satisfies: [], applies: [], requires: nil, prefers: [], only_tags: [], except_tags: [], only_insert: []
     })
 
@@ -74,7 +55,7 @@ defmodule SheetworkWeb.PlannerChannelTest do
 
   describe "join" do
     test "joins successfully" do
-      {:ok, _saved} = Importer.import_weekly_map(@base_data)
+      {:ok, _saved} = WeekFactory.create(~D[2026-01-05])
       assert {:ok, _, _socket} =
         SheetworkWeb.UserSocket
         |> socket("user_id", %{})
