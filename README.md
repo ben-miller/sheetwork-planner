@@ -53,6 +53,31 @@ Source entities carry metadata that doesn't belong on containers:
 - `insertions` — `name`, `display_name`, `day_id`
 - `week_slots` — `slot_type`, `position`, `week_id`
 
+## Template item types
+
+Within a routine's `items` list, items can be:
+
+| Syntax | Kind | Effect |
+|--------|------|--------|
+| `- Buy milk` | `:item` | Normal checklist item |
+| `- "___"` | `:spacer` | Blank underlined write-in field |
+| `- separator:` | `:separator` | Horizontal divider (no label) |
+| `- separator: Label` | `:separator` | Named section divider |
+| `- insert: slot_name` | `:slot` | Inline slot insertion point |
+
+**Tip: visual gap between routines.** A named separator followed by a spacer creates a labeled section footer with a write-in line below it — useful for padding between dense routines in the PDF:
+
+```yaml
+routine: 5:30 PM
+items:
+  - Run
+  - Shower
+  - separator: Done
+  - "___"
+```
+
+The `separator: Done` draws a divider labelled "Done"; the `"___"` adds a blank line beneath it, giving visual breathing room before the next routine starts.
+
 ## Special day tags
 
 Some tag names are recognized by the rendering pipeline as behavioral flags.
