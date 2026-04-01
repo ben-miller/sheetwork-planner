@@ -223,6 +223,38 @@ defmodule Sheetwork.SchedulingTest do
     end
   end
 
+  # ── Implicit day-of-week tags ─────────────────────────────────────────────────
+
+  describe "implicit day-of-week tags in resolve_day/2" do
+    test "routine with only: [mon] resolves on day_of_week 1 without context_tag" do
+      r = make_routine(%{name: "Monday only", only_tags: ["mon"], position: 1})
+      day = make_day(%{day_of_week: 1, schedule: %{routines: [r]}})
+      rd = Scheduling.resolve_day(day)
+      assert Enum.map(rd.routines, & &1.name) == ["Monday only"]
+    end
+
+    test "routine with only: [weekday] resolves on day_of_week 3 without context_tag" do
+      r = make_routine(%{name: "Weekday", only_tags: ["weekday"], position: 1})
+      day = make_day(%{day_of_week: 3, date: ~D[2026-03-11], schedule: %{routines: [r]}})
+      rd = Scheduling.resolve_day(day)
+      assert Enum.map(rd.routines, & &1.name) == ["Weekday"]
+    end
+
+    test "routine with only: [weekend] resolves on day_of_week 6 without context_tag" do
+      r = make_routine(%{name: "Weekend", only_tags: ["weekend"], position: 1})
+      day = make_day(%{day_of_week: 6, date: ~D[2026-03-14], schedule: %{routines: [r]}})
+      rd = Scheduling.resolve_day(day)
+      assert Enum.map(rd.routines, & &1.name) == ["Weekend"]
+    end
+
+    test "routine with only: [weekend] is excluded on day_of_week 1" do
+      r = make_routine(%{name: "Weekend", only_tags: ["weekend"], position: 1})
+      day = make_day(%{day_of_week: 1, schedule: %{routines: [r]}})
+      rd = Scheduling.resolve_day(day)
+      assert rd.routines == []
+    end
+  end
+
   # ── Slot expansion ────────────────────────────────────────────────────────────
 
   describe "slot expansion in resolve_day/2" do

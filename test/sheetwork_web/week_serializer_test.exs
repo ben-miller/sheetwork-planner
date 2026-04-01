@@ -120,6 +120,34 @@ defmodule SheetworkWeb.WeekSerializerTest do
     end
   end
 
+  # ── day_json field contract ────────────────────────────────────────────────
+
+  describe "week_json/1 day fields" do
+    test "days include layout and exclude_agenda fields" do
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+
+      # Set layout on Monday
+      week = Repo.preload(saved, :days)
+      monday = Enum.find(week.days, &(&1.day_of_week == 1))
+      Repo.update!(Ecto.Changeset.change(monday, layout: "pinned", exclude_agenda: true))
+
+      week_data = load_week(saved) |> WeekSerializer.week_json()
+      day = Enum.find(week_data.days, &(&1.day_of_week == 1))
+
+      assert day.layout == "pinned"
+      assert day.exclude_agenda == true
+    end
+
+    test "day with no behavioral flags has layout nil and exclude_agenda false" do
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+      week_data = load_week(saved) |> WeekSerializer.week_json()
+      day = hd(week_data.days)
+
+      assert day.layout == nil
+      assert day.exclude_agenda == false
+    end
+  end
+
   # ── slot_targets in week_json ──────────────────────────────────────────────
 
   describe "week_json/1 slot_targets" do

@@ -100,7 +100,7 @@ defmodule Sheetwork.PdfRenderTest do
       assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
     end
 
-    test "layout-crammed tag sets layout to layout-crammed in checklist_section and renders" do
+    test "layout=crammed (via YAML tag shorthand) sets layout to layout-crammed in checklist_section and renders" do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
@@ -125,19 +125,19 @@ defmodule Sheetwork.PdfRenderTest do
 
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "layout-crammed",
-             "layout-crammed tag should set layout to layout-crammed on monday's checklist_section"
+             "layout=crammed should set layout to layout-crammed on monday's checklist_section"
 
-      # Days without the tag must use plain flow
+      # Days without it must use plain flow
       tuesday = Enum.at(doc.data["days"], 1)
       assert tuesday["checklist_section"]["layout"] == "flow",
-             "day without layout-crammed tag should have layout: flow"
+             "day without layout=crammed should have layout: flow"
 
       result = Pdf.render(doc)
       assert is_binary(result), "render failed: #{inspect(result)}"
       assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
     end
 
-    test "exclude-agenda tag suppresses day_items and renders" do
+    test "exclude_agenda=true (via YAML tag shorthand) suppresses day_items and renders" do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
@@ -164,7 +164,7 @@ defmodule Sheetwork.PdfRenderTest do
 
       monday = hd(doc.data["days"])
       refute Map.has_key?(monday, "day_items"),
-             "exclude-agenda tag should suppress day_items on monday"
+             "exclude_agenda=true should suppress day_items on monday"
 
       result = Pdf.render(doc)
       assert is_binary(result), "render failed: #{inspect(result)}"
@@ -244,7 +244,7 @@ defmodule Sheetwork.PdfRenderTest do
       assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
     end
 
-    test "layout-pinned tag activates pinned layout; new_column routines set column breaks" do
+    test "layout=pinned (via YAML tag shorthand) activates pinned layout; new_column routines set column breaks" do
       data = %{
         "template" => "weekly",
         "paper" => "a5",
@@ -269,11 +269,11 @@ defmodule Sheetwork.PdfRenderTest do
       doc = Builder.from_data(data)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "layout-pinned",
-             "layout-pinned tag should activate pinned layout"
+             "layout=pinned should activate pinned layout"
 
       tuesday = Enum.at(doc.data["days"], 1)
       assert tuesday["checklist_section"]["layout"] == "flow",
-             "days without layout-pinned tag should use flow"
+             "days without layout=pinned should use flow"
 
       result = Pdf.render(doc)
       assert is_binary(result), "render failed: #{inspect(result)}"
