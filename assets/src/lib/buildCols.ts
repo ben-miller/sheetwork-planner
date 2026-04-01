@@ -171,6 +171,7 @@ export function buildCols(
     ];
     const customTags = [
       ...(day.tags ?? []).filter((t) => !implicit.includes(t)),
+      ...(day.day_tags ?? []),
       ...behaviorTags,
     ];
     const customTagSet = new Set(customTags);

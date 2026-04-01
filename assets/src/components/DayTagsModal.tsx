@@ -1,30 +1,32 @@
 import { useState } from "react";
-import { IMPLICIT_DAY_TAGS } from "../lib/buildCols";
 import { Modal, useDiscardConfirm } from "./Modal";
 import { TagPicker } from "./TagPicker";
 
 export function DayTagsModal({
   header,
-  dow,
   tags,
   allTags,
+  dayTags,
+  dayTagOptions,
   onSave,
   onClose,
 }: {
   header: string;
-  dow: number;
   tags: string[];
   allTags: string[];
-  onSave: (customTags: string[], implicit: string[]) => void;
+  dayTags: string[];
+  dayTagOptions: string[];
+  onSave: (contextTags: string[], dayTags: string[]) => void;
   onClose: () => void;
 }) {
-  const implicit = IMPLICIT_DAY_TAGS[dow] ?? [];
-  const initialApplies = tags.filter((t) => !implicit.includes(t));
+  const [draftApplies, setDraftApplies] = useState(tags);
+  const [draftDayTags, setDraftDayTags] = useState(dayTags);
 
-  const [draftApplies, setDraftApplies] = useState(initialApplies);
   const isDirty =
     JSON.stringify([...draftApplies].sort()) !==
-      JSON.stringify([...initialApplies].sort());
+      JSON.stringify([...tags].sort()) ||
+    JSON.stringify([...draftDayTags].sort()) !==
+      JSON.stringify([...dayTags].sort());
 
   const { prompt: promptDiscard, modal: discardModal } =
     useDiscardConfirm(onClose);
@@ -34,7 +36,7 @@ export function DayTagsModal({
   };
 
   const handleSave = () => {
-    onSave(draftApplies, implicit);
+    onSave(draftApplies, draftDayTags);
     onClose();
   };
 
@@ -43,11 +45,20 @@ export function DayTagsModal({
       <Modal header={header} onClose={handleClose}>
         <TagPicker
           label="Applies"
-          implicit={implicit}
+          implicit={[]}
           values={draftApplies}
-          options={allTags.filter((t) => !implicit.includes(t))}
+          options={allTags}
           onChange={setDraftApplies}
         />
+        {dayTagOptions.length > 0 && (
+          <TagPicker
+            label="Day Tags"
+            implicit={[]}
+            values={draftDayTags}
+            options={dayTagOptions}
+            onChange={setDraftDayTags}
+          />
+        )}
         <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"

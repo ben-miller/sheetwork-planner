@@ -7,18 +7,8 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.TaskMover
-  alias Sheetwork.Schema.{Day, Task, ContextTag, Week}
+  alias Sheetwork.Schema.{Day, Task, ContextTag, DayTagRegistry, Week}
   alias SheetworkWeb.WeekSerializer
-
-  @implicit_tags %{
-    1 => ~w[mon weekday],
-    2 => ~w[tue weekday],
-    3 => ~w[wed weekday],
-    4 => ~w[thu weekday],
-    5 => ~w[fri weekday],
-    6 => ~w[sat weekend],
-    7 => ~w[sun weekend]
-  }
 
   @doc "Join the planner channel for a given week start date, subscribing to worksheet change events."
   @impl true
@@ -62,35 +52,32 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── update_day_tags ───────────────────────────────────────────────────────────
-  # Payload: %{"day_id" => id, "tags" => ["class", "night-out"]}
+  # Payload: %{"day_id" => id, "tags" => ["class", "night-out"], "day_tags" => ["open-day"]}
 
-  def handle_in("update_day_tags", %{"day_id" => day_id, "tags" => tag_names}, socket) do
-    day = Repo.get!(Day, day_id)
-    implicit = Map.get(@implicit_tags, day.day_of_week, [])
-    custom = Enum.reject(tag_names, &(&1 in implicit))
-    all_tag_names = implicit ++ custom
+  def handle_in("update_day_tags", %{"day_id" => day_id, "tags" => tag_names} = payload, socket) do
+    day_tag_names = Map.get(payload, "day_tags", [])
 
     Repo.transaction(fn ->
-      # Upsert tags
       now = DateTime.utc_now() |> DateTime.truncate(:second)
-      tag_rows = Enum.map(all_tag_names, fn name ->
-        %{name: name, inserted_at: now, updated_at: now}
-      end)
 
-      if tag_rows != [] do
-        Repo.insert_all(ContextTag, tag_rows,
+      # Update context tags
+      if tag_names != [] do
+        Repo.insert_all(ContextTag,
+          Enum.map(tag_names, &%{name: &1, inserted_at: now, updated_at: now}),
           on_conflict: {:replace, [:updated_at]},
-          conflict_target: :name
-        )
+          conflict_target: :name)
       end
-
-      tags = Repo.all(from t in ContextTag, where: t.name in ^all_tag_names)
+      tags = Repo.all(from t in ContextTag, where: t.name in ^tag_names)
       tag_map = Map.new(tags, &{&1.name, &1})
-
       Repo.delete_all(from dt in "day_context_tags", where: dt.day_id == ^day_id)
+      context_rows = Enum.map(tag_names, &%{day_id: day_id, context_tag_id: tag_map[&1].id})
+      if context_rows != [], do: Repo.insert_all("day_context_tags", context_rows)
 
-      new_rows = Enum.map(all_tag_names, &%{day_id: day_id, context_tag_id: tag_map[&1].id})
-      if new_rows != [], do: Repo.insert_all("day_context_tags", new_rows)
+      # Update day_tags (registry)
+      registry_rows = Repo.all(from r in DayTagRegistry, where: r.name in ^day_tag_names)
+      Repo.delete_all(from dt in "day_day_tags", where: dt.day_id == ^day_id)
+      day_tag_rows = Enum.map(registry_rows, &%{day_id: day_id, day_tag_registry_id: &1.id})
+      if day_tag_rows != [], do: Repo.insert_all("day_day_tags", day_tag_rows)
     end)
 
     broadcast_and_reply(socket)

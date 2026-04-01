@@ -30,6 +30,7 @@ defmodule SheetworkWeb.Router do
     get  "/default-day-tags", ConfigController, :show
     put  "/default-day-tags", ConfigController, :update
     get  "/tags", ConfigController, :tags
+    get  "/day-tags", ConfigController, :day_tags
     get  "/default-quote", ConfigController, :show_quote
     put  "/default-quote", ConfigController, :update_quote
     get  "/slot-tracks", ConfigController, :slot_tracks
@@ -57,6 +58,7 @@ defmodule SheetworkWeb.Router do
     live_session :admin, on_mount: Backpex.InitAssigns do
       live_resources "/weeks", Admin.WeekLive
       live_resources "/tags", Admin.TagLive
+      live_resources "/day-tags", Admin.DayTagRegistryLive
       live_resources "/days", Admin.DayLive
       live_resources "/slot-tracks", Admin.SlotTrackLive
       live "/inspect", Admin.WeekInspectIndexLive

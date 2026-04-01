@@ -22,7 +22,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { fetchAllTags } from "../api/config";
+import { fetchAllTags, fetchDayTags } from "../api/config";
 import {
   dndDebug,
   dndVerbose,
@@ -381,16 +381,15 @@ export default function WeekColumnsPage() {
 
   function saveDayTags(
     dayId: number,
-    customTags: string[],
-    implicit: string[],
+    contextTags: string[],
+    dayTags: string[],
   ) {
-    const allTags = [...implicit, ...customTags];
     setCols((prev) =>
       prev.map((col) =>
-        col.dayId === dayId ? { ...col, tags: allTags } : col,
+        col.dayId === dayId ? { ...col, tags: contextTags, customTags: [...contextTags, ...dayTags] } : col,
       ),
     );
-    pushRef.current?.("update_day_tags", { day_id: dayId, tags: customTags });
+    pushRef.current?.("update_day_tags", { day_id: dayId, tags: contextTags, day_tags: dayTags });
   }
 
   function updateItem(updated: SlotItem) {
@@ -485,6 +484,10 @@ export default function WeekColumnsPage() {
   const { data: allTags = [] } = useQuery({
     queryKey: ["tags"],
     queryFn: fetchAllTags,
+  });
+  const { data: allDayTags = [] } = useQuery({
+    queryKey: ["day-tags"],
+    queryFn: fetchDayTags,
   });
   const sortedWeeks = [...(allWeeks ?? [])].sort((a, b) =>
     a.start_date.localeCompare(b.start_date),
@@ -741,16 +744,16 @@ export default function WeekColumnsPage() {
               editingDayCol.dayId &&
               (() => {
                 const dayId = editingDayCol.dayId;
-                const dow =
-                  week?.days.find((d) => d.id === dayId)?.day_of_week ?? 0;
+                const editDay = week?.days.find((d) => d.id === dayId);
                 return (
                   <DayTagsModal
                     header={editingDayCol.header}
-                    dow={dow}
                     tags={editingDayCol.tags}
                     allTags={allTags}
-                    onSave={(customTags, implicit) => {
-                      saveDayTags(dayId, customTags, implicit);
+                    dayTags={editDay?.day_tags ?? []}
+                    dayTagOptions={allDayTags}
+                    onSave={(contextTags, dayTags) => {
+                      saveDayTags(dayId, contextTags, dayTags);
                     }}
                     onClose={() => setEditingDayCol(null)}
                   />

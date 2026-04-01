@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { fetchAllTags } from "../api/config";
+import { fetchAllTags, fetchDayTags } from "../api/config";
 import { joinPlannerChannel, type PlannerPush } from "../api/planner_channel";
 import { fetchWeek } from "../api/weeks";
 import { DayTagsModal } from "../components/DayTagsModal";
@@ -151,6 +151,11 @@ export default function AgendaPage() {
     queryFn: fetchAllTags,
   });
 
+  const { data: allDayTags = [] } = useQuery({
+    queryKey: ["day-tags"],
+    queryFn: fetchDayTags,
+  });
+
   return (
     <WeekLayout>
       <div className="flex h-full overflow-hidden gap-2 p-4">
@@ -175,18 +180,18 @@ export default function AgendaPage() {
         (() => (
           <DayTagsModal
             header={DAY_NAMES[editingDay.day_of_week - 1]}
-            dow={editingDay.day_of_week}
             tags={editingDay.tags}
             allTags={allTags}
-            onSave={(customTags, implicit) => {
+            dayTags={editingDay.day_tags}
+            dayTagOptions={allDayTags}
+            onSave={(contextTags, dayTags) => {
               pushRef.current?.("update_day_tags", {
                 day_id: editingDay.id,
-                tags: customTags,
+                tags: contextTags,
+                day_tags: dayTags,
               });
               setEditingDay((prev) =>
-                prev
-                  ? { ...prev, tags: [...implicit, ...customTags] }
-                  : null,
+                prev ? { ...prev, tags: contextTags, day_tags: dayTags } : null,
               );
             }}
             onClose={() => setEditingDay(null)}

@@ -17,7 +17,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, ScanEye } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { fetchAllTags, fetchAppSettings } from "../api/config";
+import { fetchAllTags, fetchAppSettings, fetchDayTags } from "../api/config";
 import { joinPlannerChannel, type PlannerPush } from "../api/planner_channel";
 import {
   createRoutine,
@@ -229,6 +229,10 @@ export default function TemplatePage() {
   const { data: allTags = [] } = useQuery({
     queryKey: ["tags"],
     queryFn: fetchAllTags,
+  });
+  const { data: allDayTags = [] } = useQuery({
+    queryKey: ["day-tags"],
+    queryFn: fetchDayTags,
   });
   const { data: appSettings = {} } = useQuery({
     queryKey: ["app-settings"],
@@ -573,18 +577,18 @@ export default function TemplatePage() {
       {editingDay && (
         <DayTagsModal
           header={DAY_NAMES[editingDay.day_of_week - 1]}
-          dow={editingDay.day_of_week}
           tags={editingDay.tags}
           allTags={allTags}
-          onSave={(customTags, implicit) => {
+          dayTags={editingDay.day_tags}
+          dayTagOptions={allDayTags}
+          onSave={(contextTags, dayTags) => {
             pushRef.current?.("update_day_tags", {
               day_id: editingDay.id,
-              tags: customTags,
+              tags: contextTags,
+              day_tags: dayTags,
             });
             setEditingDay((prev) =>
-              prev
-                ? { ...prev, tags: [...implicit, ...customTags] }
-                : null,
+              prev ? { ...prev, tags: contextTags, day_tags: dayTags } : null,
             );
           }}
           onClose={() => setEditingDay(null)}

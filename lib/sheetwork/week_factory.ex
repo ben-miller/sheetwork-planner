@@ -11,8 +11,8 @@ defmodule Sheetwork.WeekFactory do
 
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
-    Week, Day, Container, ContextTag, ReflectionPrompt,
-    SlotTrack, DefaultDayTag, DefaultMeta
+    Week, Day, Container, ReflectionPrompt,
+    SlotTrack, DefaultDayTag, DefaultMeta, DayTagRegistry
   }
 
   @reflection_prompts [
@@ -43,9 +43,7 @@ defmodule Sheetwork.WeekFactory do
     end_date = Date.add(start_date, 6)
     dates = Date.range(start_date, end_date) |> Enum.to_list()
 
-    default_tags = load_default_day_tags()
-    all_tag_names =
-      Map.values(default_tags) |> List.flatten() |> Enum.uniq()
+    default_day_tags = load_default_day_tags()
 
     default_meta = Repo.one(DefaultMeta)
     default_meta_data = (default_meta && default_meta.data) || %{}
@@ -58,8 +56,10 @@ defmodule Sheetwork.WeekFactory do
         Ecto.Adapters.SQL.query!(repo, "SELECT pg_advisory_xact_lock($1)", [lock_key])
         {:ok, :locked}
       end)
-      |> Ecto.Multi.run(:tags, fn _repo, _changes ->
-        upsert_tags(all_tag_names)
+      |> Ecto.Multi.run(:day_registry, fn _repo, _changes ->
+        all_names = Map.values(default_day_tags) |> List.flatten() |> Enum.uniq()
+        rows = Repo.all(from r in DayTagRegistry, where: r.name in ^all_names)
+        {:ok, Map.new(rows, &{&1.name, &1})}
       end)
       |> Ecto.Multi.run(:week, fn _repo, _changes ->
         now = DateTime.utc_now() |> DateTime.truncate(:second)
@@ -87,9 +87,9 @@ defmodule Sheetwork.WeekFactory do
           end)
         {:ok, prompts}
       end)
-      |> Ecto.Multi.run(:days, fn _repo, %{week: saved_week, tags: tag_map} ->
+      |> Ecto.Multi.run(:days, fn _repo, %{week: saved_week, day_registry: registry_map} ->
         days = Enum.map(dates, fn date ->
-          persist_day(date, saved_week.id, tag_map, default_tags)
+          persist_day(date, saved_week.id, registry_map, default_day_tags)
         end)
         {:ok, days}
       end)
@@ -108,9 +108,9 @@ defmodule Sheetwork.WeekFactory do
     end
   end
 
-  defp persist_day(date, week_id, tag_map, default_tags) do
+  defp persist_day(date, week_id, registry_map, default_day_tags) do
     dow = Date.day_of_week(date)
-    all_day_tag_names = Map.get(default_tags, dow, [])
+    default_names = Map.get(default_day_tags, dow, [])
 
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     existing_day = Repo.get_by(Day, date: date)
@@ -126,10 +126,10 @@ defmodule Sheetwork.WeekFactory do
                inserted_at: now, updated_at: now}],
             returning: true)
 
-        day_tag_rows = Enum.map(all_day_tag_names, fn name ->
-          %{day_id: inserted.id, context_tag_id: tag_map[name].id}
-        end)
-        if day_tag_rows != [], do: Repo.insert_all("day_context_tags", day_tag_rows)
+        day_tag_rows = default_names
+          |> Enum.filter(&Map.has_key?(registry_map, &1))
+          |> Enum.map(&%{day_id: inserted.id, day_tag_registry_id: registry_map[&1].id})
+        if day_tag_rows != [], do: Repo.insert_all("day_day_tags", day_tag_rows)
 
         inserted
       else
@@ -173,20 +173,6 @@ defmodule Sheetwork.WeekFactory do
           container
       end
     end)
-  end
-
-  defp upsert_tags(names) do
-    now = DateTime.utc_now() |> DateTime.truncate(:second)
-    rows = Enum.map(names, fn name ->
-      %{name: name, inserted_at: now, updated_at: now}
-    end)
-
-    Repo.insert_all(ContextTag, rows,
-      on_conflict: {:replace, [:updated_at]},
-      conflict_target: :name)
-
-    tags = Repo.all(from t in ContextTag, where: t.name in ^names)
-    {:ok, Map.new(tags, &{&1.name, &1})}
   end
 
   defp load_default_day_tags do

@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.ConfigController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{DefaultDayTag, DefaultMeta, ContextTag, SlotTrack, SchedulingTarget, AppSetting, Container, Task}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultMeta, ContextTag, DayTagRegistry, SlotTrack, SchedulingTarget, AppSetting, Container, Task}
 
   def show(conn, _params) do
     rows = Repo.all(from d in DefaultDayTag, order_by: [d.day_of_week, d.tag_name])
@@ -39,6 +39,11 @@ defmodule SheetworkWeb.Api.ConfigController do
   def tags(conn, _params) do
     names = Repo.all(from t in ContextTag, order_by: t.name, select: t.name)
     json(conn, %{tags: names})
+  end
+
+  def day_tags(conn, _params) do
+    names = Repo.all(from t in DayTagRegistry, order_by: t.name, select: t.name)
+    json(conn, %{day_tags: names})
   end
 
   def slot_tracks(conn, _params) do
@@ -169,23 +174,11 @@ defmodule SheetworkWeb.Api.ConfigController do
     json(conn, %{ok: true})
   end
 
-  @implicit_tags %{
-    1 => ~w[mon weekday],
-    2 => ~w[tue weekday],
-    3 => ~w[wed weekday],
-    4 => ~w[thu weekday],
-    5 => ~w[fri weekday],
-    6 => ~w[sat weekend],
-    7 => ~w[sun weekend]
-  }
-
   def update(conn, %{"default_day_tags" => incoming}) do
     rows =
       Enum.flat_map(incoming, fn {dow_str, tags} ->
         dow = String.to_integer(dow_str)
-        implicit = Map.get(@implicit_tags, dow, [])
-        Enum.reject(tags, &(&1 in implicit))
-        |> Enum.map(&%{day_of_week: dow, tag_name: &1})
+        Enum.map(tags, &%{day_of_week: dow, tag_name: &1})
       end)
 
     Repo.transaction(fn ->

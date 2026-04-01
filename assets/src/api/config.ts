@@ -9,6 +9,13 @@ export async function fetchAllTags(): Promise<string[]> {
   return data.tags;
 }
 
+export async function fetchDayTags(): Promise<string[]> {
+  const res = await fetch(`${BASE}/day-tags`);
+  if (!res.ok) throw new Error(`${res.status}`);
+  const data = (await res.json()) as { day_tags: string[] };
+  return data.day_tags;
+}
+
 export async function fetchDefaultDayTags(): Promise<DefaultDayTags> {
   const res = await fetch(`${BASE}/default-day-tags`);
   if (!res.ok) throw new Error(`${res.status}`);
