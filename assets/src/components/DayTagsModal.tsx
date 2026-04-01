@@ -8,7 +8,6 @@ export function DayTagsModal({
   dow,
   tags,
   offers,
-  offerOptions,
   allTags,
   onSave,
   onClose,
@@ -17,7 +16,6 @@ export function DayTagsModal({
   dow: number;
   tags: string[];
   offers: string[];
-  offerOptions: string[];
   allTags: string[];
   onSave: (customTags: string[], implicit: string[], offers: string[]) => void;
   onClose: () => void;
@@ -60,7 +58,7 @@ export function DayTagsModal({
           label="Offers"
           implicit={implicit}
           values={draftOffers}
-          options={offerOptions.filter((o) => !implicit.includes(o))}
+          options={allTags.filter((t) => !implicit.includes(t))}
           onChange={setDraftOffers}
         />
         <div className="flex justify-end gap-2 pt-1">

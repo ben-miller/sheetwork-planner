@@ -162,15 +162,11 @@ export function TaskEditModal({
   item,
   onSave,
   onClose,
-  offerOptions,
-  tagOptions,
   allTagOptions,
 }: {
   item: SlotItem;
   onSave: (updated: SlotItem) => void;
   onClose: () => void;
-  offerOptions: string[];
-  tagOptions: string[];
   allTagOptions: string[];
 }) {
   const [draft, setDraft] = useState(item);
@@ -220,12 +216,6 @@ export function TaskEditModal({
           rows={1}
         />
         <TagPicker
-          label="Satisfies"
-          values={draft.satisfies}
-          options={tagOptions}
-          onChange={(v) => setDraft((d) => ({ ...d, satisfies: v }))}
-        />
-        <TagPicker
           label="Applies"
           values={draft.applies}
           options={allTagOptions}
@@ -237,7 +227,7 @@ export function TaskEditModal({
           </div>
           <RequiresInput
             value={draft.requires}
-            options={offerOptions}
+            options={allTagOptions}
             error={requiresError}
             onChange={(v) => setDraft((d) => ({ ...d, requires: v }))}
           />

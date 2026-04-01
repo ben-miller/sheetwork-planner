@@ -178,9 +178,6 @@ export default function AgendaPage() {
             dow={editingDay.day_of_week}
             tags={editingDay.tags}
             offers={editingDay.day_offers ?? []}
-            offerOptions={[
-              ...new Set(week.days.flatMap((d) => d.day_offers ?? [])),
-            ].sort()}
             allTags={allTags}
             onSave={(customTags, implicit, offers) => {
               pushRef.current?.("update_day_tags", {

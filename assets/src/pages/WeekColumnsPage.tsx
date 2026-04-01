@@ -728,25 +728,6 @@ export default function WeekColumnsPage() {
         )}
       </DragOverlay>
       {(() => {
-        const slotOfferOptions = [
-          ...new Set(
-            cols
-              .flatMap((col) => col.slots.flatMap((s) => s.offers))
-              .filter((o) => o !== "*"),
-          ),
-        ].sort();
-        const dayOfferOptions = [
-          ...new Set(
-            cols.flatMap((col) => col.dayOffers).filter((o) => o !== "*"),
-          ),
-        ].sort();
-        const tagOptions = [
-          ...new Set(
-            cols.flatMap((col) =>
-              col.slots.flatMap((s) => s.items.flatMap((i) => i.satisfies)),
-            ),
-          ),
-        ].sort();
         return (
           <>
             {editingItem && (
@@ -757,8 +738,6 @@ export default function WeekColumnsPage() {
                   setEditingItem(null);
                 }}
                 onClose={() => setEditingItem(null)}
-                offerOptions={slotOfferOptions}
-                tagOptions={tagOptions}
                 allTagOptions={allTags}
               />
             )}
@@ -774,7 +753,6 @@ export default function WeekColumnsPage() {
                     dow={dow}
                     tags={editingDayCol.tags}
                     offers={editingDayCol.dayOffers}
-                    offerOptions={dayOfferOptions}
                     allTags={allTags}
                     onSave={(customTags, implicit, offers) => {
                       saveDayTags(dayId, customTags, implicit, offers);
