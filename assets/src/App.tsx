@@ -5,7 +5,6 @@ import AdminPage from "./pages/AdminPage";
 import AgendaPage from "./pages/AgendaPage";
 import TemplatePage from "./pages/TemplatePage";
 import WeekColumnsPage from "./pages/WeekColumnsPage";
-import WeekOverviewPage from "./pages/WeekOverviewPage";
 import WeekWorksheetPage from "./pages/WeekWorksheetPage";
 
 function CurrentWeekRedirect() {
@@ -46,7 +45,7 @@ function CurrentWeekRedirect() {
     );
   }
 
-  return <Navigate to={`/week/${data.start_date}/overview`} replace />;
+  return <Navigate to={`/week/${data.start_date}/agenda`} replace />;
 }
 
 export default function App() {
@@ -54,10 +53,6 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<CurrentWeekRedirect />} />
-        <Route
-          path="/week/:startDate/overview"
-          element={<WeekOverviewPage />}
-        />
         <Route path="/week/:startDate/agenda" element={<AgendaPage />} />
         <Route path="/week/:startDate/planner" element={<WeekColumnsPage />} />
         <Route

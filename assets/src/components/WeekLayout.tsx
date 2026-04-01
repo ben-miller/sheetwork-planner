@@ -54,7 +54,7 @@ export default function WeekLayout({ children, actions }: Props) {
             ? "columns"
             : location.pathname.endsWith("/admin")
               ? "admin"
-              : "overview";
+              : "agenda";
 
   const tabClass = (t: string) =>
     `px-3 py-1.5 text-sm rounded font-medium font-libertinus-sans transition-colors ${
@@ -119,12 +119,6 @@ export default function WeekLayout({ children, actions }: Props) {
         <div className="flex-1" />
 
         <nav className="flex gap-1">
-          <Link
-            to={`/week/${startDate}/overview`}
-            className={tabClass("overview")}
-          >
-            Overview
-          </Link>
           <Link to={`/week/${startDate}/agenda`} className={tabClass("agenda")}>
             Agenda
           </Link>
