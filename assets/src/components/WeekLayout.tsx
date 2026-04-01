@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { fetchWeeks } from "../api/weeks";
@@ -57,7 +58,7 @@ export default function WeekLayout({ children, actions }: Props) {
               : "agenda";
 
   const tabClass = (t: string) =>
-    `px-3 py-1.5 text-sm rounded font-medium font-libertinus-sans transition-colors ${
+    `inline-flex items-center px-3 py-1.5 text-sm rounded font-medium font-libertinus-sans transition-colors ${
       tab === t
         ? "bg-base-content/10 text-base-content"
         : "text-base-content/50 hover:text-base-content"
@@ -95,13 +96,6 @@ export default function WeekLayout({ children, actions }: Props) {
   return (
     <div className="h-screen flex flex-col">
       <header className="border-b border-base-300 bg-base-200 px-4 py-2 flex items-center gap-4 shrink-0">
-        <div className="flex gap-1 font-libertinus-sans">
-          <span className="px-3 py-1.5 text-sm font-semibold">Week</span>
-          <span className="px-3 py-1.5 text-sm text-base-content/30">
-            Quarter
-          </span>
-        </div>
-
         <div className="flex-1" />
 
         <div className="flex items-center gap-3 text-sm font-libertinus-sans">
@@ -141,7 +135,7 @@ export default function WeekLayout({ children, actions }: Props) {
             Worksheet
           </Link>
           <Link to={`/week/${startDate}/admin`} className={tabClass("admin")}>
-            Admin
+            <Settings size={16} />
           </Link>
         </nav>
       </header>
