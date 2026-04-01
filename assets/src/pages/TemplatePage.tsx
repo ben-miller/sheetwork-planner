@@ -46,6 +46,7 @@ import {
 } from "../components/TaskDnd";
 import { useDayStatus, WeekDayColumn } from "../components/WeekDayColumn";
 import WeekLayout from "../components/WeekLayout";
+import { IMPLICIT_DAY_TAGS } from "../lib/buildCols";
 import { computePastDates } from "../lib/templateDates";
 import type { Day, Week } from "../types";
 
@@ -579,6 +580,7 @@ export default function TemplatePage() {
           header={DAY_NAMES[editingDay.day_of_week - 1]}
           tags={editingDay.tags}
           allTags={allTags}
+          implicit={IMPLICIT_DAY_TAGS[editingDay.day_of_week] ?? []}
           dayTags={editingDay.day_tags}
           dayTagOptions={allDayTags}
           onSave={(contextTags, dayTags) => {

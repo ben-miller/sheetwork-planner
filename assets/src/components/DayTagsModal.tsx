@@ -6,6 +6,7 @@ export function DayTagsModal({
   header,
   tags,
   allTags,
+  implicit = [],
   dayTags,
   dayTagOptions,
   onSave,
@@ -14,6 +15,7 @@ export function DayTagsModal({
   header: string;
   tags: string[];
   allTags: string[];
+  implicit?: string[];
   dayTags: string[];
   dayTagOptions: string[];
   onSave: (contextTags: string[], dayTags: string[]) => void;
@@ -45,7 +47,7 @@ export function DayTagsModal({
       <Modal header={header} onClose={handleClose}>
         <TagPicker
           label="Applies"
-          implicit={[]}
+          implicit={implicit}
           values={draftApplies}
           options={allTags}
           onChange={setDraftApplies}

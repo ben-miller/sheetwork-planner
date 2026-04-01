@@ -12,7 +12,7 @@ defmodule Sheetwork.WeekFactory do
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
     Week, Day, Container, ReflectionPrompt,
-    SlotTrack, DefaultDayTag, DefaultMeta, DayTagRegistry
+    SlotTrack, DefaultDayTag, DefaultMeta, DayTagRegistry, AppSetting
   }
 
   @reflection_prompts [
@@ -44,6 +44,7 @@ defmodule Sheetwork.WeekFactory do
     dates = Date.range(start_date, end_date) |> Enum.to_list()
 
     default_day_tags = load_default_day_tags()
+    default_layout = load_default_layout()
 
     default_meta = Repo.one(DefaultMeta)
     default_meta_data = (default_meta && default_meta.data) || %{}
@@ -89,7 +90,7 @@ defmodule Sheetwork.WeekFactory do
       end)
       |> Ecto.Multi.run(:days, fn _repo, %{week: saved_week, day_registry: registry_map} ->
         days = Enum.map(dates, fn date ->
-          persist_day(date, saved_week.id, registry_map, default_day_tags)
+          persist_day(date, saved_week.id, registry_map, default_day_tags, default_layout)
         end)
         {:ok, days}
       end)
@@ -108,7 +109,7 @@ defmodule Sheetwork.WeekFactory do
     end
   end
 
-  defp persist_day(date, week_id, registry_map, default_day_tags) do
+  defp persist_day(date, week_id, registry_map, default_day_tags, default_layout) do
     dow = Date.day_of_week(date)
     default_names = Map.get(default_day_tags, dow, [])
 
@@ -123,6 +124,7 @@ defmodule Sheetwork.WeekFactory do
           Repo.insert_all(Day,
             [%{date: date, day_of_week: dow, week_id: week_id,
                day_tags_container_id: day_tags_container.id,
+               layout: default_layout,
                inserted_at: now, updated_at: now}],
             returning: true)
 
@@ -178,5 +180,12 @@ defmodule Sheetwork.WeekFactory do
   defp load_default_day_tags do
     Repo.all(from d in DefaultDayTag, select: {d.day_of_week, d.tag_name})
     |> Enum.group_by(fn {dow, _} -> dow end, fn {_, tag} -> tag end)
+  end
+
+  defp load_default_layout do
+    case Repo.get_by(AppSetting, key: "default_layout") do
+      %AppSetting{value: v} when v in ["pinned", "crammed"] -> v
+      _ -> nil
+    end
   end
 end

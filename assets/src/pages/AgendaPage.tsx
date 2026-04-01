@@ -182,6 +182,7 @@ export default function AgendaPage() {
             header={DAY_NAMES[editingDay.day_of_week - 1]}
             tags={editingDay.tags}
             allTags={allTags}
+            implicit={IMPLICIT_DAY_TAGS[editingDay.day_of_week] ?? []}
             dayTags={editingDay.day_tags}
             dayTagOptions={allDayTags}
             onSave={(contextTags, dayTags) => {

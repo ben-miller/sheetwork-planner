@@ -746,19 +746,36 @@ export default function AdminPage() {
               <h2 className="font-libertinus-sans text-lg font-semibold mb-3">
                 Settings
               </h2>
-              <label className="flex items-center gap-3 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={appSettings["routine_freeze_today"] !== "true"}
-                  onChange={async (e) => {
-                    const val = e.target.checked ? "false" : "true";
-                    await saveAppSettings({ routine_freeze_today: val });
-                    qc.invalidateQueries({ queryKey: ["app-settings"] });
-                  }}
-                  className="checkbox checkbox-sm"
-                />
-                <span className="text-sm">Structure DnD active for today</span>
-              </label>
+              <div className="flex flex-col gap-3">
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={appSettings["routine_freeze_today"] !== "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "false" : "true";
+                      await saveAppSettings({ routine_freeze_today: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">Structure DnD active for today</span>
+                </label>
+                <label className="flex items-center gap-3 select-none">
+                  <span className="text-sm">Default Layout</span>
+                  <select
+                    value={appSettings["default_layout"] ?? ""}
+                    onChange={async (e) => {
+                      await saveAppSettings({ default_layout: e.target.value });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="border border-base-300 rounded px-2 py-0.5 text-sm bg-base-100 outline-none focus:border-base-content/40"
+                  >
+                    <option value="">Flow</option>
+                    <option value="pinned">Pinned</option>
+                    <option value="crammed">Crammed</option>
+                  </select>
+                </label>
+              </div>
             </section>
 
             {/* Slot Tracks */}

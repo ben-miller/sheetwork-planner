@@ -43,7 +43,7 @@ import {
 } from "../components/TaskDnd";
 import { WeekDayColumn } from "../components/WeekDayColumn";
 import WeekLayout from "../components/WeekLayout";
-import { buildCols, type DayCol, type Slot, type SlotItem } from "../lib/buildCols";
+import { buildCols, IMPLICIT_DAY_TAGS, type DayCol, type Slot, type SlotItem } from "../lib/buildCols";
 import { tryEvaluateRequires } from "../lib/requiresExpr";
 import {
   asItemId,
@@ -750,6 +750,7 @@ export default function WeekColumnsPage() {
                     header={editingDayCol.header}
                     tags={editingDayCol.tags}
                     allTags={allTags}
+                    implicit={IMPLICIT_DAY_TAGS[editDay?.day_of_week ?? 0] ?? []}
                     dayTags={editDay?.day_tags ?? []}
                     dayTagOptions={allDayTags}
                     onSave={(contextTags, dayTags) => {
