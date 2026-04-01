@@ -116,9 +116,9 @@ export function buildCols(
     tags: [],
     customTags: [],
     appliedTags: [],
-    dayOffers: [],
     agendaItems: [],
     layoutPinnedMismatch: false,
+    hiddenGatingTags: [],
   };
 
   const dayCols: DayCol[] = week.days.map((day) => {
@@ -165,12 +165,19 @@ export function buildCols(
     const d = new Date(day.date + "T00:00:00");
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`;
     const implicit = IMPLICIT_DAY_TAGS[day.day_of_week] ?? [];
-    const customTags = (day.tags ?? []).filter((t) => !implicit.includes(t));
+    const behaviorTags = [
+      ...(day.layout ? [`layout-${day.layout}`] : []),
+      ...(day.exclude_agenda ? ["exclude-agenda"] : []),
+    ];
+    const customTags = [
+      ...(day.tags ?? []).filter((t) => !implicit.includes(t)),
+      ...behaviorTags,
+    ];
     const customTagSet = new Set(customTags);
     const appliedTags = [
       ...new Set(slots.flatMap((s) => s.items.flatMap((i) => i.applies))),
     ].filter((t) => !customTagSet.has(t));
-    const hasLayoutPinned = (day.tags ?? []).includes("layout-pinned");
+    const hasLayoutPinned = day.layout === "pinned";
     const layoutPinnedMismatch =
       hasLayoutPinned &&
       (day.resolved_routines ?? []).some((r) => r.tasks.length > 0 && r.column == null);
@@ -210,9 +217,9 @@ export function buildCols(
     tags: [],
     customTags: [],
     appliedTags: [],
-    dayOffers: [],
     agendaItems: [],
     layoutPinnedMismatch: false,
+    hiddenGatingTags: [],
   };
 
   return [inboxCol, ...dayCols, nextCol];

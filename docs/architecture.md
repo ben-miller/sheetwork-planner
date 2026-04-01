@@ -114,7 +114,7 @@ template mutation, a snapshot is upserted for **tomorrow** (not today). This mea
 already-loaded structs and returns `%ResolvedWeek{}` / `%ResolvedDay{}`.
 
 Key operations in `resolve_day/2`:
-1. Build `day_tag_set` from `day.context_tags`
+1. Build `day_tag_set` from `day.context_tags` + implicit day-of-week tags (derived from `day.day_of_week`)
 2. **Sort routines by position** — fixes ordering bug when building PDFs
 3. Filter routines: reject "Core Habits", apply tag constraints
 4. For each routine: filter tasks by `only_tags`/`except_tags` and `only_insert`, then

@@ -44,6 +44,8 @@ export interface Day {
   date: string;
   day_of_week: number;
   tags: string[];
+  layout: "pinned" | "crammed" | null;
+  exclude_agenda: boolean;
   insertions: Insertion[];
   resolved_routines: Routine[];
   slot_order: string[];

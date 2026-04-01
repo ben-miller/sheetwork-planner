@@ -124,7 +124,7 @@ defmodule Sheetwork.Doc.Builder do
   defp build_day_map(%ResolvedDay{} = rd) do
     day = rd.day
 
-    layout_pinned = MapSet.member?(rd.tag_set, "layout-pinned")
+    layout_pinned = rd.day.layout == "pinned"
 
     {filtered_items, _, _} =
       Enum.reduce(rd.routines, {[], 0, false}, fn routine, {acc, current_col, pending_break} ->
@@ -195,7 +195,7 @@ defmodule Sheetwork.Doc.Builder do
       end)
 
     layout = cond do
-      MapSet.member?(rd.tag_set, "layout-crammed") -> "layout-crammed"
+      rd.day.layout == "crammed" -> "layout-crammed"
       layout_pinned -> "layout-pinned"
       true -> "flow"
     end
@@ -223,7 +223,7 @@ defmodule Sheetwork.Doc.Builder do
       "reflection_items" => rd.reflection_items
     }
 
-    exclude_agenda = MapSet.member?(rd.tag_set, "exclude-agenda")
+    exclude_agenda = rd.day.exclude_agenda
     if day_items != [] and not exclude_agenda, do: Map.put(day_map, "day_items", day_items), else: day_map
   end
 
@@ -465,6 +465,7 @@ defmodule Sheetwork.Doc.Builder do
   # Used by from_data/1 for the "weekly" template path (tests + yaml-file rendering).
 
   @day_abbrevs ~w[mon tue wed thu fri sat sun]
+  @behavioral_tags ~w[layout-pinned layout-crammed exclude-agenda]
 
   defp parse_weekly_data(data) do
     dates = parse_generate_dates(data["week_date_range"])
@@ -503,6 +504,7 @@ defmodule Sheetwork.Doc.Builder do
   defp parse_collect_tags(dates, day_config) do
     names =
       (parse_auto_tag_names(dates) ++ parse_custom_tag_names(day_config))
+      |> Enum.reject(&(&1 in @behavioral_tags))
       |> Enum.uniq()
     Map.new(names, fn n -> {n, %ContextTag{name: n}} end)
   end
@@ -529,17 +531,24 @@ defmodule Sheetwork.Doc.Builder do
     dow = Date.day_of_week(date)
     abbrev = Enum.at(@day_abbrevs, dow - 1)
 
-    day_tag_names = parse_day_tag_names(date, day_config)
-    day_tags = Enum.map(day_tag_names, &Map.fetch!(tag_map, &1))
+    raw_tag_names = parse_day_tag_names(date, day_config)
+    {behavioral, context_tag_names} = Enum.split_with(raw_tag_names, &(&1 in @behavioral_tags))
+    day_tags = Enum.map(context_tag_names, &Map.fetch!(tag_map, &1))
 
-    schedule = parse_build_schedule(data, tag_map)
+    layout = cond do
+      "layout-pinned" in behavioral -> "pinned"
+      "layout-crammed" in behavioral -> "crammed"
+      true -> nil
+    end
 
     %Day{
-      date:        date,
-      day_of_week: dow,
-      context_tags: day_tags,
+      date:           date,
+      day_of_week:    dow,
+      layout:         layout,
+      exclude_agenda: "exclude-agenda" in behavioral,
+      context_tags:   day_tags,
       insertion_containers: build_day_insertions(abbrev, day_config),
-      schedule:    schedule
+      schedule:       parse_build_schedule(data, tag_map)
     }
   end
 

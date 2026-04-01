@@ -90,16 +90,18 @@ items:
 
 The `separator: Done` draws a divider labelled "Done"; the `"___"` adds a blank line beneath it, giving visual breathing room before the next routine starts.
 
-## Special day tags
+## Behavioral day flags
 
-Some tag names are recognized by the rendering pipeline as behavioral flags.
-They are not pre-defined in the DB — just add them to a day like any other tag.
+Each day has two behavioral flags stored as columns on the `days` table:
 
-| Tag | Effect |
-|-----|--------|
-| `exclude-agenda` | Suppresses the agenda line (day items) in the PDF for that day. |
-| `layout-crammed` | Disables routine-grouping in the flow layout. Items are distributed across columns individually, so column cuts can fall mid-routine. |
-| `layout-pinned` | Enables explicit column layout in the PDF. Routines are distributed into columns based on their `column:` number (0-indexed). Every visible routine must have a `column:` assigned; any routine missing one is flagged as an error in the planner. |
+| Field | Values | Effect |
+|-------|--------|--------|
+| `layout` | `"pinned"` \| `"crammed"` \| `nil` | Controls PDF column layout. `nil` = flow (default). `"crammed"` = items distributed individually across columns (no routine grouping). `"pinned"` = explicit column layout; each routine must have a `column:` (0-indexed) or it is flagged as an error. |
+| `exclude_agenda` | `true` \| `false` | Suppresses the agenda line (day items) in the PDF for that day. |
+
+These flags are displayed as tag-style badges in the planner UI (e.g. `layout-pinned`, `exclude-agenda`) but are not stored as context-tags.
+
+For YAML-based rendering, set them via the day's `tags` list: `layout-pinned`, `layout-crammed`, or `exclude-agenda` — the parser promotes them to the corresponding day fields.
 
 ## Development
 

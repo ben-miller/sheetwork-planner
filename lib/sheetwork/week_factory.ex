@@ -22,8 +22,6 @@ defmodule Sheetwork.WeekFactory do
     "What's on your mind?"
   ]
 
-  @day_abbrevs ~w[mon tue wed thu fri sat sun]
-
   @doc """
   Create a new week starting on `start_date` (must be a Monday).
   Idempotent: calling again for an existing week re-creates reflection prompts
@@ -47,12 +45,7 @@ defmodule Sheetwork.WeekFactory do
 
     default_tags = load_default_day_tags()
     all_tag_names =
-      (Enum.flat_map(dates, fn date ->
-        dow = Date.day_of_week(date)
-        abbrev = Enum.at(@day_abbrevs, dow - 1)
-        [abbrev, if(dow >= 6, do: "weekend", else: "weekday")]
-       end) ++ (Map.values(default_tags) |> List.flatten()))
-      |> Enum.uniq()
+      Map.values(default_tags) |> List.flatten() |> Enum.uniq()
 
     default_meta = Repo.one(DefaultMeta)
     default_meta_data = (default_meta && default_meta.data) || %{}
@@ -117,11 +110,7 @@ defmodule Sheetwork.WeekFactory do
 
   defp persist_day(date, week_id, tag_map, default_tags) do
     dow = Date.day_of_week(date)
-    abbrev = Enum.at(@day_abbrevs, dow - 1)
-    is_weekend = dow >= 6
-    auto_tags = [abbrev, if(is_weekend, do: "weekend", else: "weekday")]
-    extra_tags = Map.get(default_tags, dow, [])
-    all_day_tag_names = (auto_tags ++ extra_tags) |> Enum.uniq()
+    all_day_tag_names = Map.get(default_tags, dow, [])
 
     now = DateTime.utc_now() |> DateTime.truncate(:second)
     existing_day = Repo.get_by(Day, date: date)

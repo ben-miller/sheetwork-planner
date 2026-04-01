@@ -24,6 +24,8 @@ defmodule Sheetwork.Scheduling do
   alias Sheetwork.Scheduling.{ResolvedWeek, ResolvedDay}
   alias Sheetwork.Schema.{Week, Day, Task}
 
+  @day_abbrevs ~w[mon tue wed thu fri sat sun]
+
   # ── Public API ───────────────────────────────────────────────────────────────
 
   @doc """
@@ -55,7 +57,7 @@ defmodule Sheetwork.Scheduling do
   @doc """
   Resolve a `%Day{}` into a `%ResolvedDay{}`.
 
-  - Builds day_tag_set from day.tags
+  - Builds day_tag_set from day.context_tags + implicit day-of-week tags (derived from day.day_of_week)
   - Sorts routines by position (fixes task ordering bug), filters by tags
   - Skips "Core Habits" routine
   - For each routine: filters tasks by tags + only_insert, expands :slot tasks
@@ -68,7 +70,8 @@ defmodule Sheetwork.Scheduling do
       |> Enum.flat_map(& &1.applies)
       |> MapSet.new()
 
-    day_tag_set = day.context_tags |> MapSet.new(& &1.name) |> MapSet.union(applied_tags)
+    implicit_tags = MapSet.new(implicit_dow_tags(day.day_of_week))
+    day_tag_set = day.context_tags |> MapSet.new(& &1.name) |> MapSet.union(applied_tags) |> MapSet.union(implicit_tags)
 
     filtered_routines =
       day.schedule.routines
@@ -304,6 +307,12 @@ defmodule Sheetwork.Scheduling do
 
   defp loaded_children_field(%{children: children}), do: loaded_children(children)
   defp loaded_children_field(_), do: []
+
+  # ── Private: implicit day-of-week tags ───────────────────────────────────────
+
+  defp implicit_dow_tags(day_of_week) do
+    [Enum.at(@day_abbrevs, day_of_week - 1), if(day_of_week >= 6, do: "weekend", else: "weekday")]
+  end
 
   # ── Private: slot track accessors ────────────────────────────────────────────
 

@@ -7,7 +7,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
   alias Sheetwork.{Repo, WeekFactory}
   import Ecto.Query
 
-  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack, ContextTag}
+  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack, ContextTag, Day}
 
   defp add_day_tag(saved, day_of_week, tag_name) do
     week = Repo.preload(saved, :days)
@@ -16,6 +16,18 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     Repo.insert_all(ContextTag, [%{name: tag_name, inserted_at: now, updated_at: now}], on_conflict: :nothing)
     tag = Repo.get_by!(ContextTag, name: tag_name)
     Repo.insert_all("day_context_tags", [%{day_id: day.id, context_tag_id: tag.id}], on_conflict: :nothing)
+  end
+
+  defp set_day_layout(saved, day_of_week, layout) do
+    week = Repo.preload(saved, :days)
+    day = Enum.find(week.days, &(&1.day_of_week == day_of_week))
+    Repo.update!(Ecto.Changeset.change(day, layout: layout))
+  end
+
+  defp set_day_exclude_agenda(saved, day_of_week) do
+    week = Repo.preload(saved, :days)
+    day = Enum.find(week.days, &(&1.day_of_week == day_of_week))
+    Repo.update!(Ecto.Changeset.change(day, exclude_agenda: true))
   end
 
   # Insert tasks directly into an insertion container (simulating channel mutations).
@@ -296,9 +308,9 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       assert monday["checklist_section"]["layout"] == "flow"
     end
 
-    test "day with layout-crammed tag has layout: layout-crammed in checklist_section" do
+    test "day with layout-crammed has layout: layout-crammed in checklist_section" do
       {:ok, saved} = WeekFactory.create(~D[2026-01-05])
-      add_day_tag(saved, 1, "layout-crammed")
+      set_day_layout(saved, 1, "crammed")
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "layout-crammed"
@@ -322,17 +334,17 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       assert monday["checklist_section"]["layout"] == "flow"
     end
 
-    test "day with layout-pinned tag activates layout-pinned" do
+    test "day with layout=pinned activates layout-pinned" do
       {:ok, saved} = WeekFactory.create(~D[2026-01-05])
-      add_day_tag(saved, 1, "layout-pinned")
+      set_day_layout(saved, 1, "pinned")
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "layout-pinned"
     end
 
-    test "column separator item carries new_column: true only when layout-pinned tag is active" do
+    test "column separator item carries new_column: true only when layout=pinned" do
       {:ok, saved} = WeekFactory.create(~D[2026-01-05])
-      add_day_tag(saved, 1, "layout-pinned")
+      set_day_layout(saved, 1, "pinned")
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
@@ -358,9 +370,9 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       assert Map.has_key?(monday, "day_items")
     end
 
-    test "day with exclude-agenda tag has no day_items even with agenda-worthy items" do
+    test "day with exclude_agenda=true has no day_items even with agenda-worthy items" do
       {:ok, saved} = WeekFactory.create(~D[2026-01-05])
-      add_day_tag(saved, 1, "exclude-agenda")
+      set_day_exclude_agenda(saved, 1)
 
       doc = Builder.from_week(saved.id)
       monday = hd(doc.data["days"])
