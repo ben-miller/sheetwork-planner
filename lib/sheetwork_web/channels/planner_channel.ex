@@ -96,15 +96,6 @@ defmodule SheetworkWeb.PlannerChannel do
     broadcast_and_reply(socket)
   end
 
-  # ── update_day_offers ─────────────────────────────────────────────────────────
-  # Payload: %{"day_id" => id, "offers" => ["morning", "in-kichijoji"]}
-
-  def handle_in("update_day_offers", %{"day_id" => day_id, "offers" => offers}, socket) do
-    day = Repo.get!(Day, day_id)
-    {:ok, _} = day |> Ecto.Changeset.change(day_offers: offers) |> Repo.update()
-    broadcast_and_reply(socket)
-  end
-
   # ── update_quote ──────────────────────────────────────────────────────────────
   # Payload: %{"text" => string, "author" => string | nil}
 

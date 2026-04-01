@@ -383,18 +383,14 @@ export default function WeekColumnsPage() {
     dayId: number,
     customTags: string[],
     implicit: string[],
-    offers: string[],
   ) {
     const allTags = [...implicit, ...customTags];
     setCols((prev) =>
       prev.map((col) =>
-        col.dayId === dayId
-          ? { ...col, tags: allTags, dayOffers: offers }
-          : col,
+        col.dayId === dayId ? { ...col, tags: allTags } : col,
       ),
     );
     pushRef.current?.("update_day_tags", { day_id: dayId, tags: customTags });
-    pushRef.current?.("update_day_offers", { day_id: dayId, offers });
   }
 
   function updateItem(updated: SlotItem) {
@@ -752,10 +748,9 @@ export default function WeekColumnsPage() {
                     header={editingDayCol.header}
                     dow={dow}
                     tags={editingDayCol.tags}
-                    offers={editingDayCol.dayOffers}
                     allTags={allTags}
-                    onSave={(customTags, implicit, offers) => {
-                      saveDayTags(dayId, customTags, implicit, offers);
+                    onSave={(customTags, implicit) => {
+                      saveDayTags(dayId, customTags, implicit);
                     }}
                     onClose={() => setEditingDayCol(null)}
                   />

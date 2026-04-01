@@ -177,24 +177,15 @@ export default function AgendaPage() {
             header={DAY_NAMES[editingDay.day_of_week - 1]}
             dow={editingDay.day_of_week}
             tags={editingDay.tags}
-            offers={editingDay.day_offers ?? []}
             allTags={allTags}
-            onSave={(customTags, implicit, offers) => {
+            onSave={(customTags, implicit) => {
               pushRef.current?.("update_day_tags", {
                 day_id: editingDay.id,
                 tags: customTags,
               });
-              pushRef.current?.("update_day_offers", {
-                day_id: editingDay.id,
-                offers,
-              });
               setEditingDay((prev) =>
                 prev
-                  ? {
-                      ...prev,
-                      tags: [...implicit, ...customTags],
-                      day_offers: offers,
-                    }
+                  ? { ...prev, tags: [...implicit, ...customTags] }
                   : null,
               );
             }}

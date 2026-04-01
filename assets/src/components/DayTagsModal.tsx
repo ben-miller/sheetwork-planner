@@ -7,7 +7,6 @@ export function DayTagsModal({
   header,
   dow,
   tags,
-  offers,
   allTags,
   onSave,
   onClose,
@@ -15,22 +14,17 @@ export function DayTagsModal({
   header: string;
   dow: number;
   tags: string[];
-  offers: string[];
   allTags: string[];
-  onSave: (customTags: string[], implicit: string[], offers: string[]) => void;
+  onSave: (customTags: string[], implicit: string[]) => void;
   onClose: () => void;
 }) {
   const implicit = IMPLICIT_DAY_TAGS[dow] ?? [];
   const initialApplies = tags.filter((t) => !implicit.includes(t));
-  const initialOffers = offers.filter((o) => !implicit.includes(o));
 
   const [draftApplies, setDraftApplies] = useState(initialApplies);
-  const [draftOffers, setDraftOffers] = useState(initialOffers);
   const isDirty =
     JSON.stringify([...draftApplies].sort()) !==
-      JSON.stringify([...initialApplies].sort()) ||
-    JSON.stringify([...draftOffers].sort()) !==
-      JSON.stringify([...initialOffers].sort());
+      JSON.stringify([...initialApplies].sort());
 
   const { prompt: promptDiscard, modal: discardModal } =
     useDiscardConfirm(onClose);
@@ -40,7 +34,7 @@ export function DayTagsModal({
   };
 
   const handleSave = () => {
-    onSave(draftApplies, implicit, [...implicit, ...draftOffers]);
+    onSave(draftApplies, implicit);
     onClose();
   };
 
@@ -53,13 +47,6 @@ export function DayTagsModal({
           values={draftApplies}
           options={allTags.filter((t) => !implicit.includes(t))}
           onChange={setDraftApplies}
-        />
-        <TagPicker
-          label="Offers"
-          implicit={implicit}
-          values={draftOffers}
-          options={allTags.filter((t) => !implicit.includes(t))}
-          onChange={setDraftOffers}
         />
         <div className="flex justify-end gap-2 pt-1">
           <button

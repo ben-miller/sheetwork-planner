@@ -48,7 +48,6 @@ export type DayCol = {
   tags: string[];
   customTags: string[];
   appliedTags: string[];
-  dayOffers: string[];
   agendaItems: AgendaItem[];
   layoutPinnedMismatch: boolean;
   hiddenGatingTags: string[];
@@ -150,7 +149,6 @@ export function buildCols(
         const offers = [
           ...(slotRegistry[name].offers ?? []),
           ...(IMPLICIT_DAY_TAGS[day.day_of_week] ?? []),
-          ...day.day_offers,
         ];
         const slotId = asSlotId(`${name}:${day.id}`);
         const items = sortedItems(ins?.tasks ?? [], slotId);
@@ -187,7 +185,6 @@ export function buildCols(
       tags: day.tags,
       customTags,
       appliedTags,
-      dayOffers: day.day_offers ?? [],
       agendaItems: day.agenda_items,
       layoutPinnedMismatch,
       hiddenGatingTags,
