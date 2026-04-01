@@ -68,7 +68,7 @@ defmodule Sheetwork.Scheduling do
       |> Enum.flat_map(& &1.applies)
       |> MapSet.new()
 
-    day_tag_set = day.tags |> MapSet.new(& &1.name) |> MapSet.union(applied_tags)
+    day_tag_set = day.context_tags |> MapSet.new(& &1.name) |> MapSet.union(applied_tags)
 
     filtered_routines =
       day.schedule.routines

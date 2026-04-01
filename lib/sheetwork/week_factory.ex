@@ -11,7 +11,7 @@ defmodule Sheetwork.WeekFactory do
 
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
-    Week, Day, Container, Tag, ReflectionPrompt,
+    Week, Day, Container, ContextTag, ReflectionPrompt,
     SlotTrack, DefaultDayTag, DefaultMeta
   }
 
@@ -138,9 +138,9 @@ defmodule Sheetwork.WeekFactory do
             returning: true)
 
         day_tag_rows = Enum.map(all_day_tag_names, fn name ->
-          %{day_id: inserted.id, tag_id: tag_map[name].id}
+          %{day_id: inserted.id, context_tag_id: tag_map[name].id}
         end)
-        if day_tag_rows != [], do: Repo.insert_all("day_tags", day_tag_rows)
+        if day_tag_rows != [], do: Repo.insert_all("day_context_tags", day_tag_rows)
 
         inserted
       else
@@ -192,11 +192,11 @@ defmodule Sheetwork.WeekFactory do
       %{name: name, inserted_at: now, updated_at: now}
     end)
 
-    Repo.insert_all(Tag, rows,
+    Repo.insert_all(ContextTag, rows,
       on_conflict: {:replace, [:updated_at]},
       conflict_target: :name)
 
-    tags = Repo.all(from t in Tag, where: t.name in ^names)
+    tags = Repo.all(from t in ContextTag, where: t.name in ^names)
     {:ok, Map.new(tags, &{&1.name, &1})}
   end
 

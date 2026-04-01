@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.ConfigController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{DefaultDayTag, DefaultMeta, Tag, SlotTrack, SchedulingTarget, AppSetting, Container, Task}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultMeta, ContextTag, SlotTrack, SchedulingTarget, AppSetting, Container, Task}
 
   def show(conn, _params) do
     rows = Repo.all(from d in DefaultDayTag, order_by: [d.day_of_week, d.tag_name])
@@ -37,7 +37,7 @@ defmodule SheetworkWeb.Api.ConfigController do
   end
 
   def tags(conn, _params) do
-    names = Repo.all(from t in Tag, order_by: t.name, select: t.name)
+    names = Repo.all(from t in ContextTag, order_by: t.name, select: t.name)
     json(conn, %{tags: names})
   end
 

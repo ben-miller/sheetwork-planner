@@ -3,7 +3,7 @@ defmodule Sheetwork.SchedulingTest do
 
   alias Sheetwork.Scheduling
   alias Sheetwork.Scheduling.{ResolvedWeek, ResolvedDay}
-  alias Sheetwork.Schema.{Week, Day, Routine, Task, Container, SlotTrack, Tag}
+  alias Sheetwork.Schema.{Week, Day, Routine, Task, Container, SlotTrack, ContextTag}
 
   # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -66,13 +66,13 @@ defmodule Sheetwork.SchedulingTest do
 
   defp make_day(attrs) do
     {tags, rest} = Map.pop(attrs, :tag_names, [])
-    tag_structs = Enum.map(tags, &%Tag{name: &1})
+    tag_structs = Enum.map(tags, &%ContextTag{name: &1})
 
     defaults = %{
       id: nil,
       date: ~D[2026-03-09],
       day_of_week: 1,
-      tags: tag_structs,
+      context_tags: tag_structs,
       insertion_containers: [],
       day_tags_container: nil,
       schedule: %{routines: []}

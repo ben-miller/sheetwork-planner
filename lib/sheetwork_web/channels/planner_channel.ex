@@ -7,7 +7,7 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.TaskMover
-  alias Sheetwork.Schema.{Day, Task, Tag, Week}
+  alias Sheetwork.Schema.{Day, Task, ContextTag, Week}
   alias SheetworkWeb.WeekSerializer
 
   @implicit_tags %{
@@ -78,19 +78,19 @@ defmodule SheetworkWeb.PlannerChannel do
       end)
 
       if tag_rows != [] do
-        Repo.insert_all(Tag, tag_rows,
+        Repo.insert_all(ContextTag, tag_rows,
           on_conflict: {:replace, [:updated_at]},
           conflict_target: :name
         )
       end
 
-      tags = Repo.all(from t in Tag, where: t.name in ^all_tag_names)
+      tags = Repo.all(from t in ContextTag, where: t.name in ^all_tag_names)
       tag_map = Map.new(tags, &{&1.name, &1})
 
-      Repo.delete_all(from dt in "day_tags", where: dt.day_id == ^day_id)
+      Repo.delete_all(from dt in "day_context_tags", where: dt.day_id == ^day_id)
 
-      new_rows = Enum.map(all_tag_names, &%{day_id: day_id, tag_id: tag_map[&1].id})
-      if new_rows != [], do: Repo.insert_all("day_tags", new_rows)
+      new_rows = Enum.map(all_tag_names, &%{day_id: day_id, context_tag_id: tag_map[&1].id})
+      if new_rows != [], do: Repo.insert_all("day_context_tags", new_rows)
     end)
 
     broadcast_and_reply(socket)

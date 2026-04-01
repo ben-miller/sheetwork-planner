@@ -63,7 +63,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
       week_slot_containers: [:slot_track, tasks: :children],
       reflection_prompts: [],
       days: [
-        :tags,
+        :context_tags,
         insertion_containers: [:slot_track, tasks: :children]
       ]
     ])
@@ -73,7 +73,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
   # ── Tag-based schedule resolution ─────────────────────────────────────────────
 
   defp resolve_schedule(day) do
-    day_tag_names = MapSet.new(day.tags, & &1.name)
+    day_tag_names = MapSet.new(day.context_tags, & &1.name)
 
     routines =
       day.schedule.routines
@@ -229,7 +229,7 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
                   <span class="font-semibold text-sm w-20 shrink-0"><%= day_label(day.date) %></span>
                   <div class="flex flex-wrap gap-1">
                     <span
-                      :for={tag <- Enum.sort_by(day.tags, & &1.name)}
+                      :for={tag <- Enum.sort_by(day.context_tags, & &1.name)}
                       class="badge badge-sm badge-ghost font-mono"
                     >
                       <%= tag.name %>

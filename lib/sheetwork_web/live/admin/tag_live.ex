@@ -1,10 +1,10 @@
 defmodule SheetworkWeb.Admin.TagLive do
   use Backpex.LiveResource,
     adapter_config: [
-      schema: Sheetwork.Schema.Tag,
+      schema: Sheetwork.Schema.ContextTag,
       repo: Sheetwork.Repo,
-      update_changeset: &Sheetwork.Schema.Tag.changeset/3,
-      create_changeset: &Sheetwork.Schema.Tag.changeset/3
+      update_changeset: &Sheetwork.Schema.ContextTag.changeset/3,
+      create_changeset: &Sheetwork.Schema.ContextTag.changeset/3
     ],
     layout: {SheetworkWeb.Layouts, :admin}
 
@@ -18,7 +18,6 @@ defmodule SheetworkWeb.Admin.TagLive do
   def fields do
     [
       name: %{module: Backpex.Fields.Text, label: "Name"},
-      label: %{module: Backpex.Fields.Text, label: "Label"},
       days: %{
         module: Backpex.Fields.HasMany,
         label: "Days",

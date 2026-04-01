@@ -7,15 +7,15 @@ defmodule Sheetwork.Doc.BuilderDbTest do
   alias Sheetwork.{Repo, WeekFactory}
   import Ecto.Query
 
-  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack, Tag}
+  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack, ContextTag}
 
   defp add_day_tag(saved, day_of_week, tag_name) do
     week = Repo.preload(saved, :days)
     day = Enum.find(week.days, &(&1.day_of_week == day_of_week))
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    Repo.insert_all(Tag, [%{name: tag_name, inserted_at: now, updated_at: now}], on_conflict: :nothing)
-    tag = Repo.get_by!(Tag, name: tag_name)
-    Repo.insert_all("day_tags", [%{day_id: day.id, tag_id: tag.id}], on_conflict: :nothing)
+    Repo.insert_all(ContextTag, [%{name: tag_name, inserted_at: now, updated_at: now}], on_conflict: :nothing)
+    tag = Repo.get_by!(ContextTag, name: tag_name)
+    Repo.insert_all("day_context_tags", [%{day_id: day.id, context_tag_id: tag.id}], on_conflict: :nothing)
   end
 
   # Insert tasks directly into an insertion container (simulating channel mutations).
@@ -382,7 +382,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       week = Sheetwork.Repo.get!(Sheetwork.Schema.Week, saved.id)
              |> Sheetwork.Repo.preload([
                week_slot_containers: [:slot_track, tasks: :children],
-               days: [:tags, insertion_containers: [:slot_track, tasks: :children], day_tags_container: [tasks: :children]]
+               days: [:context_tags, insertion_containers: [:slot_track, tasks: :children], day_tags_container: [tasks: :children]]
              ])
 
       # Pass explicit template routines — days have no pre-set schedule (virtual field is nil)
@@ -400,7 +400,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       week = Sheetwork.Repo.get!(Sheetwork.Schema.Week, saved.id)
              |> Sheetwork.Repo.preload([
                week_slot_containers: [:slot_track, tasks: :children],
-               days: [:tags, insertion_containers: [:slot_track, tasks: :children], day_tags_container: [tasks: :children]]
+               days: [:context_tags, insertion_containers: [:slot_track, tasks: :children], day_tags_container: [tasks: :children]]
              ])
 
       custom_routine = %Sheetwork.Schema.Routine{position: 1, name: "Custom", kind: :routine, tasks: [], only_tags: [], except_tags: []}

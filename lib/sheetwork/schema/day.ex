@@ -2,7 +2,7 @@ defmodule Sheetwork.Schema.Day do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.{Week, Tag, Container}
+  alias Sheetwork.Schema.{Week, ContextTag, Container}
 
   schema "days" do
     field :date, :date
@@ -13,7 +13,9 @@ defmodule Sheetwork.Schema.Day do
     belongs_to :week, Week
     belongs_to :day_tags_container, Container
     has_many :insertion_containers, Container, foreign_key: :day_id, where: [kind: "insertion"]
-    many_to_many :tags, Tag, join_through: "day_tags"
+    many_to_many :context_tags, ContextTag,
+      join_through: "day_context_tags",
+      join_keys: [day_id: :id, context_tag_id: :id]
 
     timestamps(type: :utc_datetime)
   end

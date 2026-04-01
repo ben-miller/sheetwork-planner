@@ -16,7 +16,7 @@ defmodule Sheetwork.Doc.Builder do
   alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Scheduling.ResolvedDay
-  alias Sheetwork.Schema.{Week, Day, Routine, Task, Tag, ReflectionPrompt}
+  alias Sheetwork.Schema.{Week, Day, Routine, Task, ContextTag, ReflectionPrompt}
 
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
   @day_names_short ~w[Mon Tue Wed Thu Fri Sat Sun]
@@ -82,7 +82,7 @@ defmodule Sheetwork.Doc.Builder do
         week_slot_containers: [:slot_track, tasks: :children],
         reflection_prompts: [],
         days: [
-          :tags,
+          :context_tags,
           day_tags_container: [tasks: :children],
           insertion_containers: [:slot_track, tasks: :children]
         ]
@@ -98,7 +98,7 @@ defmodule Sheetwork.Doc.Builder do
 
     dates = Enum.map(resolved.days, & &1.day.date)
     col_labels = Enum.map(dates, &format_weekday_long/1)
-    all_day_tags = Enum.map(resolved.days, fn rd -> Enum.map(rd.day.tags, & &1.name) end)
+    all_day_tags = Enum.map(resolved.days, fn rd -> Enum.map(rd.day.context_tags, & &1.name) end)
 
     base = week.config || %{}
 
@@ -213,7 +213,7 @@ defmodule Sheetwork.Doc.Builder do
         %{text: t} -> %{"text" => t}
       end)
 
-    tag_list = Enum.map(day.tags, & &1.name)
+    tag_list = Enum.map(day.context_tags, & &1.name)
 
     day_map = %{
       "date_long" => format_date_long(day.date),
@@ -504,7 +504,7 @@ defmodule Sheetwork.Doc.Builder do
     names =
       (parse_auto_tag_names(dates) ++ parse_custom_tag_names(day_config))
       |> Enum.uniq()
-    Map.new(names, fn n -> {n, %Tag{name: n}} end)
+    Map.new(names, fn n -> {n, %ContextTag{name: n}} end)
   end
 
   defp parse_auto_tag_names(dates) do
@@ -537,7 +537,7 @@ defmodule Sheetwork.Doc.Builder do
     %Day{
       date:        date,
       day_of_week: dow,
-      tags:        day_tags,
+      context_tags: day_tags,
       insertion_containers: build_day_insertions(abbrev, day_config),
       schedule:    schedule
     }

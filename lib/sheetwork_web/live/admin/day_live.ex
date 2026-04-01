@@ -25,9 +25,9 @@ defmodule SheetworkWeb.Admin.DayLive do
         display_field: :start_date,
         live_resource: SheetworkWeb.Admin.WeekLive
       },
-      tags: %{
+      context_tags: %{
         module: Backpex.Fields.HasMany,
-        label: "Tags",
+        label: "Context Tags",
         display_field: :name,
         live_resource: SheetworkWeb.Admin.TagLive,
         except: [:new, :edit]
