@@ -98,7 +98,7 @@ They are not pre-defined in the DB — just add them to a day like any other tag
 | Tag | Effect |
 |-----|--------|
 | `exclude-agenda` | Suppresses the agenda line (day items) in the PDF for that day. |
-| `layout-cram` | Disables routine-grouping in the flow layout. Items are distributed across columns individually, so column cuts can fall mid-routine. |
+| `layout-crammed` | Disables routine-grouping in the flow layout. Items are distributed across columns individually, so column cuts can fall mid-routine. |
 | `layout-pinned` | Enables explicit column layout in the PDF. Routines are distributed into columns based on their `column:` number (0-indexed). Every visible routine must have a `column:` assigned; any routine missing one is flagged as an error in the planner. |
 
 ## Development
