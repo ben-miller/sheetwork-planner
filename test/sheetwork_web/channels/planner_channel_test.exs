@@ -4,7 +4,7 @@ defmodule SheetworkWeb.PlannerChannelTest do
   import Ecto.Query
 
   alias Sheetwork.{WeekFactory, Repo}
-  alias Sheetwork.Schema.{Container, Task, RoutineTemplate, SlotTrack}
+  alias Sheetwork.Schema.{AppSetting, Container, Task, RoutineTemplate, SlotTrack}
 
   defp seed_errands_template do
     {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
@@ -60,6 +60,53 @@ defmodule SheetworkWeb.PlannerChannelTest do
         SheetworkWeb.UserSocket
         |> socket("user_id", %{})
         |> subscribe_and_join(SheetworkWeb.PlannerChannel, "planner:2026-01-05")
+    end
+
+    test "returns debug_level: off when no app setting" do
+      {:ok, _} = WeekFactory.create(~D[2026-01-05])
+      assert {:ok, %{debug_level: "off"}, _socket} =
+        SheetworkWeb.UserSocket
+        |> socket("user_id", %{})
+        |> subscribe_and_join(SheetworkWeb.PlannerChannel, "planner:2026-01-05")
+    end
+
+    test "returns debug_level: normal when app setting is normal" do
+      {:ok, _} = WeekFactory.create(~D[2026-01-05])
+      Repo.insert!(%AppSetting{key: "fe_debug_level", value: "normal"})
+      assert {:ok, %{debug_level: "normal"}, _socket} =
+        SheetworkWeb.UserSocket
+        |> socket("user_id", %{})
+        |> subscribe_and_join(SheetworkWeb.PlannerChannel, "planner:2026-01-05")
+    end
+
+    test "returns debug_level: verbose when app setting is verbose" do
+      {:ok, _} = WeekFactory.create(~D[2026-01-05])
+      Repo.insert!(%AppSetting{key: "fe_debug_level", value: "verbose"})
+      assert {:ok, %{debug_level: "verbose"}, _socket} =
+        SheetworkWeb.UserSocket
+        |> socket("user_id", %{})
+        |> subscribe_and_join(SheetworkWeb.PlannerChannel, "planner:2026-01-05")
+    end
+  end
+
+  describe "log handler" do
+    test "ignores log messages when debug_level is off (no crash)" do
+      {:ok, _} = WeekFactory.create(~D[2026-01-05])
+      socket = join_channel("2026-01-05")
+      push(socket, "log", %{"msg" => "hello"})
+      assert Process.alive?(socket.channel_pid)
+    end
+
+    test "accepts log messages when debug_level is normal (no crash)" do
+      {:ok, _} = WeekFactory.create(~D[2026-01-05])
+      Repo.insert!(%AppSetting{key: "fe_debug_level", value: "normal"})
+      File.mkdir_p!("tmp")
+      {:ok, _, socket} =
+        SheetworkWeb.UserSocket
+        |> socket("user_id", %{})
+        |> subscribe_and_join(SheetworkWeb.PlannerChannel, "planner:2026-01-05")
+      push(socket, "log", %{"msg" => "test log"})
+      assert Process.alive?(socket.channel_pid)
     end
   end
 

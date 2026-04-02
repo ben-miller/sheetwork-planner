@@ -261,12 +261,16 @@ Set populated by `registerSlotId` on each `DroppableSlot` render.
 
 ### Debug logging
 
-Add `?debug` to the URL to activate:
-- `console.log` is relayed to the Phoenix terminal via the planner channel (`[fe]` lines).
-- Each drag logs: drag start, every `onDragOver` collision, every gap mutation, and
-  the final drop commit.
-- `?debug=verbose` adds extra detail (currently reserved for future use).
-- `tmp/fe_debug.log` accumulates all drag logs for offline inspection.
+Controlled via **Admin → Settings → Frontend Logging** (Off / Normal / Verbose).
+The level is stored in `app_settings.fe_debug_level` and read by `PlannerChannel` on join.
+
+When active, the planner channel forwards to the Phoenix terminal (`[fe]` prefix) and
+`tmp/fe_debug.log`:
+- `console.log`, `console.warn` (`[warn]`), `console.error` (`[error]`)
+- Uncaught exceptions (`[uncaught]`) and unhandled promise rejections (`[unhandled rejection]`)
+- DnD events: drag start, card roster, every gap mutation, final drop commit
+
+Verbose adds per-gap `onDragOver` detail (tagged `[v]` in the log file).
 
 ## Elixir → Rust Boundary
 

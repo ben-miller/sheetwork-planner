@@ -2,11 +2,11 @@
 
 ## DnD Debug Logging
 
-Frontend DnD logs are written to `tmp/fe_debug.log` automatically in dev mode (no URL param needed). Add `?debug=verbose` to the URL for per-gap detail.
+Controlled via Admin → Settings → Frontend Logging (Off / Normal / Verbose). Writes to `tmp/fe_debug.log` and the Phoenix terminal.
 
 Two log levels:
 
-- **Normal** (`console.log` → both terminal and file): drag start, card roster, final drop result, error cases.
+- **Normal** (`console.log/warn/error` + uncaught exceptions → both terminal and file): drag start, card roster, final drop result, error cases.
 - **Verbose** (file only, tagged `[v]`): every `onDragOver` geometry calculation and gap commit.
 
 **Always grep into the file — never read it whole.**

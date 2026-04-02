@@ -16,26 +16,45 @@ export function logVerbose(msg: string) {
   _verbosePush?.("log_verbose", { msg });
 }
 
-// Intercept console.log and forward to the server so you can see JS logs in
-// the Phoenix terminal without copy-pasting. Active only when debug mode is on.
+// Intercept console.{log,warn,error} and uncaught exceptions, forwarding to
+// the Phoenix terminal so you don't have to copy from the browser console.
+// Active only when debug mode is on (always in dev).
 let _origLog: (typeof console)["log"] | null = null;
+let _origWarn: (typeof console)["warn"] | null = null;
+let _origError: (typeof console)["error"] | null = null;
+let _onError: ((e: ErrorEvent) => void) | null = null;
+let _onUnhandled: ((e: PromiseRejectionEvent) => void) | null = null;
+
+function relay(push: PlannerPush, prefix: string, args: unknown[]) {
+  const msg = prefix + args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ");
+  push("log", { msg });
+}
 
 function installConsoleRelay(push: PlannerPush) {
   _origLog = console.log;
-  console.log = (...args: unknown[]) => {
-    _origLog!(...args);
-    const msg = args
-      .map((a) => (typeof a === "string" ? a : JSON.stringify(a)))
-      .join(" ");
-    push("log", { msg });
+  _origWarn = console.warn;
+  _origError = console.error;
+
+  console.log = (...args: unknown[]) => { _origLog!(...args); relay(push, "", args); };
+  console.warn = (...args: unknown[]) => { _origWarn!(...args); relay(push, "[warn] ", args); };
+  console.error = (...args: unknown[]) => { _origError!(...args); relay(push, "[error] ", args); };
+
+  _onError = (e: ErrorEvent) => {
+    push("log", { msg: `[uncaught] ${e.message} (${e.filename}:${e.lineno})` });
   };
+  _onUnhandled = (e: PromiseRejectionEvent) => {
+    push("log", { msg: `[unhandled rejection] ${String(e.reason)}` });
+  };
+  window.addEventListener("error", _onError);
+  window.addEventListener("unhandledrejection", _onUnhandled);
 }
 
 function removeConsoleRelay() {
-  if (_origLog) {
-    console.log = _origLog;
-    _origLog = null;
-  }
+  if (_origLog) { console.log = _origLog; _origLog = null; }
+  if (_origWarn) { console.warn = _origWarn; _origWarn = null; }
+  if (_origError) { console.error = _origError; _origError = null; }
+  if (_onError) { window.removeEventListener("error", _onError); _onError = null; }
+  if (_onUnhandled) { window.removeEventListener("unhandledrejection", _onUnhandled); _onUnhandled = null; }
   _verbosePush = null;
 }
 
@@ -43,13 +62,9 @@ export function joinPlannerChannel(
   startDate: string,
   onWeekUpdated?: (week: Week) => void,
 ): { push: PlannerPush; leave: () => void } {
-  // URL param can request verbose; server may upgrade the baseline (e.g. dev mode → normal).
-  const debugParam = new URLSearchParams(window.location.search).get("debug");
-  const requested: DebugLevel = debugParam === "verbose" ? "verbose" : debugParam !== null ? "normal" : "off";
-
   const socket = new Socket("/socket");
   socket.connect();
-  const channel: Channel = socket.channel(`planner:${startDate}`, { debug: requested });
+  const channel: Channel = socket.channel(`planner:${startDate}`, {});
   channel
     .join()
     .receive("ok", (reply: unknown) => {

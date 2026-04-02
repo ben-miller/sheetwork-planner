@@ -7,15 +7,13 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.TaskMover
-  alias Sheetwork.Schema.{Day, Task, ContextTag, DayTagRegistry, Week}
+  alias Sheetwork.Schema.{Day, Task, ContextTag, DayTagRegistry, Week, AppSetting}
   alias SheetworkWeb.WeekSerializer
 
   @doc "Join the planner channel for a given week start date, subscribing to worksheet change events."
   @impl true
-  def join("planner:" <> start_date, params, socket) do
-    requested = Map.get(params, "debug", "off")
-    dev_baseline = if Mix.env() == :dev, do: "normal", else: "off"
-    debug_level = max_debug_level(requested, dev_baseline)
+  def join("planner:" <> start_date, _params, socket) do
+    debug_level = load_debug_level()
     Phoenix.PubSub.subscribe(Sheetwork.PubSub, "worksheets:changed")
     {:ok, %{debug_level: debug_level}, socket |> assign(:start_date, start_date) |> assign(:debug_level, debug_level)}
   end
@@ -180,9 +178,11 @@ defmodule SheetworkWeb.PlannerChannel do
 
   # ── Helpers ───────────────────────────────────────────────────────────────────
 
-  defp max_debug_level(a, b) do
-    rank = %{"off" => 0, "normal" => 1, "verbose" => 2}
-    if Map.get(rank, a, 0) >= Map.get(rank, b, 0), do: a, else: b
+  defp load_debug_level do
+    case Repo.get_by(AppSetting, key: "fe_debug_level") do
+      %AppSetting{value: v} when v in ["normal", "verbose"] -> v
+      _ -> "off"
+    end
   end
 
   defp timestamp do

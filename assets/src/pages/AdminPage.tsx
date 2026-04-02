@@ -774,6 +774,21 @@ export default function AdminPage() {
                   <span className="text-sm">Show Structure tab</span>
                 </label>
                 <label className="flex items-center gap-3 select-none">
+                  <span className="text-sm">Frontend Logging</span>
+                  <select
+                    value={appSettings["fe_debug_level"] ?? ""}
+                    onChange={async (e) => {
+                      await saveAppSettings({ fe_debug_level: e.target.value });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="border border-base-300 rounded px-2 py-0.5 text-sm bg-base-100 outline-none focus:border-base-content/40"
+                  >
+                    <option value="">Off</option>
+                    <option value="normal">Normal</option>
+                    <option value="verbose">Verbose</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-3 select-none">
                   <span className="text-sm">Default Layout</span>
                   <select
                     value={appSettings["default_layout"] ?? ""}
