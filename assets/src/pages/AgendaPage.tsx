@@ -1,11 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
-import { fetchAllTags, fetchDayTags } from "../api/config";
 import { joinPlannerChannel, type PlannerPush } from "../api/planner_channel";
 import { fetchWeek } from "../api/weeks";
-import { DayTagsModal } from "../components/DayTagsModal";
-import { IMPLICIT_DAY_TAGS } from "../lib/buildCols";
 import { TaskCard } from "../components/TaskDnd";
 import { WeekDayColumn } from "../components/WeekDayColumn";
 import WeekLayout from "../components/WeekLayout";
@@ -26,11 +23,9 @@ const DAY_NAMES = [
 function DayAgendaColumn({
   week,
   day,
-  onEditDay,
 }: {
   week: Week;
   day: Day;
-  onEditDay: (day: Day) => void;
 }) {
   const d = new Date(day.date + "T00:00:00");
   const subHeader = `${d.getMonth() + 1}/${d.getDate()}`;
@@ -62,7 +57,6 @@ function DayAgendaColumn({
       header={header}
       subHeader={subHeader}
       date={day.date}
-      onLabelClick={() => onEditDay(day)}
     >
       <div>
         {agendaItems.length > 0 && (
@@ -118,7 +112,6 @@ export default function AgendaPage() {
   const { startDate } = useParams<{ startDate: string }>();
   const qc = useQueryClient();
   const pushRef = useRef<PlannerPush | null>(null);
-  const [editingDay, setEditingDay] = useState<Day | null>(null);
 
   useEffect(() => {
     if (!startDate) return;
@@ -146,16 +139,6 @@ export default function AgendaPage() {
     staleTime: 0,
   });
 
-  const { data: allTags = [] } = useQuery({
-    queryKey: ["tags"],
-    queryFn: fetchAllTags,
-  });
-
-  const { data: allDayTags = [] } = useQuery({
-    queryKey: ["day-tags"],
-    queryFn: fetchDayTags,
-  });
-
   return (
     <WeekLayout>
       <div className="flex h-full overflow-hidden gap-2 p-4">
@@ -171,33 +154,9 @@ export default function AgendaPage() {
               key={day.id}
               week={week}
               day={day}
-              onEditDay={setEditingDay}
             />
           ))}
       </div>
-      {editingDay &&
-        week &&
-        (() => (
-          <DayTagsModal
-            header={DAY_NAMES[editingDay.day_of_week - 1]}
-            tags={editingDay.tags}
-            allTags={allTags}
-            implicit={IMPLICIT_DAY_TAGS[editingDay.day_of_week] ?? []}
-            dayTags={editingDay.day_tags}
-            dayTagOptions={allDayTags}
-            onSave={(contextTags, dayTags) => {
-              pushRef.current?.("update_day_tags", {
-                day_id: editingDay.id,
-                tags: contextTags,
-                day_tags: dayTags,
-              });
-              setEditingDay((prev) =>
-                prev ? { ...prev, tags: contextTags, day_tags: dayTags } : null,
-              );
-            }}
-            onClose={() => setEditingDay(null)}
-          />
-        ))()}
     </WeekLayout>
   );
 }
