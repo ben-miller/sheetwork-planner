@@ -99,7 +99,7 @@ defmodule Sheetwork.Doc.Builder do
 
     dates = Enum.map(resolved.days, & &1.day.date)
     col_labels = Enum.map(dates, &format_weekday_long/1)
-    all_day_tags = Enum.map(resolved.days, fn rd -> Enum.map(rd.day.context_tags, & &1.name) end)
+    all_day_tags = Enum.map(resolved.days, fn rd -> MapSet.to_list(rd.tag_set) end)
 
     base = week.config || %{}
 

@@ -380,6 +380,41 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
   end
 
+  describe "all_day_tags includes implicit dow tags (DB path)" do
+    setup do
+      seed_template([{:routine, "Morning", [{:item, %{text: "Wake up"}}], []}])
+      :ok
+    end
+
+    test "all_day_tags for Monday includes mon and weekday" do
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+      doc = Builder.from_week(saved.id)
+      monday_tags = hd(doc.data["all_day_tags"])
+      assert "mon" in monday_tags
+      assert "weekday" in monday_tags
+    end
+
+    test "all_day_tags for Saturday includes sat and weekend" do
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+      doc = Builder.from_week(saved.id)
+      saturday_tags = Enum.at(doc.data["all_day_tags"], 5)
+      assert "sat" in saturday_tags
+      assert "weekend" in saturday_tags
+    end
+
+    test "core_habits item with except_tags: sat has no sat in all_day_tags — Typst will hide checkbox" do
+      # Regression: all_day_tags was built from context_tags only (missing implicit dow tags),
+      # so except: [sat, sun] never filtered checkboxes in cmp_checklist_grid.
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+      doc = Builder.from_week(saved.id)
+      saturday_tags = Enum.at(doc.data["all_day_tags"], 5)
+      # The fix: sat IS now in saturday's tags, so Typst will correctly hide the checkbox
+      # for any core_habits item with except: [sat].
+      assert "sat" in saturday_tags,
+             "sat must be in all_day_tags for Saturday so cmp_checklist_grid hides excepted items"
+    end
+  end
+
   describe "normalize_week/2" do
     setup do
       seed_template([
