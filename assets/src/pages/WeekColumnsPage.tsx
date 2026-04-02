@@ -19,7 +19,6 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { fetchAllTags, fetchDayTags } from "../api/config";
@@ -86,7 +85,6 @@ function DroppableSlot({
   phantom,
   isHighlighted,
   isExcluded,
-  showEmpty,
   onAddTask,
   onHoverItem,
   onEditItem,
@@ -95,7 +93,6 @@ function DroppableSlot({
   phantom: SlotItem | null;
   isHighlighted: boolean;
   isExcluded: boolean;
-  showEmpty: boolean;
   onAddTask: (slotId: string, text: string) => void;
   onHoverItem: (id: ItemId | null) => void;
   onEditItem: (item: SlotItem) => void;
@@ -163,15 +160,13 @@ function DroppableSlot({
                 initialValue={draft}
               />
             ) : (
-              showEmpty && (
-                <button
-                  type="button"
-                  onClick={() => setAdding(true)}
-                  className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:bg-base-300/60 hover:text-base-content/70 w-full`}
-                >
-                  +
-                </button>
-              )
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:bg-base-300/60 hover:text-base-content/70 w-full`}
+              >
+                +
+              </button>
             )}
           </div>
         </SortableContext>
@@ -222,7 +217,6 @@ function DroppableSlot({
 
 function DayColumn({
   col,
-  showEmpty,
   dragSourceSlotId,
   activeItem,
   onAddTask,
@@ -231,7 +225,6 @@ function DayColumn({
   onEditDayTags,
 }: {
   col: DayCol;
-  showEmpty: boolean;
   dragSourceSlotId: string | null;
   activeItem: SlotItem | null;
   onAddTask: (slotId: string, text: string) => void;
@@ -242,9 +235,7 @@ function DayColumn({
   const reqExpr = activeItem?.requires ?? null;
   const hasRequires = !!reqExpr?.trim();
 
-  const visibleSlots = col.slots.filter(
-    (s) => showEmpty || s.items.length > 0 || s.id === dragSourceSlotId,
-  );
+  const visibleSlots = col.slots;
 
   return (
     <WeekDayColumn
@@ -294,7 +285,6 @@ function DayColumn({
                 phantom={phantom}
                 isHighlighted={isHighlighted}
                 isExcluded={isExcluded}
-                showEmpty={showEmpty}
                 onAddTask={onAddTask}
                 onHoverItem={onHoverItem}
                 onEditItem={onEditItem}
@@ -319,7 +309,6 @@ export default function WeekColumnsPage() {
     _setActiveItem(item);
   };
 
-  const [showEmpty, setShowEmpty] = useState(true);
   const [dragSourceSlotId, _setDragSourceSlotId] = useState<SlotId | null>(null);
   const dragSourceSlotIdRef = useRef<SlotId | null>(null);
   const setDragSourceSlotId = (id: SlotId | null) => {
@@ -680,18 +669,7 @@ export default function WeekColumnsPage() {
 
   const inner = (
     <>
-      <WeekLayout
-        actions={
-          <button
-            type="button"
-            onClick={() => setShowEmpty((v) => !v)}
-            className={`cursor-pointer rounded p-1 transition-colors ${showEmpty ? "text-base-content/25 hover:text-base-content/50" : "text-base-content/70"}`}
-            title={showEmpty ? "Hide empty slots" : "Show empty slots"}
-          >
-            {showEmpty ? <Eye size={14} /> : <EyeOff size={14} />}
-          </button>
-        }
-      >
+      <WeekLayout>
         <div className="flex h-full overflow-hidden gap-2 p-4">
           {isLoading && (
             <div className="text-base-content/40 text-sm">Loading…</div>
@@ -703,7 +681,6 @@ export default function WeekColumnsPage() {
             <DayColumn
               key={col.id}
               col={col}
-              showEmpty={showEmpty}
               dragSourceSlotId={dragSourceSlotId}
               activeItem={activeItem}
               onAddTask={addTask}
@@ -766,7 +743,7 @@ export default function WeekColumnsPage() {
     </>
   );
 
-  return showEmpty ? (
+  return (
     <DndContext
       sensors={sensors}
       collisionDetection={collisionDetection}
@@ -780,7 +757,5 @@ export default function WeekColumnsPage() {
     >
       {inner}
     </DndContext>
-  ) : (
-    inner
   );
 }
