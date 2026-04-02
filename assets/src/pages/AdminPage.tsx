@@ -22,6 +22,7 @@ import {
   useConfirm,
   useDiscardConfirm,
 } from "../components/Modal";
+import { RoutineStructureList } from "../components/RoutineStructureList";
 import { TagPicker } from "../components/TagPicker";
 import WeekLayout from "../components/WeekLayout";
 import { IMPLICIT_DAY_TAGS } from "../lib/buildCols";
@@ -507,6 +508,19 @@ function WeekDropdown({
   );
 }
 
+// ── Structure Panel ───────────────────────────────────────────────────────────
+
+function StructurePanel() {
+  return (
+    <div className="p-8 flex flex-col gap-3">
+      <h2 className="font-libertinus-sans text-lg font-semibold mb-1">
+        Structure
+      </h2>
+      <RoutineStructureList />
+    </div>
+  );
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function AdminPage() {
@@ -578,7 +592,7 @@ export default function AdminPage() {
   return (
     <WeekLayout>
       <div className="h-full overflow-y-auto">
-        <div className="min-h-full grid grid-cols-2 divide-x divide-base-300">
+        <div className="min-h-full grid grid-cols-[3fr_3fr_1fr] divide-x divide-base-300">
           {/* ── Left: Defaults ───────────────────────────────────────── */}
           <div className="p-8 flex flex-col gap-10">
             {/* Default Quote */}
@@ -851,6 +865,9 @@ export default function AdminPage() {
               )}
             </DefaultSection>
           </div>
+
+          {/* ── Structure editor ─────────────────────────────────────── */}
+          <StructurePanel />
         </div>
       </div>
       {deleteSlotModal}

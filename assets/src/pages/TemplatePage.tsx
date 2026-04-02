@@ -20,22 +20,16 @@ import { fetchAllTags, fetchAppSettings, fetchDayTags } from "../api/config";
 import { joinPlannerChannel, type PlannerPush } from "../api/planner_channel";
 import {
   createRoutine,
-  deleteRoutine,
   fetchTemplate,
   fetchTemplateSnapshots,
   type RoutineItem,
   type RoutineRow,
   repositionRoutine,
-  updateRoutine,
 } from "../api/template";
 import { fetchWeek } from "../api/weeks";
 import { DayTagsModal } from "../components/DayTagsModal";
-import {
-  Modal,
-  useConfirm,
-  useDiscardConfirm,
-  useErrorAlert,
-} from "../components/Modal";
+import { useErrorAlert } from "../components/Modal";
+import { RoutineEditModal } from "../components/RoutineEditModal";
 import {
   AddTaskInput,
   INLAID_BOX,
@@ -249,20 +243,8 @@ export default function TemplatePage() {
   const [addingColumn, setAddingColumn] = useState<number | null>(null);
   const [editingRoutine, setEditingRoutine] = useState<RoutineRow | null>(null);
   const [editReadOnly, setEditReadOnly] = useState(false);
-  const [editYaml, setEditYaml] = useState("");
-  const [initialYaml, setInitialYaml] = useState("");
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [activeId, setActiveId] = useState<number | null>(null);
-  const { confirm, modal: confirmModal } = useConfirm();
   const { showError, errorModal } = useErrorAlert();
-  const closeRoutineEditor = () => setEditingRoutine(null);
-  const { prompt: promptDiscard, modal: discardModal } =
-    useDiscardConfirm(closeRoutineEditor);
-  const handleRoutineClose = () => {
-    if (!editReadOnly && editYaml !== initialYaml) promptDiscard();
-    else closeRoutineEditor();
-  };
 
   const orderedIds = localOrder ?? routines.map((r) => r.id);
   const routineMap = Object.fromEntries(routines.map((r) => [r.id, r]));
@@ -305,16 +287,11 @@ export default function TemplatePage() {
   const handleEdit = useCallback((routine: RoutineRow) => {
     setEditingRoutine(routine);
     setEditReadOnly(false);
-    setEditYaml(routine.yaml);
-    setInitialYaml(routine.yaml);
-    setSaveError(null);
   }, []);
 
   const handleView = useCallback((routine: RoutineRow) => {
     setEditingRoutine(routine);
     setEditReadOnly(true);
-    setEditYaml(routine.yaml ?? "");
-    setSaveError(null);
   }, []);
 
   const handleCreate = useCallback(
@@ -341,39 +318,6 @@ export default function TemplatePage() {
     [queryClient, handleEdit],
   );
 
-  const handleSave = useCallback(async () => {
-    if (!editingRoutine) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const updated = await updateRoutine(editingRoutine.id, editYaml);
-      queryClient.setQueryData(
-        ["template"],
-        (
-          old:
-            | { routines: RoutineRow[]; core_task: RoutineRow | null }
-            | undefined,
-        ) => {
-          if (!old) return old;
-          if (updated.id === old.core_task?.id) {
-            return { ...old, core_task: updated };
-          }
-          return {
-            ...old,
-            routines: old.routines.map((r) =>
-              r.id === updated.id ? updated : r,
-            ),
-          };
-        },
-      );
-      await queryClient.invalidateQueries({ queryKey: ["weeks", startDate] });
-      setEditingRoutine(null);
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Save failed");
-    } finally {
-      setSaving(false);
-    }
-  }, [editingRoutine, editYaml, queryClient]);
 
   // Build day columns using week days for dates
   const days = week?.days ?? [];
@@ -551,94 +495,15 @@ export default function TemplatePage() {
       )}
 
       {editingRoutine && (
-        <Modal
-          header={editingRoutine.name}
-          width="w-2xl max-w-2xl"
-          onClose={handleRoutineClose}
-        >
-          <textarea
-            className={`font-mono text-xs w-full rounded border border-base-300 p-2 resize-none focus:outline-none ${editReadOnly ? "bg-base-200/50 text-base-content/60 cursor-default focus:border-base-300" : "bg-base-200 focus:border-base-content/40"}`}
-            rows={20}
-            value={editYaml}
-            onChange={
-              editReadOnly ? undefined : (e) => setEditYaml(e.target.value)
-            }
-            readOnly={editReadOnly}
-            spellCheck={false}
-          />
-          {saveError && (
-            <div className="font-libertinus text-sm text-error bg-error/10 rounded px-2 py-1">
-              {saveError}
-            </div>
-          )}
-          {editReadOnly ? (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
-                onClick={() => setEditingRoutine(null)}
-              >
-                Close
-              </button>
-            </div>
-          ) : (
-            <div className="flex justify-between gap-2">
-              <button
-                type="button"
-                className="font-libertinus-sans px-3 py-1 text-sm rounded border border-error/40 text-error hover:bg-error/10 transition-colors"
-                onClick={() => {
-                  const r = editingRoutine;
-                  confirm(async () => {
-                    await deleteRoutine(r!.id);
-                    queryClient.setQueryData(
-                      ["template"],
-                      (
-                        old:
-                          | {
-                              routines: RoutineRow[];
-                              core_task: RoutineRow | null;
-                            }
-                          | undefined,
-                      ) =>
-                        old
-                          ? {
-                              ...old,
-                              routines: old.routines.filter(
-                                (rt) => rt.id !== r!.id,
-                              ),
-                            }
-                          : old,
-                    );
-                    setEditingRoutine(null);
-                  });
-                }}
-              >
-                Delete
-              </button>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
-                  onClick={handleRoutineClose}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="font-libertinus-sans px-3 py-1 text-sm rounded bg-base-content text-base-100 hover:opacity-80 transition-opacity disabled:opacity-40"
-                  onClick={handleSave}
-                  disabled={saving}
-                >
-                  {saving ? "Saving…" : "Save"}
-                </button>
-              </div>
-            </div>
-          )}
-        </Modal>
+        <RoutineEditModal
+          routine={editingRoutine}
+          readOnly={editReadOnly}
+          onClose={() => setEditingRoutine(null)}
+          onSaved={() => queryClient.invalidateQueries({ queryKey: ["weeks", startDate] })}
+          onDeleted={() => setEditingRoutine(null)}
+        />
       )}
-      {confirmModal}
       {errorModal}
-      {discardModal}
     </WeekLayout>
   );
 }
