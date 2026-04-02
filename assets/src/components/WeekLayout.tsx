@@ -95,10 +95,8 @@ export default function WeekLayout({ children, actions }: Props) {
 
   return (
     <div className="h-screen flex flex-col">
-      <header className="border-b border-base-300 bg-base-200 px-4 py-2 flex items-center gap-4 shrink-0">
-        <div className="flex-1" />
-
-        <div className="flex items-center gap-3 text-sm font-libertinus-sans">
+      <header className="border-b border-base-300 bg-base-200 px-4 py-2 flex items-center shrink-0 relative">
+        <div className="absolute left-1/2 -translate-x-1/2 w-44 flex items-center justify-between text-sm font-libertinus-sans">
           {navLink(prevWeek, "◄")}
           <Link
             to={currentWeekStart ? `/week/${currentWeekStart}/${tab}` : "/"}
@@ -110,9 +108,7 @@ export default function WeekLayout({ children, actions }: Props) {
           {navLink(nextWeek, "►")}
         </div>
 
-        <div className="flex-1" />
-
-        <nav className="flex gap-1">
+        <nav className="flex gap-1 ml-auto">
           <Link to={`/week/${startDate}/agenda`} className={tabClass("agenda")}>
             Agenda
           </Link>
