@@ -66,7 +66,7 @@ export default function WeekLayout({ children, actions }: Props) {
               : "agenda";
 
   const tabClass = (t: string) =>
-    `inline-flex items-center px-3 py-1.5 text-sm rounded font-medium font-libertinus-sans transition-colors ${
+    `inline-flex items-center px-3 py-1.5 text-lg rounded font-medium font-libertinus-sans transition-colors ${
       tab === t
         ? "bg-base-content/10 text-base-content"
         : "text-base-content/50 hover:text-base-content"
@@ -110,7 +110,7 @@ export default function WeekLayout({ children, actions }: Props) {
           <span className="text-base-content/50">Weekly</span>
         </span>
 
-        <div className="absolute left-1/2 -translate-x-1/2 w-44 flex items-center justify-between text-sm font-libertinus-sans">
+        <div className="absolute left-1/2 -translate-x-1/2 w-64 flex items-center justify-between text-lg font-libertinus-sans">
           {navLink(prevWeek, "◄")}
           <Link
             to={currentWeekStart ? `/week/${currentWeekStart}/${tab}` : "/"}
