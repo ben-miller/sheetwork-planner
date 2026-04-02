@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
+import { fetchAppSettings } from "../api/config";
 import { fetchWeeks } from "../api/weeks";
 
 interface Props {
@@ -40,6 +41,13 @@ export default function WeekLayout({ children, actions }: Props) {
     queryKey: ["weeks"],
     queryFn: fetchWeeks,
   });
+
+  const { data: appSettings = {} } = useQuery({
+    queryKey: ["app-settings"],
+    queryFn: fetchAppSettings,
+  });
+
+  const showStructureTab = appSettings["show_structure_tab"] === "true";
 
   if (!startDate) return null;
 
@@ -130,12 +138,14 @@ export default function WeekLayout({ children, actions }: Props) {
           >
             Worksheet
           </Link>
-          <Link
-            to={`/week/${startDate}/template`}
-            className={tabClass("template")}
-          >
-            Structure
-          </Link>
+          {showStructureTab && (
+            <Link
+              to={`/week/${startDate}/template`}
+              className={tabClass("template")}
+            >
+              Structure
+            </Link>
+          )}
           <Link to={`/week/${startDate}/admin`} className={tabClass("admin")}>
             <Settings size={16} />
           </Link>

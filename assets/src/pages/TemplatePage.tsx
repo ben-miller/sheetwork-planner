@@ -14,7 +14,6 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Eye, EyeOff, ScanEye } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { fetchAllTags, fetchAppSettings, fetchDayTags } from "../api/config";
@@ -178,13 +177,11 @@ function ItemLine({
 function RoutineItems({
   routine,
   dayTags,
-  itemsMode,
 }: {
   routine: RoutineRow;
   dayTags: string[];
-  itemsMode: "hidden" | "filtered" | "all";
 }) {
-  if (itemsMode === "hidden" || routine.items.length === 0) return null;
+  if (routine.items.length === 0) return null;
   return (
     <div className="px-2 pb-1.5 flex flex-col gap-0.5">
       {routine.items.map((item, i) => (
@@ -192,7 +189,7 @@ function RoutineItems({
           key={i}
           item={item}
           dayTags={dayTags}
-          filtered={itemsMode === "filtered"}
+          filtered={false}
         />
       ))}
     </div>
@@ -249,9 +246,6 @@ export default function TemplatePage() {
 
   const [editingDay, setEditingDay] = useState<Day | null>(null);
   const [localOrder, setLocalOrder] = useState<number[] | null>(null);
-  const [itemsMode, setItemsMode] = useState<"hidden" | "filtered" | "all">(
-    "hidden",
-  );
   const [addingColumn, setAddingColumn] = useState<number | null>(null);
   const [editingRoutine, setEditingRoutine] = useState<RoutineRow | null>(null);
   const [editReadOnly, setEditReadOnly] = useState(false);
@@ -381,33 +375,6 @@ export default function TemplatePage() {
     }
   }, [editingRoutine, editYaml, queryClient]);
 
-  const ITEMS_MODE_CYCLE = {
-    hidden: "filtered",
-    filtered: "all",
-    all: "hidden",
-  } as const;
-  const ITEMS_MODE_TITLE = {
-    hidden: "Show filtered items",
-    filtered: "Show all items",
-    all: "Hide items",
-  };
-  const ITEMS_MODE_ICON = {
-    hidden: <EyeOff size={16} />,
-    filtered: <ScanEye size={16} />,
-    all: <Eye size={16} />,
-  };
-
-  const actions = (
-    <button
-      type="button"
-      className="p-1 rounded hover:bg-base-content/10 transition-colors text-base-content/50 hover:text-base-content"
-      onClick={() => setItemsMode((m) => ITEMS_MODE_CYCLE[m])}
-      title={ITEMS_MODE_TITLE[itemsMode]}
-    >
-      {ITEMS_MODE_ICON[itemsMode]}
-    </button>
-  );
-
   // Build day columns using week days for dates
   const days = week?.days ?? [];
   const today = new Date().toLocaleDateString("en-CA");
@@ -421,7 +388,7 @@ export default function TemplatePage() {
   });
 
   return (
-    <WeekLayout actions={actions}>
+    <WeekLayout>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -470,16 +437,10 @@ export default function TemplatePage() {
                         <RoutineItems
                           routine={coreTask}
                           dayTags={dayTags}
-                          itemsMode={itemsMode === "all" ? "all" : "hidden"}
                         />
                       </RoutineCard>
                     )}
                     {columnRoutines.map((routine) => {
-                      if (
-                        itemsMode === "filtered" &&
-                        !isVisible(routine, dayTags)
-                      )
-                        return null;
                       return (
                         <RoutineCard
                           key={routine.id}
@@ -491,8 +452,7 @@ export default function TemplatePage() {
                           <RoutineItems
                             routine={routine}
                             dayTags={dayTags}
-                            itemsMode={itemsMode}
-                          />
+                            />
                         </RoutineCard>
                       );
                     })}
@@ -509,7 +469,6 @@ export default function TemplatePage() {
                         <RoutineItems
                           routine={coreTask}
                           dayTags={dayTags}
-                          itemsMode={itemsMode === "all" ? "all" : "hidden"}
                         />
                       </RoutineCard>
                     )}
@@ -518,11 +477,6 @@ export default function TemplatePage() {
                       strategy={verticalListSortingStrategy}
                     >
                       {orderedRoutines.map((routine) => {
-                        if (
-                          itemsMode === "filtered" &&
-                          !isVisible(routine, dayTags)
-                        )
-                          return null;
                         return (
                           <SortableRoutineCard
                             key={routine.id}
@@ -534,8 +488,7 @@ export default function TemplatePage() {
                             <RoutineItems
                               routine={routine}
                               dayTags={dayTags}
-                              itemsMode={itemsMode}
-                            />
+                                />
                           </SortableRoutineCard>
                         );
                       })}

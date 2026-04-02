@@ -760,6 +760,19 @@ export default function AdminPage() {
                   />
                   <span className="text-sm">Structure DnD active for today</span>
                 </label>
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={appSettings["show_structure_tab"] === "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "true" : "false";
+                      await saveAppSettings({ show_structure_tab: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">Show Structure tab</span>
+                </label>
                 <label className="flex items-center gap-3 select-none">
                   <span className="text-sm">Default Layout</span>
                   <select
