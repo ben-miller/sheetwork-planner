@@ -96,6 +96,12 @@ export default function WeekLayout({ children, actions }: Props) {
   return (
     <div className="h-screen flex flex-col">
       <header className="border-b border-base-300 bg-base-200 px-4 py-2 flex items-center shrink-0 relative">
+        <span className="text-2xl font-libertinus-sans">
+          <span className="text-base-content font-bold">Sheetwork</span>
+          <span className="text-base-content/30 mx-1.5">|</span>
+          <span className="text-base-content/50">Weekly</span>
+        </span>
+
         <div className="absolute left-1/2 -translate-x-1/2 w-44 flex items-center justify-between text-sm font-libertinus-sans">
           {navLink(prevWeek, "◄")}
           <Link
