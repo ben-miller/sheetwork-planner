@@ -123,16 +123,16 @@ export default function WeekLayout({ children, actions }: Props) {
             Planner
           </Link>
           <Link
-            to={`/week/${startDate}/template`}
-            className={tabClass("template")}
-          >
-            Structure
-          </Link>
-          <Link
             to={`/week/${startDate}/worksheet`}
             className={tabClass("worksheet")}
           >
             Worksheet
+          </Link>
+          <Link
+            to={`/week/${startDate}/template`}
+            className={tabClass("template")}
+          >
+            Structure
           </Link>
           <Link to={`/week/${startDate}/admin`} className={tabClass("admin")}>
             <Settings size={16} />
