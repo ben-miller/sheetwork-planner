@@ -1,5 +1,2 @@
-[post-start]
-server = "portree up"
-
 [pre-remove]
 server = "portree down"

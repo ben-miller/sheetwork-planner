@@ -33,7 +33,7 @@ Phoenix server in feature-foo worktree
 
 **Port assignment:** portree deterministically hashes the branch name into a port in the 4100–4199 range. Same branch always gets the same port.
 
-**Lifecycle:** worktrunk hooks run `portree up` when a worktree is created and `portree down` before it's removed. The proxy and nginx config are static — no changes needed when worktrees come and go.
+**Lifecycle:** worktrunk hooks run `portree down` before a worktree is removed. The proxy and nginx config are static — no changes needed when worktrees come and go.
 
 ---
 
@@ -42,7 +42,7 @@ Phoenix server in feature-foo worktree
 Install via Homebrew:
 
 ```bash
-brew install dnsmasq nginx portree worktrunk
+brew install dnsmasq nginx portree worktrunk jq
 ```
 
 ---
@@ -122,7 +122,24 @@ curl -H "Host: main.localhost" http://localhost:4000
 # Expected: HTML response from Phoenix
 ```
 
-### 4. Flush DNS cache
+### 4. `phx` fish function
+
+Add to your fish functions (or copy from the snippet below into `~/.config/fish/functions/phx.fish`):
+
+```fish
+function phx
+    set port (portree ls --json | jq -r --arg w (git branch --show-current) '.[] | select(.worktree == $w) | .port')
+    if test -z "$port"
+        echo "phx: no portree entry for current branch"
+        return 1
+    end
+    PORT=$port mix do compile, phx.server
+end
+```
+
+This replaces `mix phx.server` — it looks up the portree-assigned port for the current branch and starts Phoenix on it, with logs in your terminal and Ctrl+C to kill.
+
+### 5. Flush DNS cache
 
 After all the above:
 
@@ -139,25 +156,27 @@ These files are checked into the repo and need no manual setup:
 | File | Purpose |
 |------|---------|
 | `.portree.toml` | portree service config — `mix phx.server`, port range 4100–4199, proxy on 4000 |
-| `.config/wt.toml` | worktrunk hooks — `portree up` on create, `portree down` on remove |
+| `.config/wt.toml` | worktrunk hooks — `portree down` before worktree removal |
 
 ---
 
 ## Daily workflow
 
-Worktree routing is fully automatic once the one-time setup is done.
-
 ```bash
-# Create a new worktree — portree up runs automatically
+# Start Phoenix in the current worktree (logs visible, Ctrl+C to kill)
+phx
+
+# Create a new worktree, switch to it, start Phoenix
 wt switch --create my-feature
+phx
 
-# http://my-feature.sheetwork is immediately available (once Phoenix starts)
+# http://my-feature.sheetwork is available once Phoenix starts
 
-# Remove a worktree — portree down runs automatically
+# Remove a worktree — portree down runs automatically before deletion
 wt remove
 ```
 
-Check what's running across all worktrees:
+Check port assignments and running status across all worktrees:
 
 ```bash
 portree ls
@@ -194,7 +213,7 @@ or manually: `portree proxy start`
 ```bash
 portree ls
 ```
-If the worktree shows as stopped: `portree up`
+If the worktree shows as stopped: `phx`
 
 **5. Port 4000 already in use?**
 ```bash
@@ -214,4 +233,4 @@ Prefix the URL with `http://`: `http://main.sheetwork`. Browsers don't recognize
 
 dnsmasq and nginx should restart automatically (they're brew services running as root).
 The portree proxy LaunchAgent (`dev.portree.proxy.plist`) starts at login.
-You'll still need to run `portree up` in each worktree you want active, or use `wt switch` to trigger the hook.
+Run `phx` in each worktree you want active.
