@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.ConfigController do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{DefaultDayTag, DefaultMeta, ContextTag, DayTagRegistry, SlotTrack, SchedulingTarget, AppSetting, Container, Task}
+  alias Sheetwork.Schema.{DefaultDayTag, DefaultMeta, SlotTrack, SchedulingTarget, AppSetting, Container, Task}
 
   def show(conn, _params) do
     rows = Repo.all(from d in DefaultDayTag, order_by: [d.day_of_week, d.tag_name])
@@ -37,13 +37,10 @@ defmodule SheetworkWeb.Api.ConfigController do
   end
 
   def tags(conn, _params) do
-    names = Repo.all(from t in ContextTag, order_by: t.name, select: t.name)
+    only = Repo.all(from t in Task, select: t.only_tags) |> List.flatten() |> Enum.reject(&is_nil/1)
+    except = Repo.all(from t in Task, select: t.except_tags) |> List.flatten() |> Enum.reject(&is_nil/1)
+    names = (only ++ except) |> Enum.uniq() |> Enum.sort()
     json(conn, %{tags: names})
-  end
-
-  def day_tags(conn, _params) do
-    names = Repo.all(from t in DayTagRegistry, order_by: t.name, select: t.name)
-    json(conn, %{day_tags: names})
   end
 
   def slot_tracks(conn, _params) do

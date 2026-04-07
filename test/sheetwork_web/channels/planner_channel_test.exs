@@ -4,7 +4,7 @@ defmodule SheetworkWeb.PlannerChannelTest do
   import Ecto.Query
 
   alias Sheetwork.{WeekFactory, Repo}
-  alias Sheetwork.Schema.{AppSetting, Container, Task, RoutineTemplate, SlotTrack}
+  alias Sheetwork.Schema.{AppSetting, Container, Task, RoutineTemplate, SlotTrack, Day}
 
   defp seed_errands_template do
     {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
@@ -170,6 +170,46 @@ defmodule SheetworkWeb.PlannerChannelTest do
       ref = push(socket, "update_task", %{"task_id" => task.id, "appointment" => true})
       assert_reply ref, :ok, %{week: _}
       assert Repo.get!(Task, task.id).appointment == true
+    end
+  end
+
+  describe "update_day_tags" do
+    setup :setup_week
+
+    test "updates context tags on the day", %{saved: week} do
+      day = Enum.find(week.days, &(&1.day_of_week == 1))
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "update_day_tags", %{"day_id" => day.id, "tags" => ["gym", "commute"]})
+      assert_reply ref, :ok, %{week: _}
+      reloaded = Repo.preload(Repo.get!(Day, day.id), :context_tags)
+      tag_names = Enum.map(reloaded.context_tags, & &1.name) |> Enum.sort()
+      assert tag_names == ["commute", "gym"]
+    end
+
+    test "sets layout when provided", %{saved: week} do
+      day = Enum.find(week.days, &(&1.day_of_week == 1))
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "update_day_tags", %{"day_id" => day.id, "tags" => [], "layout" => "pinned"})
+      assert_reply ref, :ok, %{week: _}
+      assert Repo.get!(Day, day.id).layout == "pinned"
+    end
+
+    test "clears layout when null provided", %{saved: week} do
+      day = Enum.find(week.days, &(&1.day_of_week == 1))
+      Repo.update_all(from(d in Day, where: d.id == ^day.id), set: [layout: "pinned"])
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "update_day_tags", %{"day_id" => day.id, "tags" => [], "layout" => nil})
+      assert_reply ref, :ok, %{week: _}
+      assert Repo.get!(Day, day.id).layout == nil
+    end
+
+    test "does not touch layout when key absent", %{saved: week} do
+      day = Enum.find(week.days, &(&1.day_of_week == 1))
+      Repo.update_all(from(d in Day, where: d.id == ^day.id), set: [layout: "crammed"])
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "update_day_tags", %{"day_id" => day.id, "tags" => []})
+      assert_reply ref, :ok, %{week: _}
+      assert Repo.get!(Day, day.id).layout == "crammed"
     end
   end
 

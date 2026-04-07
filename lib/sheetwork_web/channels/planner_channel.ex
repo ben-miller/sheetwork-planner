@@ -7,7 +7,7 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.TaskMover
-  alias Sheetwork.Schema.{Day, Task, ContextTag, DayTagRegistry, Week, AppSetting}
+  alias Sheetwork.Schema.{Day, Task, ContextTag, Week, AppSetting}
   alias SheetworkWeb.WeekSerializer
 
   @doc "Join the planner channel for a given week start date, subscribing to worksheet change events."
@@ -50,15 +50,12 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── update_day_tags ───────────────────────────────────────────────────────────
-  # Payload: %{"day_id" => id, "tags" => ["class", "night-out"], "day_tags" => ["open-day"]}
+  # Payload: %{"day_id" => id, "tags" => ["class", "night-out"], "layout" => "pinned" | "crammed" | null}
 
   def handle_in("update_day_tags", %{"day_id" => day_id, "tags" => tag_names} = payload, socket) do
-    day_tag_names = Map.get(payload, "day_tags", [])
-
     Repo.transaction(fn ->
       now = DateTime.utc_now() |> DateTime.truncate(:second)
 
-      # Update context tags
       if tag_names != [] do
         Repo.insert_all(ContextTag,
           Enum.map(tag_names, &%{name: &1, inserted_at: now, updated_at: now}),
@@ -71,11 +68,13 @@ defmodule SheetworkWeb.PlannerChannel do
       context_rows = Enum.map(tag_names, &%{day_id: day_id, context_tag_id: tag_map[&1].id})
       if context_rows != [], do: Repo.insert_all("day_context_tags", context_rows)
 
-      # Update day_tags (registry)
-      registry_rows = Repo.all(from r in DayTagRegistry, where: r.name in ^day_tag_names)
-      Repo.delete_all(from dt in "day_day_tags", where: dt.day_id == ^day_id)
-      day_tag_rows = Enum.map(registry_rows, &%{day_id: day_id, day_tag_registry_id: &1.id})
-      if day_tag_rows != [], do: Repo.insert_all("day_day_tags", day_tag_rows)
+      case Map.fetch(payload, "layout") do
+        {:ok, layout} ->
+          Repo.get!(Day, day_id)
+          |> Ecto.Changeset.change(layout: layout)
+          |> Repo.update!()
+        :error -> :ok
+      end
     end)
 
     broadcast_and_reply(socket)

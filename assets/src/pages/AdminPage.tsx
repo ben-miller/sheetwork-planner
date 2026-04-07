@@ -553,6 +553,7 @@ export default function AdminPage() {
     queryKey: ["tags"],
     queryFn: fetchAllTags,
   });
+
   const { data: appSettings = {} } = useQuery({
     queryKey: ["app-settings"],
     queryFn: fetchAppSettings,

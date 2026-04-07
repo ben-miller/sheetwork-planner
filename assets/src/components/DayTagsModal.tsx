@@ -2,13 +2,14 @@ import { useState } from "react";
 import { Modal, useDiscardConfirm } from "./Modal";
 import { TagPicker } from "./TagPicker";
 
+type Layout = "pinned" | "crammed" | null;
+
 export function DayTagsModal({
   header,
   tags,
   allTags,
   implicit = [],
-  dayTags,
-  dayTagOptions,
+  layout,
   onSave,
   onClose,
 }: {
@@ -16,19 +17,16 @@ export function DayTagsModal({
   tags: string[];
   allTags: string[];
   implicit?: string[];
-  dayTags: string[];
-  dayTagOptions: string[];
-  onSave: (contextTags: string[], dayTags: string[]) => void;
+  layout: Layout;
+  onSave: (contextTags: string[], layout: Layout) => void;
   onClose: () => void;
 }) {
   const [draftApplies, setDraftApplies] = useState(tags);
-  const [draftDayTags, setDraftDayTags] = useState(dayTags);
+  const [draftLayout, setDraftLayout] = useState<Layout>(layout);
 
   const isDirty =
-    JSON.stringify([...draftApplies].sort()) !==
-      JSON.stringify([...tags].sort()) ||
-    JSON.stringify([...draftDayTags].sort()) !==
-      JSON.stringify([...dayTags].sort());
+    JSON.stringify([...draftApplies].sort()) !== JSON.stringify([...tags].sort()) ||
+    draftLayout !== layout;
 
   const { prompt: promptDiscard, modal: discardModal } =
     useDiscardConfirm(onClose);
@@ -38,7 +36,7 @@ export function DayTagsModal({
   };
 
   const handleSave = () => {
-    onSave(draftApplies, draftDayTags);
+    onSave(draftApplies, draftLayout);
     onClose();
   };
 
@@ -52,15 +50,20 @@ export function DayTagsModal({
           options={allTags}
           onChange={setDraftApplies}
         />
-        {dayTagOptions.length > 0 && (
-          <TagPicker
-            label="Day Tags"
-            implicit={[]}
-            values={draftDayTags}
-            options={dayTagOptions}
-            onChange={setDraftDayTags}
-          />
-        )}
+        <div>
+          <div className="text-[10px] font-libertinus-sans small-caps font-normal text-base-content/40 mb-1.5">
+            Layout
+          </div>
+          <select
+            value={draftLayout ?? ""}
+            onChange={(e) => setDraftLayout((e.target.value || null) as Layout)}
+            className="border border-base-300 rounded px-2 py-0.5 text-sm bg-base-100 outline-none focus:border-base-content/40 font-libertinus-sans"
+          >
+            <option value="pinned">Pinned</option>
+            <option value="crammed">Crammed</option>
+            <option value="">Flow</option>
+          </select>
+        </div>
         <div className="flex justify-end gap-2 pt-1">
           <button
             type="button"

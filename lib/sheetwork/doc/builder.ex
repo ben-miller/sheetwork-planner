@@ -83,7 +83,6 @@ defmodule Sheetwork.Doc.Builder do
         reflection_prompts: [],
         days: [
           :context_tags,
-          :day_tags,
           day_tags_container: [tasks: :children],
           insertion_containers: [:slot_track, tasks: :children]
         ]

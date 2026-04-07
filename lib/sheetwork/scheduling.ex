@@ -71,11 +71,7 @@ defmodule Sheetwork.Scheduling do
       |> MapSet.new()
 
     implicit_tags = MapSet.new(implicit_dow_tags(day.day_of_week))
-    registry_tags = case day.day_tags do
-      list when is_list(list) -> MapSet.new(list, & &1.name)
-      _ -> MapSet.new()
-    end
-    day_tag_set = day.context_tags |> MapSet.new(& &1.name) |> MapSet.union(applied_tags) |> MapSet.union(implicit_tags) |> MapSet.union(registry_tags)
+    day_tag_set = day.context_tags |> MapSet.new(& &1.name) |> MapSet.union(applied_tags) |> MapSet.union(implicit_tags)
 
     filtered_routines =
       day.schedule.routines

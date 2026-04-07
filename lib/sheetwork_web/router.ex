@@ -30,7 +30,6 @@ defmodule SheetworkWeb.Router do
     get  "/default-day-tags", ConfigController, :show
     put  "/default-day-tags", ConfigController, :update
     get  "/tags", ConfigController, :tags
-    get  "/day-tags", ConfigController, :day_tags
     get  "/default-quote", ConfigController, :show_quote
     put  "/default-quote", ConfigController, :update_quote
     get  "/slot-tracks", ConfigController, :slot_tracks

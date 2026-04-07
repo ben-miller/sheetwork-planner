@@ -22,7 +22,6 @@ defmodule SheetworkWeb.WeekSerializer do
       week_slot_containers: [:slot_track, tasks: :children],
       days: [
         :context_tags,
-        :day_tags,
         day_tags_container: [tasks: :children],
         insertion_containers: [:slot_track, tasks: :children]
       ]
@@ -36,7 +35,6 @@ defmodule SheetworkWeb.WeekSerializer do
       week_slot_containers: [:slot_track, tasks: :children],
       days: [
         :context_tags,
-        :day_tags,
         day_tags_container: [tasks: :children],
         insertion_containers: [:slot_track, tasks: :children]
       ]
@@ -90,14 +88,12 @@ defmodule SheetworkWeb.WeekSerializer do
   def day_json(%Sheetwork.Scheduling.ResolvedDay{} = rd) do
     day = rd.day
     tag_names = Enum.map(day.context_tags, & &1.name)
-    day_tag_names = Enum.map(day.day_tags, & &1.name)
 
     %{
       id: day.id,
       date: Date.to_iso8601(day.date),
       day_of_week: day.day_of_week,
       tags: Enum.sort(tag_names),
-      day_tags: Enum.sort(day_tag_names),
       layout: day.layout,
       exclude_agenda: day.exclude_agenda,
       insertions: Enum.map(day.insertion_containers, &insertion_json/1),

@@ -165,14 +165,9 @@ export function buildCols(
     const d = new Date(day.date + "T00:00:00");
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`;
     const implicit = IMPLICIT_DAY_TAGS[day.day_of_week] ?? [];
-    const behaviorTags = [
-      ...(day.layout ? [`layout-${day.layout}`] : []),
-      ...(day.exclude_agenda ? ["exclude-agenda"] : []),
-    ];
     const customTags = [
       ...(day.tags ?? []).filter((t) => !implicit.includes(t)),
-      ...(day.day_tags ?? []),
-      ...behaviorTags,
+      ...(day.exclude_agenda ? ["exclude-agenda"] : []),
     ];
     const customTagSet = new Set(customTags);
     const appliedTags = [

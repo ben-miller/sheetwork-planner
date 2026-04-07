@@ -2,7 +2,7 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   use SheetworkWeb.ConnCase, async: false
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{SlotTrack, SchedulingTarget, AppSetting}
+  alias Sheetwork.Schema.{SlotTrack, SchedulingTarget, AppSetting, Task, Container}
 
   defp insert_track!(attrs) do
     Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", offers: []}, attrs)))
@@ -311,6 +311,45 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
 
       conn2 = get(build_conn(), "/api/app-settings")
       assert json_response(conn2, 200)["app_settings"]["routine_freeze_today"] == "true"
+    end
+  end
+
+  # ── GET /api/tags ─────────────────────────────────────────────────────────────
+
+  describe "GET /api/tags" do
+    defp insert_task!(only_tags, except_tags) do
+      {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
+      Repo.insert!(%Task{
+        kind: :item,
+        text: "test",
+        container_id: container.id,
+        order_key: "000001",
+        only_tags: only_tags,
+        except_tags: except_tags,
+        only_insert: []
+      })
+    end
+
+    test "returns distinct tags from only_tags and except_tags across all tasks", %{conn: conn} do
+      Repo.delete_all(Task)
+      insert_task!(["gym", "commute"], ["easy-morning"])
+      insert_task!(["gym", "reflection"], [])
+
+      conn = get(conn, "/api/tags")
+      tags = json_response(conn, 200)["tags"]
+
+      assert "gym" in tags
+      assert "commute" in tags
+      assert "easy-morning" in tags
+      assert "reflection" in tags
+      assert tags == Enum.sort(tags)
+      assert Enum.uniq(tags) == tags
+    end
+
+    test "returns empty list when no tasks exist", %{conn: conn} do
+      Repo.delete_all(Task)
+      conn = get(conn, "/api/tags")
+      assert json_response(conn, 200)["tags"] == []
     end
   end
 
