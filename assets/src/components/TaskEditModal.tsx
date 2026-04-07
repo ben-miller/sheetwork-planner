@@ -170,7 +170,7 @@ export function TaskEditModal({
   allTagOptions: string[];
 }) {
   const [draft, setDraft] = useState(item);
-  const textRef = useRef<HTMLTextAreaElement>(null);
+  const textRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     textRef.current?.focus();
@@ -208,12 +208,14 @@ export function TaskEditModal({
         canDismiss={!requiresError}
         onClose={handleClose}
       >
-        <textarea
+        <input
           ref={textRef}
+          type="text"
+          maxLength={100}
           value={draft.text ?? ""}
           onChange={(e) => setDraft((d) => ({ ...d, text: e.target.value }))}
-          className="font-libertinus text-lg leading-snug bg-transparent outline-none resize-none border-b border-base-300 focus:border-base-content/40 pb-0.5 w-full"
-          rows={1}
+          onKeyDown={(e) => { if (e.key === "Enter") save(); }}
+          className="font-libertinus text-lg bg-transparent outline-none border-b border-base-300 focus:border-base-content/40 pb-0.5 w-full"
         />
         <TagPicker
           label="Applies"
