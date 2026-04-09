@@ -53,6 +53,8 @@ export interface Day {
   agenda_items: Array<{ text: string; bold: boolean }>;
   day_tags_container_id: number;
   day_tasks: Task[];
+  day_inbox_container_id: number;
+  day_inbox_tasks: Task[];
   hidden_gating_tags: string[];
 }
 

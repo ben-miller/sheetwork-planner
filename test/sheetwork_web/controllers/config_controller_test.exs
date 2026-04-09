@@ -111,7 +111,8 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
 
       {:ok, week} = Repo.insert(%Week{start_date: ~D[2026-03-17], end_date: ~D[2026-03-23]})
       {:ok, tags_container} = Repo.insert(%Container{kind: "day_tags"})
-      {:ok, day} = Repo.insert(%Sheetwork.Schema.Day{date: ~D[2026-03-17], day_of_week: 1, week_id: week.id, day_tags_container_id: tags_container.id})
+      {:ok, inbox_container} = Repo.insert(%Container{kind: "day_inbox"})
+      {:ok, day} = Repo.insert(%Sheetwork.Schema.Day{date: ~D[2026-03-17], day_of_week: 1, week_id: week.id, day_tags_container_id: tags_container.id, day_inbox_container_id: inbox_container.id})
 
       conn = put(conn, "/api/slot-registry", %{
         slot_registry: %{cook_dinner: %{label: "Cook Dinner", scope: "day"}}
@@ -187,7 +188,8 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       track = insert_track!(%{name: "going_away", display_name: "Going Away", scope: "day"})
       {:ok, week} = Repo.insert(%Week{start_date: ~D[2026-03-17], end_date: ~D[2026-03-23]})
       {:ok, tags_container} = Repo.insert(%Container{kind: "day_tags"})
-      {:ok, day} = Repo.insert(%Day{date: ~D[2026-03-17], day_of_week: 1, week_id: week.id, day_tags_container_id: tags_container.id})
+      {:ok, inbox_container} = Repo.insert(%Container{kind: "day_inbox"})
+      {:ok, day} = Repo.insert(%Day{date: ~D[2026-03-17], day_of_week: 1, week_id: week.id, day_tags_container_id: tags_container.id, day_inbox_container_id: inbox_container.id})
       {:ok, ins} = Repo.insert(%Container{kind: "insertion", slot_track_id: track.id, day_id: day.id})
       Repo.insert!(%Task{kind: :item, text: "Some task", container_id: ins.id, order_key: "000001", only_tags: [], except_tags: [], only_insert: []})
 

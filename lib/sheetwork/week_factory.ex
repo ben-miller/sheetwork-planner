@@ -119,11 +119,13 @@ defmodule Sheetwork.WeekFactory do
     saved_day =
       if is_nil(existing_day) do
         {:ok, day_tags_container} = Repo.insert(%Container{kind: "day_tags"})
+        {:ok, day_inbox_container} = Repo.insert(%Container{kind: "day_inbox"})
 
         {_, [inserted]} =
           Repo.insert_all(Day,
             [%{date: date, day_of_week: dow, week_id: week_id,
                day_tags_container_id: day_tags_container.id,
+               day_inbox_container_id: day_inbox_container.id,
                layout: default_layout,
                inserted_at: now, updated_at: now}],
             returning: true)
@@ -135,9 +137,14 @@ defmodule Sheetwork.WeekFactory do
 
         inserted
       else
-        {:ok, updated} =
-          Repo.update(Ecto.Changeset.change(existing_day,
-            week_id: week_id, day_of_week: dow, updated_at: now))
+        changes = %{week_id: week_id, day_of_week: dow, updated_at: now}
+        changes = if is_nil(existing_day.day_inbox_container_id) do
+          {:ok, c} = Repo.insert(%Container{kind: "day_inbox"})
+          Map.put(changes, :day_inbox_container_id, c.id)
+        else
+          changes
+        end
+        {:ok, updated} = Repo.update(Ecto.Changeset.change(existing_day, changes))
         updated
       end
 

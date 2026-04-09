@@ -127,6 +127,14 @@ export function buildCols(
       day.insertions.map((ins) => [ins.name, ins]),
     );
     const visibleNames = new Set(day.slot_order);
+    const dayInboxSlotId = asSlotId(`day_inbox:${day.id}`);
+    const dayInboxSlot: Slot = {
+      id: dayInboxSlotId,
+      containerId: day.day_inbox_container_id,
+      label: "Inbox",
+      items: sortedItems(day.day_inbox_tasks ?? [], dayInboxSlotId),
+      offers: ["*"],
+    };
     const allDaySlotId = asSlotId(`day_tags:${day.id}`);
     const allDaySlot: Slot = {
       id: allDaySlotId,
@@ -162,7 +170,7 @@ export function buildCols(
           hidden,
         };
       });
-    const slots: Slot[] = [allDaySlot, ...orderedSlots];
+    const slots: Slot[] = [dayInboxSlot, allDaySlot, ...orderedSlots];
     const d = new Date(day.date + "T00:00:00");
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`;
     const implicit = IMPLICIT_DAY_TAGS[day.day_of_week] ?? [];

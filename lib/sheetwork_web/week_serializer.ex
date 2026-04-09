@@ -23,6 +23,7 @@ defmodule SheetworkWeb.WeekSerializer do
       days: [
         :context_tags,
         day_tags_container: [tasks: :children],
+        day_inbox_container: [tasks: :children],
         insertion_containers: [:slot_track, tasks: :children]
       ]
     ])
@@ -36,6 +37,7 @@ defmodule SheetworkWeb.WeekSerializer do
       days: [
         :context_tags,
         day_tags_container: [tasks: :children],
+        day_inbox_container: [tasks: :children],
         insertion_containers: [:slot_track, tasks: :children]
       ]
     ])
@@ -103,6 +105,8 @@ defmodule SheetworkWeb.WeekSerializer do
       agenda_items: rd.agenda_items,
       day_tags_container_id: day.day_tags_container_id,
       day_tasks: (day.day_tags_container.tasks || []) |> Enum.map(&task_json/1),
+      day_inbox_container_id: day.day_inbox_container_id,
+      day_inbox_tasks: (day.day_inbox_container.tasks || []) |> Enum.map(&task_json/1),
       hidden_gating_tags: rd.hidden_gating_tags || []
     }
   end
@@ -185,7 +189,8 @@ defmodule SheetworkWeb.WeekSerializer do
       {template, new_cache} = cached_load_for_date(day.date, cache)
       insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
       day_tags_container = with_root_tasks(day.day_tags_container)
-      normalized = %{day | schedule: %{routines: template}, insertion_containers: insertion_containers, day_tags_container: day_tags_container}
+      day_inbox_container = with_root_tasks(day.day_inbox_container)
+      normalized = %{day | schedule: %{routines: template}, insertion_containers: insertion_containers, day_tags_container: day_tags_container, day_inbox_container: day_inbox_container}
       {normalized, new_cache}
     end)
 
