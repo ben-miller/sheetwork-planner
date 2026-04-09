@@ -41,7 +41,7 @@ defmodule SheetworkWeb.PlannerChannel do
          {:ok, _} <- TaskMover.move_and_reorder(task, dst_container_id, position) do
       broadcast_and_reply(socket)
     else
-      {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+      {:error, reason} -> error_reply(socket, "move_task", reason)
     end
   end
 
@@ -127,7 +127,7 @@ defmodule SheetworkWeb.PlannerChannel do
          {:ok, _} <- Repo.delete(task) do
       broadcast_and_reply(socket)
     else
-      {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+      {:error, reason} -> error_reply(socket, "delete_task", reason)
     end
   end
 
@@ -153,7 +153,7 @@ defmodule SheetworkWeb.PlannerChannel do
       only_insert: []
     }) do
       {:ok, _task} -> broadcast_and_reply(socket)
-      {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+      {:error, reason} -> error_reply(socket, "add_task", reason)
     end
   end
 
@@ -168,14 +168,21 @@ defmodule SheetworkWeb.PlannerChannel do
 
         case task |> Ecto.Changeset.change(attrs) |> Repo.update() do
           {:ok, _} -> broadcast_and_reply(socket)
-          {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+          {:error, reason} -> error_reply(socket, "update_task", reason)
         end
 
-      {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+      {:error, reason} -> error_reply(socket, "update_task fetch", reason)
     end
   end
 
   # ── Helpers ───────────────────────────────────────────────────────────────────
+
+  require Logger
+
+  defp error_reply(socket, op, reason) do
+    Logger.error("[PlannerChannel] #{op} failed: #{inspect(reason)}")
+    {:reply, {:error, %{reason: "Internal error"}}, socket}
+  end
 
   defp load_debug_level do
     case Repo.get_by(AppSetting, key: "fe_debug_level") do

@@ -75,8 +75,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         conn |> put_status(404) |> json(%{error: "Routine not found"})
       {:error, :not_in_template} ->
         conn |> put_status(403) |> json(%{error: "Task is not in the routine template"})
-      {:error, reason} ->
-        conn |> put_status(422) |> json(%{error: inspect(reason)})
+      {:error, reason} -> server_error(conn, "delete", reason)
     end
   end
 
@@ -114,8 +113,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       {:error, reason} when is_binary(reason) ->
         conn |> put_status(422) |> json(%{error: reason})
 
-      {:error, reason} ->
-        conn |> put_status(422) |> json(%{error: inspect(reason)})
+      {:error, reason} -> server_error(conn, "update", reason)
     end
   end
 
@@ -138,8 +136,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         {:error, :not_in_template} ->
           conn |> put_status(403) |> json(%{error: "Task is not in the routine template"})
 
-        {:error, reason} ->
-          conn |> put_status(422) |> json(%{error: inspect(reason)})
+        {:error, reason} -> server_error(conn, "reposition", reason)
       end
     else
       {:error, :not_found} ->
@@ -192,6 +189,13 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   end
 
   # ── Helpers ──────────────────────────────────────────────────────────────
+
+  require Logger
+
+  defp server_error(conn, op, reason) do
+    Logger.error("[TemplateRoutineController] #{op} failed: #{inspect(reason)}")
+    conn |> put_status(500) |> json(%{error: "Internal error"})
+  end
 
   defp load_template do
     case Repo.one(RoutineTemplate) do

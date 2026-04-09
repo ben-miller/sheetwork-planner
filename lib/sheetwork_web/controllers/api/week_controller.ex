@@ -41,7 +41,10 @@ defmodule SheetworkWeb.Api.WeekController do
       {:error, :not_a_monday} -> conn |> put_status(422) |> json(%{error: "start_date must be a Monday"})
       {:error, :already_exists} -> conn |> put_status(409) |> json(%{error: "Week already exists"})
       {:error, :invalid_format} -> conn |> put_status(400) |> json(%{error: "Invalid date format"})
-      {:error, reason} -> conn |> put_status(500) |> json(%{error: inspect(reason)})
+      {:error, reason} ->
+        require Logger
+        Logger.error("WeekFactory.create failed: #{inspect(reason)}")
+        conn |> put_status(500) |> json(%{error: "Failed to create week"})
     end
   end
 
