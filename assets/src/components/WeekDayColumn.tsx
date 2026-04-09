@@ -40,7 +40,7 @@ export function WeekDayColumn({
 
   return (
     <div
-      className={`group relative flex flex-col border rounded-lg flex-1 min-w-0
+      className={`group relative flex flex-col border rounded-lg flex-1 min-w-0 min-h-0
         ${isToday ? "border-base-content/40" : "border-base-300"}
         ${(dimmed ?? isPast) ? "opacity-40" : ""}`}
     >

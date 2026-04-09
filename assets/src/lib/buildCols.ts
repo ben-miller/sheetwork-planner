@@ -41,6 +41,7 @@ export type AgendaItem = { text: string; bold: boolean };
 export type DayCol = {
   id: string;
   dayId: number | null;
+  dayOfWeek?: number;
   header: string;
   subHeader?: string;
   date?: string;
@@ -181,6 +182,7 @@ export function buildCols(
     return {
       id: `day-${day.id}`,
       dayId: day.id,
+      dayOfWeek: day.day_of_week,
       header: DAY_NAMES[day.day_of_week - 1],
       subHeader,
       date: day.date,

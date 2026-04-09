@@ -8,6 +8,7 @@ import { fetchWeeks } from "../api/weeks";
 interface Props {
   children: ReactNode;
   actions?: ReactNode;
+  tabsPrefix?: ReactNode;
 }
 
 function formatWeekRange(start: string, end: string): string {
@@ -33,7 +34,7 @@ function formatWeekRange(start: string, end: string): string {
   return `${months[s.getMonth()]} ${s.getDate()} – ${months[e.getMonth()]} ${e.getDate()}`;
 }
 
-export default function WeekLayout({ children, actions }: Props) {
+export default function WeekLayout({ children, actions, tabsPrefix }: Props) {
   const { startDate } = useParams<{ startDate: string }>();
   const location = useLocation();
 
@@ -122,7 +123,9 @@ export default function WeekLayout({ children, actions }: Props) {
           {navLink(nextWeek, "►")}
         </div>
 
-        <nav className="flex gap-1 ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+        {tabsPrefix}
+        <nav className="flex gap-1">
           <Link to={`/week/${startDate}/agenda`} className={tabClass("agenda")}>
             Agenda
           </Link>
@@ -150,6 +153,7 @@ export default function WeekLayout({ children, actions }: Props) {
             <Settings size={16} />
           </Link>
         </nav>
+        </div>
       </header>
 
       <main className="flex-1 min-h-0 overflow-hidden">{children}</main>

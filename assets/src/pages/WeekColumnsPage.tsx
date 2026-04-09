@@ -42,7 +42,9 @@ import {
 } from "../components/TaskDnd";
 import { WeekDayColumn } from "../components/WeekDayColumn";
 import WeekLayout from "../components/WeekLayout";
+import { usePdfTimestamp } from "../hooks/usePdfTimestamp";
 import { buildCols, IMPLICIT_DAY_TAGS, type DayCol, type Slot, type SlotItem } from "../lib/buildCols";
+import { PLANNER_VIEWS } from "../lib/plannerViews";
 import { tryEvaluateRequires } from "../lib/requiresExpr";
 import {
   asItemId,
@@ -324,6 +326,17 @@ export default function WeekColumnsPage() {
   const pointerYRef = useRef<number>(0);
   const nextStartDateRef = useRef<string | null>(null);
   const qc = useQueryClient();
+  const pdfTimestamp = usePdfTimestamp();
+  const pdfSrc = startDate ? `/worksheets/weekly/week-${startDate}?t=${pdfTimestamp}` : "";
+
+  const [activeViewId, setActiveViewIdRaw] = useState(
+    () => localStorage.getItem("planner-view") ?? PLANNER_VIEWS[0].id,
+  );
+  const setActiveViewId = (id: string) => {
+    localStorage.setItem("planner-view", id);
+    setActiveViewIdRaw(id);
+  };
+  const activeView = PLANNER_VIEWS.find((v) => v.id === activeViewId) ?? PLANNER_VIEWS[0];
 
   // Keep colsRef in sync so drag handlers always have current state
   const setCols = (updater: DayCol[] | ((prev: DayCol[]) => DayCol[])) => {
@@ -660,9 +673,34 @@ export default function WeekColumnsPage() {
     });
   }
 
+  const renderCol = (col: DayCol) => (
+    <DayColumn
+      key={col.id}
+      col={col}
+      dragSourceSlotId={dragSourceSlotId}
+      activeItem={activeItem}
+      onAddTask={addTask}
+      onHoverItem={(id) => { hoveredItemId.current = id; }}
+      onEditItem={setEditingItem}
+      onEditDayTags={setEditingDayCol}
+    />
+  );
+
+  const viewPicker = PLANNER_VIEWS.length > 1 ? (
+    <select
+      value={activeViewId}
+      onChange={(e) => setActiveViewId(e.target.value)}
+      className="select select-xs font-libertinus-sans text-base-content/60 border-base-content/20 focus:outline-none"
+    >
+      {PLANNER_VIEWS.map((v) => (
+        <option key={v.id} value={v.id}>{v.label}</option>
+      ))}
+    </select>
+  ) : null;
+
   const inner = (
     <>
-      <WeekLayout>
+      <WeekLayout tabsPrefix={viewPicker}>
         <div className="flex h-full overflow-hidden gap-2 p-4">
           {isLoading && (
             <div className="text-base-content/40 text-sm">Loading…</div>
@@ -670,20 +708,7 @@ export default function WeekColumnsPage() {
           {isError && (
             <div className="text-error text-sm">Failed to load week.</div>
           )}
-          {cols.map((col) => (
-            <DayColumn
-              key={col.id}
-              col={col}
-              dragSourceSlotId={dragSourceSlotId}
-              activeItem={activeItem}
-              onAddTask={addTask}
-              onHoverItem={(id) => {
-                hoveredItemId.current = id;
-              }}
-              onEditItem={setEditingItem}
-              onEditDayTags={setEditingDayCol}
-            />
-          ))}
+          {activeView.render({ cols, pdfSrc, renderCol })}
         </div>
       </WeekLayout>
       <DragOverlay>
