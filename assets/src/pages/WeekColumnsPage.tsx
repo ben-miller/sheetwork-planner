@@ -329,7 +329,6 @@ export default function WeekColumnsPage() {
   const nextStartDateRef = useRef<string | null>(null);
   const qc = useQueryClient();
   const pdfTimestamp = usePdfTimestamp();
-  const pdfSrc = startDate ? `/worksheets/weekly/week-${startDate}?t=${pdfTimestamp}` : "";
 
   const [activeViewId, setActiveViewIdRaw] = useState(
     () => localStorage.getItem("planner-view") ?? PLANNER_VIEWS[0].id,
@@ -341,11 +340,29 @@ export default function WeekColumnsPage() {
   const activeView = PLANNER_VIEWS.find((v) => v.id === activeViewId) ?? PLANNER_VIEWS[0];
   const layoutProps = activeView.getLayoutProps?.(startDate ?? "") ?? {};
 
+  const dateRange = activeView.getDateRange?.(startDate ?? "") ?? null;
+  const pdfSrc = startDate
+    ? dateRange
+      ? `/pdf/range?from=${dateRange.from}&to=${dateRange.to}&t=${pdfTimestamp}`
+      : `/worksheets/weekly/week-${startDate}?t=${pdfTimestamp}`
+    : "";
+
   // Keep colsRef in sync so drag handlers always have current state
   const setCols = (updater: DayCol[] | ((prev: DayCol[]) => DayCol[])) => {
     _setCols((prev) => {
       const next = typeof updater === "function" ? updater(prev) : updater;
       colsRef.current = next;
+      return next;
+    });
+  };
+
+  // nextCols — next week's day columns, mutable so drag handlers can move items into them
+  const [nextCols, _setNextCols] = useState<DayCol[]>([]);
+  const nextColsRef = useRef<DayCol[]>([]);
+  const setNextCols = (updater: DayCol[] | ((prev: DayCol[]) => DayCol[])) => {
+    _setNextCols((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      nextColsRef.current = next;
       return next;
     });
   };
@@ -415,18 +432,19 @@ export default function WeekColumnsPage() {
   }
 
   function deleteTask(itemId: string) {
-    const item = colsRef.current
-      .flatMap((c) => c.slots.flatMap((s) => s.items))
-      .find((it) => it.id === itemId);
-    setCols((prev) =>
+    const allItems = [...colsRef.current, ...nextColsRef.current]
+      .flatMap((c) => c.slots.flatMap((s) => s.items));
+    const item = allItems.find((it) => it.id === itemId);
+    const removeItem = (prev: DayCol[]) =>
       prev.map((col) => ({
         ...col,
         slots: col.slots.map((slot) => ({
           ...slot,
           items: slot.items.filter((it) => it.id !== itemId),
         })),
-      })),
-    );
+      }));
+    setCols(removeItem);
+    setNextCols(removeItem);
     if (item) pushRef.current?.("delete_task", { task_id: item.taskId });
     requestAnimationFrame(() => {
       const el = document.elementFromPoint(pointerXRef.current, pointerYRef.current);
@@ -512,9 +530,12 @@ export default function WeekColumnsPage() {
     staleTime: 0,
   });
 
-  const nextCols: DayCol[] = nextWeek
-    ? buildCols(nextWeek, undefined, nextWeek.slot_registry ?? {}).filter((c) => c.dayId !== null)
-    : [];
+  useEffect(() => {
+    const next = nextWeek
+      ? buildCols(nextWeek, undefined, nextWeek.slot_registry ?? {}).filter((c) => c.dayId !== null)
+      : [];
+    setNextCols(next);
+  }, [nextWeek]);
 
   useEffect(() => {
     if (!week) return;
@@ -535,7 +556,7 @@ export default function WeekColumnsPage() {
   );
 
   function findSlotForItem(itemId: ItemId): { col: DayCol; slot: Slot } | null {
-    for (const col of colsRef.current) {
+    for (const col of [...colsRef.current, ...nextColsRef.current]) {
       for (const slot of col.slots) {
         if (slot.items.some((it) => it.id === itemId)) return { col, slot };
       }
@@ -544,11 +565,15 @@ export default function WeekColumnsPage() {
   }
 
   function findSlotById(slotId: SlotId): { col: DayCol; slot: Slot } | null {
-    for (const col of colsRef.current) {
+    for (const col of [...colsRef.current, ...nextColsRef.current]) {
       const slot = col.slots.find((s) => s.id === slotId);
       if (slot) return { col, slot };
     }
     return null;
+  }
+
+  function slotInNextCols(slotId: SlotId): boolean {
+    return nextColsRef.current.some((col) => col.slots.some((s) => s.id === slotId));
   }
 
   function onDragStart({ active }: DragStartEvent) {
@@ -582,6 +607,8 @@ export default function WeekColumnsPage() {
     const overItemText = dst.slot.items.find((it) => it.id === overRawId)?.text ?? overRawId;
     if (dndVerbose()) logVerbose(`dragOver: active="${activeItemRef.current?.text}" over="${overItemText}" belowMid=${isBelowOverItem} activeCenter=${Math.round(activeCenter)} rectMid=${over.rect ? Math.round(over.rect.top + over.rect.height / 2) : null}`);
 
+    const srcInNext = slotInNextCols(src.slot.id);
+
     if (src.slot.id === dst.slot.id) {
       if (src.slot.id === origSrcSlotId) return;
       const overId = asItemId(overRawId);
@@ -592,15 +619,15 @@ export default function WeekColumnsPage() {
       if (overIndex === currentIndex) return;
 
       if (dndVerbose()) logVerbose(`gap within-slot: "${activeItemRef.current?.text}" [${currentIndex}→${overIndex}] over="${src.slot.items[overIndex]?.text}"(${overIndex})`);
-      setCols((prev) =>
+      const reorder = (prev: DayCol[]) =>
         prev.map((col) => ({
           ...col,
           slots: col.slots.map((slot) => {
             if (slot.id !== src.slot.id) return slot;
             return { ...slot, items: arrayMove(slot.items, currentIndex, overIndex) };
           }),
-        })),
-      );
+        }));
+      if (srcInNext) setNextCols(reorder); else setCols(reorder);
       return;
     }
 
@@ -614,23 +641,39 @@ export default function WeekColumnsPage() {
     const overId = asItemId(overRawId);
     const overIndex = dst.slot.items.findIndex((it) => it.id === overId);
     const newIndex = overIndex >= 0 ? overIndex : dst.slot.items.length;
+    const dstInNext = slotInNextCols(dst.slot.id);
 
     if (dndVerbose()) logVerbose(`gap cross-slot: "${activeItemRef.current?.text}" ${src.slot.id}→${dst.slot.id}[${newIndex}] over="${dst.slot.items[overIndex]?.text ?? overRawId}"`);
-    setCols((prev) =>
+
+    const removeFrom = (slotId: SlotId) => (prev: DayCol[]) =>
+      prev.map((col) => ({
+        ...col,
+        slots: col.slots.map((slot) =>
+          slot.id === slotId ? { ...slot, items: slot.items.filter((it) => it.id !== activeId) } : slot
+        ),
+      }));
+    const addTo = (slotId: SlotId) => (prev: DayCol[]) =>
       prev.map((col) => ({
         ...col,
         slots: col.slots.map((slot) => {
-          if (slot.id === src.slot.id)
-            return { ...slot, items: slot.items.filter((it) => it.id !== activeId) };
-          if (slot.id === dst.slot.id) {
-            const next = slot.items.filter((it) => it.id !== activeId);
-            next.splice(newIndex, 0, item);
-            return { ...slot, items: next };
-          }
-          return slot;
+          if (slot.id !== slotId) return slot;
+          const next = slot.items.filter((it) => it.id !== activeId);
+          next.splice(newIndex, 0, item);
+          return { ...slot, items: next };
         }),
-      })),
-    );
+      }));
+
+    if (!srcInNext && !dstInNext) {
+      setCols((prev) => addTo(dst.slot.id)(removeFrom(src.slot.id)(prev)));
+    } else if (!srcInNext && dstInNext) {
+      setCols(removeFrom(src.slot.id));
+      setNextCols(addTo(dst.slot.id));
+    } else if (srcInNext && !dstInNext) {
+      setNextCols(removeFrom(src.slot.id));
+      setCols(addTo(dst.slot.id));
+    } else {
+      setNextCols((prev) => addTo(dst.slot.id)(removeFrom(src.slot.id)(prev)));
+    }
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
@@ -642,16 +685,15 @@ export default function WeekColumnsPage() {
 
     const activeId = asItemId(String(active.id));
 
-    // onDragOver has already positioned the item correctly in cols.
+    // onDragOver has already positioned the item correctly in cols/nextCols.
     // Just find where it ended up and commit.
     let finalSlot: Slot | null = null;
     let finalIdx = -1;
-    for (const col of colsRef.current) {
+    outer: for (const col of [...colsRef.current, ...nextColsRef.current]) {
       for (const slot of col.slots) {
         const idx = slot.items.findIndex((it) => it.id === activeId);
-        if (idx !== -1) { finalSlot = slot; finalIdx = idx; break; }
+        if (idx !== -1) { finalSlot = slot; finalIdx = idx; break outer; }
       }
-      if (finalSlot) break;
     }
     if (!finalSlot?.containerId) return;
 
@@ -667,13 +709,14 @@ export default function WeekColumnsPage() {
       const overIdx = finalSlot.items.findIndex((it) => it.id === overId);
       if (overIdx >= 0 && overIdx !== finalIdx) {
         commitIdx = overIdx;
-        setCols((prev) => prev.map((col) => ({
+        const reorder = (prev: DayCol[]) => prev.map((col) => ({
           ...col,
           slots: col.slots.map((slot) => {
             if (slot.id !== finalSlot!.id) return slot;
             return { ...slot, items: arrayMove(slot.items, finalIdx, overIdx) };
           }),
-        })));
+        }));
+        if (slotInNextCols(finalSlot.id)) setNextCols(reorder); else setCols(reorder);
       }
     }
 
