@@ -18,6 +18,16 @@ export type PlannerView = {
   }) => ReactNode;
 };
 
+// Exported for testing
+export function nextMondayWithinDays(todayStr: string, n: number): boolean {
+  const todayDate = new Date(todayStr + "T00:00:00");
+  const dow = todayDate.getDay(); // 0=Sun, 1=Mon, …, 6=Sat
+  const daysUntilNextMon = dow === 0 ? 1 : 8 - dow;
+  const endStr = new Date(todayDate.getTime() + (n - 1) * 86400000).toLocaleDateString("en-CA");
+  const nextMonStr = new Date(todayDate.getTime() + daysUntilNextMon * 86400000).toLocaleDateString("en-CA");
+  return nextMonStr <= endStr;
+}
+
 function formatRange(startStr: string, endStr: string): string {
   const s = new Date(startStr + "T00:00:00");
   const e = new Date(endStr + "T00:00:00");
@@ -60,6 +70,39 @@ export const PLANNER_VIEWS: PlannerView[] = [
           {inboxCol && renderCol(inboxCol)}
           {currentDays.map((col) => renderCol(col))}
           {needsSeparator && nextWeekInbox && renderCol(nextWeekInbox)}
+          {nextDays.map((col) => renderCol(col))}
+        </>
+      );
+    },
+  },
+  {
+    id: "five-days",
+    label: "5 Days",
+    getLayoutProps: () => {
+      const today = new Date().toLocaleDateString("en-CA");
+      const end = new Date();
+      end.setDate(end.getDate() + 4);
+      return { overrideTitle: formatRange(today, end.toLocaleDateString("en-CA")), disableNav: true };
+    },
+    render: ({ cols, nextCols, renderCol }) => {
+      const today = new Date().toLocaleDateString("en-CA");
+      const end = new Date();
+      end.setDate(end.getDate() + 4);
+      const endStr = end.toLocaleDateString("en-CA");
+
+      const nextMonWithin5 = nextMondayWithinDays(today, 5);
+
+      const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
+      const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
+      const currentDays = cols.filter((c) => c.date != null && c.date >= today && c.date <= endStr);
+      const nextDays = nextCols.filter((c) => c.date != null && c.date >= today && c.date <= endStr);
+
+      return (
+        <>
+          {inboxCol && renderCol(inboxCol)}
+          {!nextMonWithin5 && nextWeekInbox && renderCol(nextWeekInbox)}
+          {currentDays.map((col) => renderCol(col))}
+          {nextMonWithin5 && nextWeekInbox && renderCol(nextWeekInbox)}
           {nextDays.map((col) => renderCol(col))}
         </>
       );
