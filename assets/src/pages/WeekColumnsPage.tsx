@@ -133,6 +133,7 @@ function DroppableSlot({
                 key={item.id}
                 type="button"
                 className="w-full text-left bg-transparent border-none p-0"
+                data-item-id={item.id}
                 onMouseEnter={() => onHoverItem(item.id)}
                 onMouseLeave={() => onHoverItem(null)}
                 onClick={() => onEditItem(item)}
@@ -323,6 +324,7 @@ export default function WeekColumnsPage() {
   const hoveredItemId = useRef<ItemId | null>(null);
   const colsRef = useRef<DayCol[]>([]);
   const pushRef = useRef<PlannerPush | null>(null);
+  const pointerXRef = useRef<number>(0);
   const pointerYRef = useRef<number>(0);
   const nextStartDateRef = useRef<string | null>(null);
   const qc = useQueryClient();
@@ -363,7 +365,7 @@ export default function WeekColumnsPage() {
   }, [startDate]);
 
   useEffect(() => {
-    const onPointerMove = (e: PointerEvent) => { pointerYRef.current = e.clientY; };
+    const onPointerMove = (e: PointerEvent) => { pointerXRef.current = e.clientX; pointerYRef.current = e.clientY; };
     window.addEventListener("pointermove", onPointerMove);
     return () => window.removeEventListener("pointermove", onPointerMove);
   }, []);
@@ -426,6 +428,11 @@ export default function WeekColumnsPage() {
       })),
     );
     if (item) pushRef.current?.("delete_task", { task_id: item.taskId });
+    requestAnimationFrame(() => {
+      const el = document.elementFromPoint(pointerXRef.current, pointerYRef.current);
+      const btn = el?.closest("[data-item-id]");
+      hoveredItemId.current = btn ? (btn.getAttribute("data-item-id") as ItemId) : null;
+    });
   }
 
   function addTask(slotId: string, text: string) {
