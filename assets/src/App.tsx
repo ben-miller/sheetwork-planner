@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { fetchCurrentWeek } from "./api/weeks";
 import AdminPage from "./pages/AdminPage";
 import AgendaPage from "./pages/AgendaPage";
+import DocumentEditorPage from "./pages/DocumentEditorPage";
+import DocumentsPage from "./pages/DocumentsPage";
 import TemplatePage from "./pages/TemplatePage";
 import WeekColumnsPage from "./pages/WeekColumnsPage";
 import WeekWorksheetPage from "./pages/WeekWorksheetPage";
@@ -65,6 +67,8 @@ export default function App() {
         />
         <Route path="/week/:startDate/admin" element={<AdminPage />} />
         <Route path="/week/:startDate/template" element={<TemplatePage />} />
+        <Route path="/documents" element={<DocumentsPage />} />
+        <Route path="/documents/:id" element={<DocumentEditorPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

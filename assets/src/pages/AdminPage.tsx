@@ -788,6 +788,32 @@ export default function AdminPage() {
                   />
                   <span className="text-sm">Show Structure tab</span>
                 </label>
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={appSettings["show_documents_tab"] === "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "true" : "false";
+                      await saveAppSettings({ show_documents_tab: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">Show Documents tab</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={appSettings["show_worksheets_tab"] === "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "true" : "false";
+                      await saveAppSettings({ show_worksheets_tab: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">Show Worksheets tab</span>
+                </label>
                 <label className="flex items-center gap-3 select-none">
                   <span className="text-sm">Frontend Logging</span>
                   <select

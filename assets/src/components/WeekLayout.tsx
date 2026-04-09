@@ -48,6 +48,8 @@ export default function WeekLayout({ children, actions }: Props) {
   });
 
   const showStructureTab = appSettings["show_structure_tab"] === "true";
+  const showDocumentsTab = appSettings["show_documents_tab"] === "true";
+  const showWorksheetsTab = appSettings["show_worksheets_tab"] === "true";
 
   if (!startDate) return null;
 
@@ -123,6 +125,16 @@ export default function WeekLayout({ children, actions }: Props) {
         </div>
 
         <nav className="flex gap-1 ml-auto">
+          {showDocumentsTab && (
+            <Link to="/documents" className={tabClass("documents")}>
+              Documents
+            </Link>
+          )}
+          {showWorksheetsTab && (
+            <a href="/worksheets" className={tabClass("worksheets")}>
+              Worksheets
+            </a>
+          )}
           <Link to={`/week/${startDate}/agenda`} className={tabClass("agenda")}>
             Agenda
           </Link>

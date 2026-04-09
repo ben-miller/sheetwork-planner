@@ -25,6 +25,17 @@ defmodule Sheetwork.Doc.Builder do
   @month_names_short ~w[Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec]
 
   @doc """
+  Parse a YAML string and build a Doc. No base-file merging (DB path).
+  Returns `{:ok, %Doc{}}` or `{:error, reason}`.
+  """
+  def from_yaml_string(yaml) do
+    case YamlElixir.read_from_string(yaml) do
+      {:ok, data} -> {:ok, from_data(data)}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @doc """
   Load a YAML file, merge with its `base:` file if present, and build a Doc.
   """
   def from_yaml_file(path, opts \\ []) do
