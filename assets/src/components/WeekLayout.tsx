@@ -10,6 +10,7 @@ interface Props {
   actions?: ReactNode;
   tabsPrefix?: ReactNode;
   overrideTitle?: string;
+  overrideTitleTarget?: string;
   disableNav?: boolean;
 }
 
@@ -36,7 +37,7 @@ function formatWeekRange(start: string, end: string): string {
   return `${months[s.getMonth()]} ${s.getDate()} – ${months[e.getMonth()]} ${e.getDate()}`;
 }
 
-export default function WeekLayout({ children, actions, tabsPrefix, overrideTitle, disableNav }: Props) {
+export default function WeekLayout({ children, actions, tabsPrefix, overrideTitle, overrideTitleTarget, disableNav }: Props) {
   const { startDate } = useParams<{ startDate: string }>();
   const location = useLocation();
 
@@ -116,7 +117,16 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
         <div className="absolute left-1/2 -translate-x-1/2 w-64 flex items-center justify-between text-lg font-libertinus-sans">
           {navLink(prevWeek, "◄")}
           {overrideTitle ? (
-            <span className="font-medium">{overrideTitle}</span>
+            overrideTitleTarget ? (
+              <Link
+                to={`/week/${overrideTitleTarget}/${tab}`}
+                className="font-medium hover:text-base-content/70 transition-colors"
+              >
+                {overrideTitle}
+              </Link>
+            ) : (
+              <span className="font-medium">{overrideTitle}</span>
+            )
           ) : (
             <Link
               to={currentWeekStart ? `/week/${currentWeekStart}/${tab}` : "/"}

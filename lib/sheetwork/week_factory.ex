@@ -12,7 +12,7 @@ defmodule Sheetwork.WeekFactory do
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
     Week, Day, Container, ReflectionPrompt,
-    SlotTrack, DefaultDayTag, DefaultMeta, DayTagRegistry, AppSetting
+    SlotTrack, DefaultDayTag, DefaultMeta, ContextTag, AppSetting
   }
 
   @reflection_prompts [
@@ -59,7 +59,7 @@ defmodule Sheetwork.WeekFactory do
       end)
       |> Ecto.Multi.run(:day_registry, fn _repo, _changes ->
         all_names = Map.values(default_day_tags) |> List.flatten() |> Enum.uniq()
-        rows = Repo.all(from r in DayTagRegistry, where: r.name in ^all_names)
+        rows = Repo.all(from r in ContextTag, where: r.name in ^all_names)
         {:ok, Map.new(rows, &{&1.name, &1})}
       end)
       |> Ecto.Multi.run(:week, fn _repo, _changes ->
@@ -132,8 +132,8 @@ defmodule Sheetwork.WeekFactory do
 
         day_tag_rows = default_names
           |> Enum.filter(&Map.has_key?(registry_map, &1))
-          |> Enum.map(&%{day_id: inserted.id, day_tag_registry_id: registry_map[&1].id})
-        if day_tag_rows != [], do: Repo.insert_all("day_day_tags", day_tag_rows)
+          |> Enum.map(&%{day_id: inserted.id, context_tag_id: registry_map[&1].id})
+        if day_tag_rows != [], do: Repo.insert_all("day_context_tags", day_tag_rows)
 
         inserted
       else

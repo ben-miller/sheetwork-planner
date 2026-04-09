@@ -337,7 +337,7 @@ export default function WeekColumnsPage() {
     setActiveViewIdRaw(id);
   };
   const activeView = PLANNER_VIEWS.find((v) => v.id === activeViewId) ?? PLANNER_VIEWS[0];
-  const layoutProps = activeView.getLayoutProps?.() ?? {};
+  const layoutProps = activeView.getLayoutProps?.(startDate ?? "") ?? {};
 
   // Keep colsRef in sync so drag handlers always have current state
   const setCols = (updater: DayCol[] | ((prev: DayCol[]) => DayCol[])) => {
@@ -705,7 +705,7 @@ export default function WeekColumnsPage() {
 
   const inner = (
     <>
-      <WeekLayout tabsPrefix={viewPicker} overrideTitle={layoutProps.overrideTitle} disableNav={layoutProps.disableNav}>
+      <WeekLayout tabsPrefix={viewPicker} overrideTitle={layoutProps.overrideTitle} overrideTitleTarget={layoutProps.overrideTitleTarget} disableNav={layoutProps.disableNav}>
         <div className="flex h-full overflow-hidden gap-2 p-4">
           {isLoading && (
             <div className="text-base-content/40 text-sm">Loading…</div>
@@ -713,7 +713,7 @@ export default function WeekColumnsPage() {
           {isError && (
             <div className="text-error text-sm">Failed to load week.</div>
           )}
-          {activeView.render({ cols, nextCols, pdfSrc, renderCol })}
+          {activeView.render({ cols, nextCols, pdfSrc, weekStartDate: startDate ?? "", renderCol })}
         </div>
       </WeekLayout>
       <DragOverlay>
