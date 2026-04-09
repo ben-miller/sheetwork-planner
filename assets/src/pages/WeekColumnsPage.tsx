@@ -337,6 +337,7 @@ export default function WeekColumnsPage() {
     setActiveViewIdRaw(id);
   };
   const activeView = PLANNER_VIEWS.find((v) => v.id === activeViewId) ?? PLANNER_VIEWS[0];
+  const layoutProps = activeView.getLayoutProps?.() ?? {};
 
   // Keep colsRef in sync so drag handlers always have current state
   const setCols = (updater: DayCol[] | ((prev: DayCol[]) => DayCol[])) => {
@@ -503,6 +504,10 @@ export default function WeekColumnsPage() {
     enabled: !!nextStartDate,
     staleTime: 0,
   });
+
+  const nextCols: DayCol[] = nextWeek
+    ? buildCols(nextWeek, undefined, nextWeek.slot_registry ?? {}).filter((c) => c.dayId !== null)
+    : [];
 
   useEffect(() => {
     if (!week) return;
@@ -700,7 +705,7 @@ export default function WeekColumnsPage() {
 
   const inner = (
     <>
-      <WeekLayout tabsPrefix={viewPicker}>
+      <WeekLayout tabsPrefix={viewPicker} overrideTitle={layoutProps.overrideTitle} disableNav={layoutProps.disableNav}>
         <div className="flex h-full overflow-hidden gap-2 p-4">
           {isLoading && (
             <div className="text-base-content/40 text-sm">Loading…</div>
@@ -708,7 +713,7 @@ export default function WeekColumnsPage() {
           {isError && (
             <div className="text-error text-sm">Failed to load week.</div>
           )}
-          {activeView.render({ cols, pdfSrc, renderCol })}
+          {activeView.render({ cols, nextCols, pdfSrc, renderCol })}
         </div>
       </WeekLayout>
       <DragOverlay>

@@ -1,21 +1,69 @@
 import type { ReactNode } from "react";
 import type { DayCol } from "./buildCols";
 
+export type PlannerViewLayoutProps = {
+  overrideTitle?: string;
+  disableNav?: boolean;
+};
+
 export type PlannerView = {
   id: string;
   label: string;
+  getLayoutProps?: () => PlannerViewLayoutProps;
   render: (args: {
     cols: DayCol[];
+    nextCols: DayCol[];
     pdfSrc: string;
     renderCol: (col: DayCol) => ReactNode;
   }) => ReactNode;
 };
+
+function formatRange(startStr: string, endStr: string): string {
+  const s = new Date(startStr + "T00:00:00");
+  const e = new Date(endStr + "T00:00:00");
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  if (s.getMonth() === e.getMonth()) {
+    return `${months[s.getMonth()]} ${s.getDate()}–${e.getDate()}`;
+  }
+  return `${months[s.getMonth()]} ${s.getDate()} – ${months[e.getMonth()]} ${e.getDate()}`;
+}
 
 export const PLANNER_VIEWS: PlannerView[] = [
   {
     id: "classic",
     label: "Classic",
     render: ({ cols, renderCol }) => <>{cols.map((col) => renderCol(col))}</>,
+  },
+  {
+    id: "seven-days",
+    label: "7 Days",
+    getLayoutProps: () => {
+      const today = new Date().toLocaleDateString("en-CA");
+      const end = new Date();
+      end.setDate(end.getDate() + 6);
+      return { overrideTitle: formatRange(today, end.toLocaleDateString("en-CA")), disableNav: true };
+    },
+    render: ({ cols, nextCols, renderCol }) => {
+      const today = new Date().toLocaleDateString("en-CA");
+      const end = new Date();
+      end.setDate(end.getDate() + 6);
+      const endStr = end.toLocaleDateString("en-CA");
+
+      const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
+      const currentDays = cols.filter((c) => c.date != null && c.date >= today && c.date <= endStr);
+      const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
+      const nextDays = nextCols.filter((c) => c.date != null && c.date >= today && c.date <= endStr);
+      const needsSeparator = currentDays.length > 0 && nextDays.length > 0;
+
+      return (
+        <>
+          {inboxCol && renderCol(inboxCol)}
+          {currentDays.map((col) => renderCol(col))}
+          {needsSeparator && nextWeekInbox && renderCol(nextWeekInbox)}
+          {nextDays.map((col) => renderCol(col))}
+        </>
+      );
+    },
   },
   {
     id: "dense",

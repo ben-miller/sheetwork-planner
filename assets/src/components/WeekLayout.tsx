@@ -9,6 +9,8 @@ interface Props {
   children: ReactNode;
   actions?: ReactNode;
   tabsPrefix?: ReactNode;
+  overrideTitle?: string;
+  disableNav?: boolean;
 }
 
 function formatWeekRange(start: string, end: string): string {
@@ -34,7 +36,7 @@ function formatWeekRange(start: string, end: string): string {
   return `${months[s.getMonth()]} ${s.getDate()} – ${months[e.getMonth()]} ${e.getDate()}`;
 }
 
-export default function WeekLayout({ children, actions, tabsPrefix }: Props) {
+export default function WeekLayout({ children, actions, tabsPrefix, overrideTitle, disableNav }: Props) {
   const { startDate } = useParams<{ startDate: string }>();
   const location = useLocation();
 
@@ -91,7 +93,7 @@ export default function WeekLayout({ children, actions, tabsPrefix }: Props) {
   const endDate = current?.end_date ?? startDate;
 
   const navLink = (target: typeof prevWeek, label: string) =>
-    target ? (
+    target && !disableNav ? (
       <Link
         to={`/week/${target.start_date}/${tab}`}
         className="text-base-content/50 hover:text-base-content px-1"
@@ -113,12 +115,16 @@ export default function WeekLayout({ children, actions, tabsPrefix }: Props) {
 
         <div className="absolute left-1/2 -translate-x-1/2 w-64 flex items-center justify-between text-lg font-libertinus-sans">
           {navLink(prevWeek, "◄")}
-          <Link
-            to={currentWeekStart ? `/week/${currentWeekStart}/${tab}` : "/"}
-            className="font-medium hover:text-base-content/70 transition-colors"
-          >
-            {formatWeekRange(startDate, endDate)}
-          </Link>
+          {overrideTitle ? (
+            <span className="font-medium">{overrideTitle}</span>
+          ) : (
+            <Link
+              to={currentWeekStart ? `/week/${currentWeekStart}/${tab}` : "/"}
+              className="font-medium hover:text-base-content/70 transition-colors"
+            >
+              {formatWeekRange(startDate, endDate)}
+            </Link>
+          )}
           {actions && <div className="flex items-center gap-1">{actions}</div>}
           {navLink(nextWeek, "►")}
         </div>
