@@ -11,6 +11,8 @@ export type PlannerView = {
   id: string;
   label: string;
   getLayoutProps?: (weekStartDate: string) => PlannerViewLayoutProps;
+  /** Returns the visible date range for PDF rendering, or null to use the full-week PDF. */
+  getDateRange?: (weekStartDate: string) => { from: string; to: string } | null;
   render: (args: {
     cols: DayCol[];
     nextCols: DayCol[];
@@ -54,6 +56,25 @@ function windowStart(weekStartDate: string, n: number): string {
   return today >= weekStartDate ? today : weekStartDate;
 }
 
+// ── CondensedCol ─────────────────────────────────────────────────────────────
+// Renders a day column in compact form (inbox slot only) when no drag is active.
+// Expands to the full column when a drag is in progress and the pointer is over it.
+
+function CondensedCol({
+  col,
+  renderCol,
+}: {
+  col: DayCol;
+  renderCol: (col: DayCol) => ReactNode;
+}) {
+  const displayCol = { ...col, slots: col.slots.slice(0, 1) };
+  return (
+    <div className="shrink-0 min-h-32 flex flex-col">
+      {renderCol(displayCol)}
+    </div>
+  );
+}
+
 export const PLANNER_VIEWS: PlannerView[] = [
   {
     id: "classic",
@@ -71,6 +92,12 @@ export const PLANNER_VIEWS: PlannerView[] = [
         overrideTitle: formatRange(start, end.toLocaleDateString("en-CA")),
         overrideTitleTarget: mondayOf(new Date()),
       };
+    },
+    getDateRange: (weekStartDate) => {
+      const from = windowStart(weekStartDate, 7);
+      const end = new Date(from + "T00:00:00");
+      end.setDate(end.getDate() + 6);
+      return { from, to: end.toLocaleDateString("en-CA") };
     },
     render: ({ cols, nextCols, weekStartDate, renderCol }) => {
       const start = windowStart(weekStartDate, 7);
@@ -106,6 +133,12 @@ export const PLANNER_VIEWS: PlannerView[] = [
         overrideTitleTarget: mondayOf(new Date()),
       };
     },
+    getDateRange: (weekStartDate) => {
+      const from = windowStart(weekStartDate, 5);
+      const end = new Date(from + "T00:00:00");
+      end.setDate(end.getDate() + 4);
+      return { from, to: end.toLocaleDateString("en-CA") };
+    },
     render: ({ cols, nextCols, weekStartDate, renderCol }) => {
       const start = windowStart(weekStartDate, 5);
       const end = new Date(start + "T00:00:00");
@@ -133,6 +166,79 @@ export const PLANNER_VIEWS: PlannerView[] = [
   {
     id: "dense",
     label: "Dense",
+    getLayoutProps: (weekStartDate) => {
+      const start = windowStart(weekStartDate, 7);
+      const end = new Date(start + "T00:00:00");
+      end.setDate(end.getDate() + 6);
+      return {
+        overrideTitle: formatRange(start, end.toLocaleDateString("en-CA")),
+        overrideTitleTarget: mondayOf(new Date()),
+      };
+    },
+    getDateRange: (weekStartDate) => {
+      const from = windowStart(weekStartDate, 7);
+      const end = new Date(from + "T00:00:00");
+      end.setDate(end.getDate() + 6);
+      return { from, to: end.toLocaleDateString("en-CA") };
+    },
+    render: ({ cols, nextCols, weekStartDate, pdfSrc, renderCol }) => {
+      const start = windowStart(weekStartDate, 7);
+      const end = new Date(start + "T00:00:00");
+      end.setDate(end.getDate() + 6);
+      const endStr = end.toLocaleDateString("en-CA");
+
+      const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
+      const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
+      const currentDays = cols.filter((c) => c.date != null && c.date >= start && c.date <= endStr);
+      const nextDays = nextCols.filter((c) => c.date != null && c.date >= start && c.date <= endStr);
+
+      const mainFromCurrent = Math.min(3, currentDays.length);
+      const mainDays = [
+        ...currentDays.slice(0, mainFromCurrent),
+        ...nextDays.slice(0, 3 - mainFromCurrent),
+      ];
+      const condensedCurrentDays = currentDays.slice(mainFromCurrent);
+      const condensedNextDays = nextDays.slice(Math.max(0, 3 - currentDays.length));
+
+      return (
+        <>
+          {inboxCol && (
+            <div className="flex-1 min-w-0 h-full min-h-0">
+              {renderCol(inboxCol)}
+            </div>
+          )}
+          {mainDays.map((col) => (
+            <div key={col.id} className="flex-1 min-w-0 h-full min-h-0">
+              {renderCol(col)}
+            </div>
+          ))}
+          <div className="flex-1 min-w-0 h-full flex flex-col gap-2 min-h-0 overflow-y-auto">
+            {condensedCurrentDays.map((col) => (
+              <CondensedCol key={col.id} col={col} renderCol={renderCol} />
+            ))}
+            {condensedNextDays.length > 0 && nextWeekInbox && (
+              <CondensedCol key="next-week-inbox" col={nextWeekInbox} renderCol={renderCol} />
+            )}
+            {condensedNextDays.map((col) => (
+              <CondensedCol key={col.id} col={col} renderCol={renderCol} />
+            ))}
+          </div>
+          <div className="[flex:2] min-w-0 h-full min-h-0 border border-base-300 rounded-lg overflow-hidden">
+            {pdfSrc && (
+              <iframe
+                src={pdfSrc}
+                className="w-full h-full border-none"
+                title="Weekly worksheet PDF"
+              />
+            )}
+          </div>
+        </>
+      );
+    },
+  },
+  {
+    id: "dense-legacy",
+    label: "Dense (Legacy)",
     render: ({ cols, pdfSrc, renderCol }) => {
       const byDow = (dow: number) => cols.find((c) => c.dayOfWeek === dow) ?? null;
       const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
