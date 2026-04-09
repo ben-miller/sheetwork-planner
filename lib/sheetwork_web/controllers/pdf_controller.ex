@@ -77,6 +77,32 @@ defmodule SheetworkWeb.PdfController do
     end
   end
 
+  def range(conn, %{"from" => from_str, "to" => to_str}) do
+    with {:ok, from_date} <- Date.from_iso8601(from_str),
+         {:ok, to_date} <- Date.from_iso8601(to_str) do
+      name = "#{from_str}_#{to_str}"
+      client_etag = List.first(get_req_header(conn, "if-none-match"))
+
+      {pdf, etag} =
+        case Sheetwork.PdfWorker.cached("range", name) do
+          {pdf, etag} -> {pdf, etag}
+          nil -> Sheetwork.PdfWorker.render("range", name, Sheetwork.Doc.Builder.from_date_range(from_date, to_date))
+        end
+
+      if is_binary(pdf) do
+        serve_pdf(conn, name, pdf, etag, client_etag)
+      else
+        conn |> send_resp(404, "not found") |> halt()
+      end
+    else
+      _ -> conn |> put_status(400) |> json(%{error: "Invalid date format"})
+    end
+  end
+
+  def range(conn, _params) do
+    conn |> put_status(400) |> json(%{error: "from and to are required"})
+  end
+
   defp maybe_put_etag(conn, nil), do: conn
   defp maybe_put_etag(conn, etag), do: put_resp_header(conn, "etag", etag)
 end

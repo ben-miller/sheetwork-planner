@@ -69,6 +69,7 @@ defmodule SheetworkWeb.Router do
     pipe_through :browser
 
     get "/hello.pdf", PdfController, :hello
+    get "/pdf/range", PdfController, :range
     live "/worksheets", WorksheetIndexLive
     get "/worksheets/:category/:name", PdfController, :show
     live "/worksheets/:category/:name/view", WorksheetLive

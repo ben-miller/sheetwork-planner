@@ -467,4 +467,50 @@ defmodule Sheetwork.Doc.BuilderDbTest do
              "expected template_routines arg to be ignored when schedule is pre-set"
     end
   end
+
+  describe "from_date_range/2" do
+    setup do
+      seed_template([{:routine, "Morning", [{:item, %{text: "Wake up"}}], []}])
+      :ok
+    end
+
+    test "returns a doc with show_title_page: false" do
+      {:ok, _} = WeekFactory.create(~D[2026-01-05])
+      doc = Builder.from_date_range(~D[2026-01-05], ~D[2026-01-07])
+      assert doc.data["show_title_page"] == false
+    end
+
+    test "only includes days within the date range" do
+      {:ok, _} = WeekFactory.create(~D[2026-01-05])
+      doc = Builder.from_date_range(~D[2026-01-05], ~D[2026-01-07])
+      dates = Enum.map(doc.data["days"], & &1["date_short"])
+      assert length(dates) == 3
+      assert Enum.any?(dates, &String.contains?(&1, "Mon"))
+      assert Enum.any?(dates, &String.contains?(&1, "Tue"))
+      assert Enum.any?(dates, &String.contains?(&1, "Wed"))
+      refute Enum.any?(dates, &String.contains?(&1, "Thu"))
+    end
+
+    test "spans multiple weeks by loading both" do
+      {:ok, _} = WeekFactory.create(~D[2026-01-05])
+      {:ok, _} = WeekFactory.create(~D[2026-01-12])
+      doc = Builder.from_date_range(~D[2026-01-10], ~D[2026-01-13])
+      dates = Enum.map(doc.data["days"], & &1["date_short"])
+      assert length(dates) == 4
+    end
+
+    test "days are sorted by date" do
+      {:ok, _} = WeekFactory.create(~D[2026-01-05])
+      {:ok, _} = WeekFactory.create(~D[2026-01-12])
+      doc = Builder.from_date_range(~D[2026-01-10], ~D[2026-01-13])
+      dates = Enum.map(doc.data["days"], & &1["date_short"])
+      # Sat Jan 10, Sun Jan 11, Mon Jan 12, Tue Jan 13 in calendar order
+      assert dates == ["Sat, Jan 10", "Sun, Jan 11", "Mon, Jan 12", "Tue, Jan 13"]
+    end
+
+    test "returns empty days list when no weeks overlap" do
+      doc = Builder.from_date_range(~D[2025-01-01], ~D[2025-01-07])
+      assert doc.data["days"] == []
+    end
+  end
 end

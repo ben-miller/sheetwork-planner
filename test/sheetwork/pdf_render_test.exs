@@ -210,6 +210,48 @@ defmodule Sheetwork.PdfRenderTest do
       assert byte_size(result) > 10_000, "PDF suspiciously small (#{byte_size(result)} bytes)"
     end
 
+    test "renders a doc with show_title_page: false (from_date_range shape)" do
+      # Directly constructs the exact data map that from_date_range produces,
+      # bypassing from_data so missing keys (like "template") would actually fail.
+      doc = %Doc{
+        template: "weekly",
+        data: %{
+          "template" => "weekly",
+          "show_title_page" => false,
+          "week_header" => "",
+          "col_labels" => [],
+          "all_day_tags" => [],
+          "core_habits" => [],
+          "days" => [
+            %{
+              "date_long" => "Monday, February 9th, 2026",
+              "date_short" => "Mon, Feb 9",
+              "tag_list" => [],
+              "checklist_section" => %{
+                "layout" => "flow",
+                "num_cols" => 3,
+                "items" => ["Wake up", "Breakfast"]
+              }
+            },
+            %{
+              "date_long" => "Tuesday, February 10th, 2026",
+              "date_short" => "Tue, Feb 10",
+              "tag_list" => [],
+              "checklist_section" => %{
+                "layout" => "flow",
+                "num_cols" => 3,
+                "items" => ["Meeting", "Lunch"]
+              }
+            }
+          ]
+        }
+      }
+
+      result = Pdf.render(doc)
+      assert is_binary(result), "render failed: #{inspect(result)}"
+      assert byte_size(result) > 5_000
+    end
+
     test "spacer item produces '___' in items list and renders" do
       data = %{
         "template" => "weekly",

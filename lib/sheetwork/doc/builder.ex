@@ -91,6 +91,49 @@ defmodule Sheetwork.Doc.Builder do
     from_week(week)
   end
 
+  @doc """
+  Build a Doc containing only the day pages for dates in [start_date, end_date].
+  No title page is rendered (show_title_page: false).
+  Loads all weeks that overlap the range from the DB.
+  """
+  def from_date_range(%Date{} = start_date, %Date{} = end_date) do
+    import Ecto.Query
+
+    weeks =
+      Repo.all(from w in Week, where: w.start_date <= ^end_date and w.end_date >= ^start_date)
+      |> Repo.preload([
+        week_slot_containers: [:slot_track, tasks: :children],
+        reflection_prompts: [],
+        days: [
+          :context_tags,
+          day_tags_container: [tasks: :children],
+          insertion_containers: [:slot_track, tasks: :children]
+        ]
+      ])
+
+    days =
+      weeks
+      |> Enum.flat_map(fn week ->
+        resolved = resolve_week(week)
+        Enum.filter(resolved.days, fn rd ->
+          Date.compare(rd.day.date, start_date) != :lt and
+            Date.compare(rd.day.date, end_date) != :gt
+        end)
+      end)
+      |> Enum.sort_by(& &1.day.date)
+      |> Enum.map(&build_day_map/1)
+
+    %Doc{template: "weekly", data: %{
+      "template" => "weekly",
+      "show_title_page" => false,
+      "week_header" => "",
+      "col_labels" => [],
+      "all_day_tags" => [],
+      "core_habits" => [],
+      "days" => days
+    }}
+  end
+
   # ── Week resolution ───────────────────────────────────────────────────────────
 
   defp resolve_from_week(%Week{} = week) do
