@@ -106,16 +106,6 @@ defmodule Sheetwork.Doc.BuilderTest do
       end)
     end
 
-    test "weekend reflection item filtered out for monday", %{doc: doc} do
-      monday = hd(doc.data["days"])
-      refute "Weekend only?" in monday["reflection_items"]
-    end
-
-    test "weekend reflection item present for saturday", %{doc: doc} do
-      saturday = Enum.at(doc.data["days"], 5)
-      assert "Weekend only?" in saturday["reflection_items"]
-    end
-
     test "tag_list extracted from day entry", %{doc: doc} do
       monday = hd(doc.data["days"])
       assert "class" in monday["tag_list"]
@@ -136,7 +126,7 @@ defmodule Sheetwork.Doc.BuilderTest do
     end
 
     test "each day has all fields required by weekly_render", %{doc: doc} do
-      required_day_keys = ~w[date_long date_short tag_list checklist_section reflection_items]
+      required_day_keys = ~w[date_long date_short tag_list checklist_section]
 
       for day <- doc.data["days"] do
         for key <- required_day_keys do
@@ -156,7 +146,7 @@ defmodule Sheetwork.Doc.BuilderTest do
              "daily_checklist_section should not be at top level — it is resolved per-day"
 
       refute Map.has_key?(doc.data, "reflection_items"),
-             "reflection_items should not be at top level — they live inside each day"
+             "reflection_items should not appear in doc.data — daily reflection pages have been removed"
 
       # "days" in output is the resolved array, not the raw per-day config map
       assert is_list(doc.data["days"]),

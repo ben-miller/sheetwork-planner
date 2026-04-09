@@ -219,8 +219,7 @@ defmodule Sheetwork.Doc.Builder do
       "date_long" => format_date_long(day.date),
       "date_short" => format_date_short(day.date),
       "tag_list" => tag_list,
-      "checklist_section" => checklist_section,
-      "reflection_items" => rd.reflection_items
+      "checklist_section" => checklist_section
     }
 
     exclude_agenda = rd.day.exclude_agenda
