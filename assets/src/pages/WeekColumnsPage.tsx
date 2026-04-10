@@ -21,7 +21,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { fetchAllTags } from "../api/config";
+import { fetchAllTags, fetchAppSettings } from "../api/config";
 import {
   dndDebug,
   dndVerbose,
@@ -340,7 +340,15 @@ export default function WeekColumnsPage() {
   const activeView = PLANNER_VIEWS.find((v) => v.id === activeViewId) ?? PLANNER_VIEWS[0];
   const layoutProps = activeView.getLayoutProps?.(startDate ?? "") ?? {};
 
-  const dateRange = activeView.getDateRange?.(startDate ?? "") ?? null;
+  const dateRange = (() => {
+    if (activeView.getDateRange && appSettings["pdf_tomorrow_only"] === "true") {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      const tomorrow = d.toLocaleDateString("en-CA");
+      return { from: tomorrow, to: tomorrow };
+    }
+    return activeView.getDateRange?.(startDate ?? "") ?? null;
+  })();
   const pdfSrc = startDate
     ? dateRange
       ? `/pdf/range?from=${dateRange.from}&to=${dateRange.to}&t=${pdfTimestamp}`
@@ -508,6 +516,10 @@ export default function WeekColumnsPage() {
   const { data: allTags = [] } = useQuery({
     queryKey: ["tags"],
     queryFn: fetchAllTags,
+  });
+  const { data: appSettings = {} } = useQuery({
+    queryKey: ["app-settings"],
+    queryFn: fetchAppSettings,
   });
 
   const sortedWeeks = [...(allWeeks ?? [])].sort((a, b) =>

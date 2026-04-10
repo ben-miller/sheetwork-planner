@@ -803,6 +803,19 @@ export default function AdminPage() {
                     <option value="verbose">Verbose</option>
                   </select>
                 </label>
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={appSettings["pdf_tomorrow_only"] === "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "true" : "false";
+                      await saveAppSettings({ pdf_tomorrow_only: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">PDF pane shows tomorrow only</span>
+                </label>
                 <label className="flex items-center gap-3 select-none">
                   <span className="text-sm">Default Layout</span>
                   <select
