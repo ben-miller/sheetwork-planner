@@ -50,10 +50,13 @@ function formatRange(startStr: string, endStr: string): string {
   return `${months[s.getMonth()]} ${s.getDate()} – ${months[e.getMonth()]} ${e.getDate()}`;
 }
 
-function windowStart(weekStartDate: string, n: number): string {
+function windowStart(weekStartDate: string, _n: number): string {
   const today = new Date().toLocaleDateString("en-CA");
-  // On future weeks, start from the week's Monday rather than today
-  return today >= weekStartDate ? today : weekStartDate;
+  if (today < weekStartDate) return weekStartDate; // future week: start from Monday
+  const weekEnd = new Date(weekStartDate + "T00:00:00");
+  weekEnd.setDate(weekEnd.getDate() + 6);
+  if (today > weekEnd.toLocaleDateString("en-CA")) return weekStartDate; // past week: show full week
+  return today; // current week: start from today
 }
 
 // ── CondensedCol ─────────────────────────────────────────────────────────────
