@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { fetchCurrentWeek } from "./api/weeks";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import AdminPage from "./pages/AdminPage";
 import AgendaPage from "./pages/AgendaPage";
 import TemplatePage from "./pages/TemplatePage";
@@ -51,6 +52,7 @@ function CurrentWeekRedirect() {
 export default function App() {
   return (
     <BrowserRouter>
+      <ErrorBoundary>
       <Routes>
         <Route path="/" element={<CurrentWeekRedirect />} />
         <Route path="/week/:startDate/agenda" element={<AgendaPage />} />
@@ -67,6 +69,7 @@ export default function App() {
         <Route path="/week/:startDate/template" element={<TemplatePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </ErrorBoundary>
     </BrowserRouter>
   );
 }

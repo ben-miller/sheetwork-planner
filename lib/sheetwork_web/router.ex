@@ -40,6 +40,7 @@ defmodule SheetworkWeb.Router do
     put  "/default-slot-targets", ConfigController, :update_default_slot_targets
     get  "/app-settings", ConfigController, :show_app_settings
     put  "/app-settings", ConfigController, :update_app_settings
+    post "/log-error", ConfigController, :log_error
     get  "/template/snapshots",                 TemplateRoutineController, :snapshots
     get  "/template",                          TemplateRoutineController, :index
     post   "/template/routines",                 TemplateRoutineController, :create

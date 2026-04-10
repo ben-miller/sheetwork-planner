@@ -30,10 +30,40 @@ function relay(push: PlannerPush, prefix: string, args: unknown[]) {
   push("log", { msg });
 }
 
+// Early error buffer: captures errors before the channel join completes.
+// Installed at module load time so render-phase crashes (which React reports
+// via console.error, not window.onerror) are caught before joinPlannerChannel
+// is ever called from useEffect.
+let _earlyBuf: string[] = [];
+
+// Patch console.error immediately — React routes render errors through it.
+_origError = console.error;
+console.error = (...args: unknown[]) => {
+  _origError!(...args);
+  _earlyBuf.push("[error] " + args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+};
+
+_onError = (e: ErrorEvent) => {
+  _earlyBuf.push(`[uncaught] ${e.message} (${e.filename}:${e.lineno})`);
+};
+_onUnhandled = (e: PromiseRejectionEvent) => {
+  _earlyBuf.push(`[unhandled rejection] ${String(e.reason)}`);
+};
+window.addEventListener("error", _onError);
+window.addEventListener("unhandledrejection", _onUnhandled);
+
 function installConsoleRelay(push: PlannerPush) {
+  // Flush anything captured before the channel joined.
+  for (const msg of _earlyBuf) push("log", { msg });
+  _earlyBuf = [];
+
+  // Upgrade the window handlers to forward directly now.
+  if (_onError) window.removeEventListener("error", _onError);
+  if (_onUnhandled) window.removeEventListener("unhandledrejection", _onUnhandled);
+
   _origLog = console.log;
   _origWarn = console.warn;
-  _origError = console.error;
+  // _origError already holds the real original from module-load early capture.
 
   console.log = (...args: unknown[]) => { _origLog!(...args); relay(push, "", args); };
   console.warn = (...args: unknown[]) => { _origWarn!(...args); relay(push, "[warn] ", args); };
@@ -56,6 +86,7 @@ function removeConsoleRelay() {
   if (_onError) { window.removeEventListener("error", _onError); _onError = null; }
   if (_onUnhandled) { window.removeEventListener("unhandledrejection", _onUnhandled); _onUnhandled = null; }
   _verbosePush = null;
+  _earlyBuf = [];
 }
 
 export function joinPlannerChannel(
@@ -75,6 +106,12 @@ export function joinPlannerChannel(
       if (dndDebug()) {
         installConsoleRelay(push);
         if (dndVerbose()) _verbosePush = push;
+      } else {
+        // Debug off — restore console.error and discard the early buffer.
+        if (_origError) { console.error = _origError; _origError = null; }
+        _earlyBuf = [];
+        if (_onError) { window.removeEventListener("error", _onError); _onError = null; }
+        if (_onUnhandled) { window.removeEventListener("unhandledrejection", _onUnhandled); _onUnhandled = null; }
       }
     })
     .receive("error", (err: unknown) =>

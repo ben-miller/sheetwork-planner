@@ -185,4 +185,13 @@ defmodule SheetworkWeb.Api.ConfigController do
 
     json(conn, %{ok: true})
   end
+
+  def log_error(conn, %{"message" => message} = params) do
+    stack = Map.get(params, "stack", "")
+    ts = DateTime.utc_now() |> DateTime.to_time() |> Time.to_string() |> String.slice(0, 12)
+    entry = if stack != "", do: "[#{ts}] [fe-error] #{message}\n#{stack}\n", else: "[#{ts}] [fe-error] #{message}\n"
+    IO.puts("\e[31m[fe-error] #{message}\e[0m")
+    File.write!("tmp/fe_debug.log", entry, [:append])
+    json(conn, %{ok: true})
+  end
 end
