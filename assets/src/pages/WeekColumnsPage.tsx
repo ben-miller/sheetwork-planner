@@ -340,6 +340,11 @@ export default function WeekColumnsPage() {
   const activeView = PLANNER_VIEWS.find((v) => v.id === activeViewId) ?? PLANNER_VIEWS[0];
   const layoutProps = activeView.getLayoutProps?.(startDate ?? "") ?? {};
 
+  const { data: appSettings = {} } = useQuery({
+    queryKey: ["app-settings"],
+    queryFn: fetchAppSettings,
+  });
+
   const dateRange = (() => {
     if (activeView.getDateRange && appSettings["pdf_tomorrow_only"] === "true") {
       const d = new Date();
@@ -516,10 +521,6 @@ export default function WeekColumnsPage() {
   const { data: allTags = [] } = useQuery({
     queryKey: ["tags"],
     queryFn: fetchAllTags,
-  });
-  const { data: appSettings = {} } = useQuery({
-    queryKey: ["app-settings"],
-    queryFn: fetchAppSettings,
   });
 
   const sortedWeeks = [...(allWeeks ?? [])].sort((a, b) =>
