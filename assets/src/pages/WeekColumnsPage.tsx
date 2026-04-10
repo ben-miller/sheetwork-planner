@@ -302,8 +302,9 @@ function DayColumn({
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
-export default function WeekColumnsPage() {
-  const { startDate } = useParams<{ startDate: string }>();
+export default function WeekColumnsPage({ startDateOverride }: { startDateOverride?: string } = {}) {
+  const { startDate: startDateParam } = useParams<{ startDate: string }>();
+  const startDate = startDateOverride ?? startDateParam;
   const [cols, _setCols] = useState<DayCol[]>([]);
   const [activeItem, _setActiveItem] = useState<SlotItem | null>(null);
   const activeItemRef = useRef<SlotItem | null>(null);

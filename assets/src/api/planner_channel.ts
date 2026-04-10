@@ -52,12 +52,25 @@ _onUnhandled = (e: PromiseRejectionEvent) => {
 window.addEventListener("error", _onError);
 window.addEventListener("unhandledrejection", _onUnhandled);
 
-function installConsoleRelay(push: PlannerPush) {
-  // Flush anything captured before the channel joined.
+// Active push target — all relay closures read this, so switching channels
+// doesn't require reinstalling. Multiple WeekColumnsPage instances can each
+// call activateRelay without wrapping console.log more than once.
+let _activePush: PlannerPush | null = null;
+const _activePushes: PlannerPush[] = [];
+let _relayInstalled = false;
+
+function activateRelay(push: PlannerPush) {
+  _activePushes.push(push);
+  _activePush = push;
+
+  // Flush early buffer to this push regardless.
   for (const msg of _earlyBuf) push("log", { msg });
   _earlyBuf = [];
 
-  // Upgrade the window handlers to forward directly now.
+  if (_relayInstalled) return; // Already patched — just update _activePush.
+  _relayInstalled = true;
+
+  // Upgrade window handlers to forward directly.
   if (_onError) window.removeEventListener("error", _onError);
   if (_onUnhandled) window.removeEventListener("unhandledrejection", _onUnhandled);
 
@@ -65,28 +78,26 @@ function installConsoleRelay(push: PlannerPush) {
   _origWarn = console.warn;
   // _origError already holds the real original from module-load early capture.
 
-  console.log = (...args: unknown[]) => { _origLog!(...args); relay(push, "", args); };
-  console.warn = (...args: unknown[]) => { _origWarn!(...args); relay(push, "[warn] ", args); };
-  console.error = (...args: unknown[]) => { _origError!(...args); relay(push, "[error] ", args); };
+  console.log = (...args: unknown[]) => { _origLog!(...args); if (_activePush) relay(_activePush, "", args); };
+  console.warn = (...args: unknown[]) => { _origWarn!(...args); if (_activePush) relay(_activePush, "[warn] ", args); };
+  console.error = (...args: unknown[]) => { _origError!(...args); if (_activePush) relay(_activePush, "[error] ", args); };
 
   _onError = (e: ErrorEvent) => {
-    push("log", { msg: `[uncaught] ${e.message} (${e.filename}:${e.lineno})` });
+    _activePush?.("log", { msg: `[uncaught] ${e.message} (${e.filename}:${e.lineno})` });
   };
   _onUnhandled = (e: PromiseRejectionEvent) => {
-    push("log", { msg: `[unhandled rejection] ${String(e.reason)}` });
+    _activePush?.("log", { msg: `[unhandled rejection] ${String(e.reason)}` });
   };
   window.addEventListener("error", _onError);
   window.addEventListener("unhandledrejection", _onUnhandled);
 }
 
-function removeConsoleRelay() {
-  if (_origLog) { console.log = _origLog; _origLog = null; }
-  if (_origWarn) { console.warn = _origWarn; _origWarn = null; }
-  if (_origError) { console.error = _origError; _origError = null; }
-  if (_onError) { window.removeEventListener("error", _onError); _onError = null; }
-  if (_onUnhandled) { window.removeEventListener("unhandledrejection", _onUnhandled); _onUnhandled = null; }
-  _verbosePush = null;
-  _earlyBuf = [];
+function deactivateRelay(push: PlannerPush) {
+  const idx = _activePushes.lastIndexOf(push);
+  if (idx !== -1) _activePushes.splice(idx, 1);
+  if (_activePush === push) {
+    _activePush = _activePushes.length > 0 ? _activePushes[_activePushes.length - 1] : null;
+  }
 }
 
 export function joinPlannerChannel(
@@ -104,11 +115,10 @@ export function joinPlannerChannel(
       const serverLevel = (r.debug_level as DebugLevel | undefined) ?? "off";
       _debugLevel = serverLevel;
       if (dndDebug()) {
-        installConsoleRelay(push);
+        activateRelay(push);
         if (dndVerbose()) _verbosePush = push;
       } else {
-        // Debug off — restore console.error and discard the early buffer.
-        if (_origError) { console.error = _origError; _origError = null; }
+        // Debug off — discard the early buffer and remove early listeners.
         _earlyBuf = [];
         if (_onError) { window.removeEventListener("error", _onError); _onError = null; }
         if (_onUnhandled) { window.removeEventListener("unhandledrejection", _onUnhandled); _onUnhandled = null; }
@@ -128,7 +138,8 @@ export function joinPlannerChannel(
   };
 
   const leave = () => {
-    removeConsoleRelay();
+    deactivateRelay(push);
+    if (_verbosePush === push) _verbosePush = null;
     channel.leave();
     socket.disconnect();
   };
