@@ -223,15 +223,13 @@ export const PLANNER_VIEWS: PlannerView[] = [
               <CondensedCol key={col.id} col={col} renderCol={renderCol} />
             ))}
           </div>
-          <div className="[flex:2] min-w-0 h-full min-h-0 border border-base-300 rounded-lg overflow-hidden">
-            {pdfSrc && (
-              <iframe
-                src={pdfSrc}
-                className="w-full h-full border-none"
-                title="Weekly worksheet PDF"
-              />
-            )}
-          </div>
+          {pdfSrc && (
+            <iframe
+              src={pdfSrc}
+              className="[flex:2] min-w-0 h-full min-h-0 border-none"
+              title="Weekly worksheet PDF"
+            />
+          )}
         </>
       );
     },
@@ -269,15 +267,13 @@ export const PLANNER_VIEWS: PlannerView[] = [
               )}
             </div>
           ))}
-          <div className="[flex:2] min-w-0 h-full min-h-0 border border-base-300 rounded-lg overflow-hidden">
-            {pdfSrc && (
-              <iframe
-                src={pdfSrc}
-                className="w-full h-full border-none"
-                title="Weekly worksheet PDF"
-              />
-            )}
-          </div>
+          {pdfSrc && (
+            <iframe
+              src={pdfSrc}
+              className="[flex:2] min-w-0 h-full min-h-0 border-none"
+              title="Weekly worksheet PDF"
+            />
+          )}
         </>
       );
     },

@@ -346,8 +346,9 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
     queryFn: fetchAppSettings,
   });
 
+  const pdfTomorrowOnly = !!activeView.getDateRange && appSettings["pdf_tomorrow_only"] === "true";
   const dateRange = (() => {
-    if (activeView.getDateRange && appSettings["pdf_tomorrow_only"] === "true") {
+    if (pdfTomorrowOnly) {
       const d = new Date();
       d.setDate(d.getDate() + 1);
       const tomorrow = d.toLocaleDateString("en-CA");
@@ -355,11 +356,17 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
     }
     return activeView.getDateRange?.(startDate ?? "") ?? null;
   })();
-  const pdfSrc = startDate
+  const rawPdfUrl = startDate
     ? dateRange
       ? `/pdf/range?from=${dateRange.from}&to=${dateRange.to}&t=${pdfTimestamp}`
       : `/worksheets/weekly/week-${startDate}?t=${pdfTimestamp}`
     : "";
+  const pdfSrc = rawPdfUrl && pdfTomorrowOnly
+    ? (() => {
+        const bg = getComputedStyle(document.documentElement).getPropertyValue("--color-base-100").trim();
+        return `/pdfjs/viewer?file=${encodeURIComponent(rawPdfUrl)}&bg=${encodeURIComponent(bg)}`;
+      })()
+    : rawPdfUrl;
 
   // Keep colsRef in sync so drag handlers always have current state
   const setCols = (updater: DayCol[] | ((prev: DayCol[]) => DayCol[])) => {
@@ -771,13 +778,10 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
     <>
       <WeekLayout tabsPrefix={viewPicker} overrideTitle={layoutProps.overrideTitle} overrideTitleTarget={layoutProps.overrideTitleTarget} disableNav={layoutProps.disableNav}>
         <div className="flex h-full overflow-hidden gap-2 p-4">
-          {isLoading && (
-            <div className="text-base-content/40 text-sm">Loading…</div>
-          )}
           {isError && (
             <div className="text-error text-sm">Failed to load week.</div>
           )}
-          {activeView.render({ cols, nextCols, pdfSrc, weekStartDate: startDate ?? "", renderCol })}
+          {cols.length > 0 && activeView.render({ cols, nextCols, pdfSrc, weekStartDate: startDate ?? "", renderCol })}
         </div>
       </WeekLayout>
       <DragOverlay>
