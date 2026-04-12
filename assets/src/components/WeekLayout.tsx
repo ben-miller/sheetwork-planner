@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { fetchAppSettings } from "../api/config";
 import { fetchWeeks } from "../api/weeks";
-import { addDays, isoFromYMD, mondayOfIso, todayIso, ymdFromIso } from "../lib/dateNav";
+import { addDays, isoFromYMD, mondayOfIso, sundayOfIso, todayIso, ymdFromIso } from "../lib/dateNav";
 
 interface Props {
   children: ReactNode;
@@ -58,6 +58,10 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
   const showAgendaTab = appSettings["show_agenda_tab"] === "true";
   const showWorksheetTab = appSettings["show_worksheet_tab"] === "true";
   const showStructureTab = appSettings["show_structure_tab"] === "true";
+  const weekStartDay = appSettings["week_start_day"] ?? "monday";
+  const todayWeekStart = weekStartDay === "sunday"
+    ? sundayOfIso(todayIso())
+    : mondayOfIso(todayIso());
 
   if (!isoDate) return null;
 
@@ -150,22 +154,22 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
         <div className="ml-auto flex items-center gap-2">
           <nav className="flex gap-1">
             {showClassicTab && (
-              <Link to={`/planner/week/${wk}`} className={viewTabClass("week")}>
+              <Link to={`/planner/week/${ymdFromIso(todayWeekStart)}`} className={viewTabClass("week")}>
                 Classic
               </Link>
             )}
             {showDenseTab && (
-              <Link to={`/planner/dense/${ymdFromIso(isoDate)}`} className={viewTabClass("dense")}>
+              <Link to={`/planner/dense/${ymdFromIso(todayIso())}`} className={viewTabClass("dense")}>
                 Dense
               </Link>
             )}
             {show7DaysTab && (
-              <Link to={`/planner/7days/${ymdFromIso(isoDate)}`} className={viewTabClass("7days")}>
+              <Link to={`/planner/7days/${ymdFromIso(todayIso())}`} className={viewTabClass("7days")}>
                 7 Days
               </Link>
             )}
             {show5DaysTab && (
-              <Link to={`/planner/5days/${ymdFromIso(isoDate)}`} className={viewTabClass("5days")}>
+              <Link to={`/planner/5days/${ymdFromIso(todayIso())}`} className={viewTabClass("5days")}>
                 5 Days
               </Link>
             )}

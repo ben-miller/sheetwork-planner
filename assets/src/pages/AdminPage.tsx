@@ -834,6 +834,20 @@ export default function AdminPage() {
                   <span className="text-sm">Show 5 Days tab</span>
                 </label>
                 <label className="flex items-center gap-3 select-none">
+                  <span className="text-sm">Week starts on</span>
+                  <select
+                    value={appSettings["week_start_day"] ?? "monday"}
+                    onChange={async (e) => {
+                      await saveAppSettings({ week_start_day: e.target.value });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="border border-base-300 rounded px-2 py-0.5 text-sm bg-base-100 outline-none focus:border-base-content/40"
+                  >
+                    <option value="monday">Monday</option>
+                    <option value="sunday">Sunday</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-3 select-none">
                   <span className="text-sm">Default Layout</span>
                   <select
                     value={appSettings["default_layout"] ?? ""}

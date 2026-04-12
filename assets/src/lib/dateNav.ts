@@ -35,6 +35,13 @@ export function mondayOfIso(iso: string): string {
   return d.toLocaleDateString("en-CA");
 }
 
+/** Return the Sunday of the week containing the given ISO date (YYYY-MM-DD). */
+export function sundayOfIso(iso: string): string {
+  const d = new Date(iso + "T00:00:00");
+  d.setDate(d.getDate() - d.getDay());
+  return d.toLocaleDateString("en-CA");
+}
+
 /** Map URL path segment → PLANNER_VIEWS id. */
 export const VIEW_SEGMENT_TO_ID: Record<string, string> = {
   week: "classic",
