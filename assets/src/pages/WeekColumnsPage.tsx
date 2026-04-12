@@ -758,7 +758,7 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
   const inner = (
     <>
       <WeekLayout overrideTitle={layoutProps.overrideTitle} disableNav={layoutProps.disableNav}>
-        <div className="flex h-full overflow-hidden gap-2 p-4">
+        <div className="relative flex h-full overflow-hidden gap-2 p-4">
           {isError && (
             <div className="text-error text-sm">Failed to load week.</div>
           )}

@@ -104,7 +104,7 @@ export function buildCols(
   const inboxCol: DayCol = {
     id: "inbox",
     dayId: null,
-    header: "Inbox",
+    header: "This Week",
     slots: [
       {
         id: asSlotId("inbox-slot"),
