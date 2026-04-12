@@ -23,6 +23,66 @@ defmodule Sheetwork.WeekFactory do
   ]
 
   @doc """
+  Build a virtual `%Week{}` for `start_date` without touching the DB.
+
+  All days have `id: nil` and empty insertion containers (nil `container_id`).
+  Context tags are populated from `DefaultDayTag` so the template renders
+  correctly. Used by `WeekController` for future weeks.
+  """
+  def virtual_week(%Date{} = start_date) do
+    end_date = Date.add(start_date, 6)
+    dates = Date.range(start_date, end_date) |> Enum.to_list()
+
+    default_day_tags = load_default_day_tags()
+    default_layout = load_default_layout()
+
+    all_tag_names = Map.values(default_day_tags) |> List.flatten() |> Enum.uniq()
+    tag_rows = Repo.all(from r in ContextTag, where: r.name in ^all_tag_names)
+    registry_map = Map.new(tag_rows, &{&1.name, &1})
+
+    day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day")
+
+    default_meta = Repo.one(DefaultMeta)
+    default_meta_data = (default_meta && default_meta.data) || %{}
+
+    days = Enum.map(dates, fn date ->
+      dow = Date.day_of_week(date)
+      default_names = Map.get(default_day_tags, dow, [])
+      context_tags = default_names
+        |> Enum.filter(&Map.has_key?(registry_map, &1))
+        |> Enum.map(&registry_map[&1])
+
+      insertion_containers = Enum.map(day_tracks, fn track ->
+        %Container{id: nil, kind: "insertion", slot_track_id: track.id, slot_track: track, day_id: nil, tasks: []}
+      end)
+
+      %Day{
+        id: nil,
+        date: date,
+        day_of_week: dow,
+        layout: default_layout,
+        exclude_agenda: false,
+        tags_customized: false,
+        context_tags: context_tags,
+        day_tags_container: %Container{id: nil, kind: "day_tags", tasks: []},
+        day_inbox_container: %Container{id: nil, kind: "day_inbox", tasks: []},
+        insertion_containers: insertion_containers
+      }
+    end)
+
+    %Week{
+      id: nil,
+      start_date: start_date,
+      end_date: end_date,
+      config: %{},
+      meta: default_meta_data,
+      reflection_prompts: [],
+      week_slot_containers: [],
+      days: days
+    }
+  end
+
+  @doc """
   Create a new week starting on `start_date` (must be a Monday).
   Idempotent: calling again for an existing week re-creates reflection prompts
   and quote, but leaves days and their tags untouched.
@@ -127,6 +187,7 @@ defmodule Sheetwork.WeekFactory do
                day_tags_container_id: day_tags_container.id,
                day_inbox_container_id: day_inbox_container.id,
                layout: default_layout,
+               tags_customized: false,
                inserted_at: now, updated_at: now}],
             returning: true)
 

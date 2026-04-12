@@ -98,6 +98,7 @@ defmodule SheetworkWeb.WeekSerializer do
       tags: Enum.sort(tag_names),
       layout: day.layout,
       exclude_agenda: day.exclude_agenda,
+      tags_customized: day.tags_customized,
       insertions: Enum.map(day.insertion_containers, &insertion_json/1),
       resolved_routines: Enum.map(rd.routines, &routine_json/1),
       slot_order: rd.slot_order,

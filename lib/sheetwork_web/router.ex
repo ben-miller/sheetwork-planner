@@ -20,10 +20,7 @@ defmodule SheetworkWeb.Router do
 
   scope "/api", SheetworkWeb.Api do
     pipe_through :api
-    get  "/weeks/current", WeekController, :current
     get  "/weeks/:start_date", WeekController, :show
-    get  "/weeks", WeekController, :index
-    post "/weeks", WeekController, :create
     put  "/weeks/:start_date/quote", WeekController, :update_quote
     get  "/weeks/:start_date/slot-targets", WeekController, :show_slot_targets
     put  "/weeks/:start_date/slot-targets", WeekController, :update_slot_targets

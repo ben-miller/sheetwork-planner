@@ -4,7 +4,7 @@ defmodule SheetworkWeb.PlannerChannelTest do
   import Ecto.Query
 
   alias Sheetwork.{WeekFactory, Repo}
-  alias Sheetwork.Schema.{AppSetting, Container, Task, RoutineTemplate, SlotTrack, Day}
+  alias Sheetwork.Schema.{AppSetting, Container, Task, RoutineTemplate, SlotTrack, Day, ContextTag}
 
   defp seed_errands_template do
     {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
@@ -210,6 +210,44 @@ defmodule SheetworkWeb.PlannerChannelTest do
       ref = push(socket, "update_day_tags", %{"day_id" => day.id, "tags" => []})
       assert_reply ref, :ok, %{week: _}
       assert Repo.get!(Day, day.id).layout == "crammed"
+    end
+
+    test "sets tags_customized: true on the day", %{saved: week} do
+      day = Enum.find(week.days, &(&1.day_of_week == 1))
+      assert Repo.get!(Day, day.id).tags_customized == false
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "update_day_tags", %{"day_id" => day.id, "tags" => ["gym"]})
+      assert_reply ref, :ok, %{week: _}
+      assert Repo.get!(Day, day.id).tags_customized == true
+    end
+  end
+
+  describe "reset_day_tags" do
+    setup :setup_week
+
+    test "resets tags to defaults and clears tags_customized", %{saved: week} do
+      alias Sheetwork.Schema.DefaultDayTag
+      day = Enum.find(week.days, &(&1.day_of_week == 1))
+
+      # Mark as customized with a custom tag
+      Repo.update_all(from(d in Day, where: d.id == ^day.id), set: [tags_customized: true])
+      Repo.insert!(%DefaultDayTag{day_of_week: 1, tag_name: "default-test-tag"})
+      Repo.insert!(%ContextTag{name: "default-test-tag"})
+
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "reset_day_tags", %{"day_id" => day.id})
+      assert_reply ref, :ok, %{week: _}
+
+      reloaded = Repo.preload(Repo.get!(Day, day.id), :context_tags)
+      assert reloaded.tags_customized == false
+      assert Enum.any?(reloaded.context_tags, &(&1.name == "default-test-tag"))
+    end
+
+    test "broadcasts week_updated after reset", %{saved: week} do
+      day = Enum.find(week.days, &(&1.day_of_week == 1))
+      socket = join_channel("2026-01-05")
+      push(socket, "reset_day_tags", %{"day_id" => day.id})
+      assert_broadcast "week_updated", %{week: _}
     end
   end
 

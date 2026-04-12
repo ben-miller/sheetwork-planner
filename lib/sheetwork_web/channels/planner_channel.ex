@@ -7,7 +7,7 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.TaskMover
-  alias Sheetwork.Schema.{Day, Task, ContextTag, Week, AppSetting}
+  alias Sheetwork.Schema.{Day, Task, ContextTag, Week, AppSetting, DefaultDayTag}
   alias SheetworkWeb.WeekSerializer
 
   @doc "Join the planner channel for a given week start date, subscribing to worksheet change events."
@@ -68,13 +68,41 @@ defmodule SheetworkWeb.PlannerChannel do
       context_rows = Enum.map(tag_names, &%{day_id: day_id, context_tag_id: tag_map[&1].id})
       if context_rows != [], do: Repo.insert_all("day_context_tags", context_rows)
 
-      case Map.fetch(payload, "layout") do
-        {:ok, layout} ->
-          Repo.get!(Day, day_id)
-          |> Ecto.Changeset.change(layout: layout)
-          |> Repo.update!()
-        :error -> :ok
+      day = Repo.get!(Day, day_id)
+      changes = %{tags_customized: true}
+      changes = case Map.fetch(payload, "layout") do
+        {:ok, layout} -> Map.put(changes, :layout, layout)
+        :error -> changes
       end
+      day |> Ecto.Changeset.change(changes) |> Repo.update!()
+    end)
+
+    broadcast_and_reply(socket)
+  end
+
+  # ── reset_day_tags ────────────────────────────────────────────────────────────
+  # Payload: %{"day_id" => id}
+
+  def handle_in("reset_day_tags", %{"day_id" => day_id}, socket) do
+    Repo.transaction(fn ->
+      day = Repo.get!(Day, day_id)
+      default_names = default_tags_for_dow(day.day_of_week)
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      if default_names != [] do
+        Repo.insert_all(ContextTag,
+          Enum.map(default_names, &%{name: &1, inserted_at: now, updated_at: now}),
+          on_conflict: {:replace, [:updated_at]},
+          conflict_target: :name)
+      end
+
+      tags = Repo.all(from t in ContextTag, where: t.name in ^default_names)
+      tag_map = Map.new(tags, &{&1.name, &1})
+      Repo.delete_all(from dt in "day_context_tags", where: dt.day_id == ^day_id)
+      context_rows = Enum.map(default_names, &%{day_id: day_id, context_tag_id: tag_map[&1].id})
+      if context_rows != [], do: Repo.insert_all("day_context_tags", context_rows)
+
+      day |> Ecto.Changeset.change(tags_customized: false) |> Repo.update!()
     end)
 
     broadcast_and_reply(socket)
@@ -182,6 +210,10 @@ defmodule SheetworkWeb.PlannerChannel do
   defp error_reply(socket, op, reason) do
     Logger.error("[PlannerChannel] #{op} failed: #{inspect(reason)}")
     {:reply, {:error, %{reason: "Internal error"}}, socket}
+  end
+
+  defp default_tags_for_dow(dow) do
+    Repo.all(from d in DefaultDayTag, where: d.day_of_week == ^dow, select: d.tag_name)
   end
 
   defp load_debug_level do

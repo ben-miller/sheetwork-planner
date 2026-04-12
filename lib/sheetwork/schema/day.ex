@@ -9,6 +9,7 @@ defmodule Sheetwork.Schema.Day do
     field :day_of_week, :integer
     field :layout, :string
     field :exclude_agenda, :boolean, default: false
+    field :tags_customized, :boolean, default: false
     # Virtual — populated by Builder.normalize_week before scheduling.
     field :schedule, :map, virtual: true
 
@@ -26,7 +27,7 @@ defmodule Sheetwork.Schema.Day do
 
   def changeset(day, attrs) do
     day
-    |> cast(attrs, [:date, :day_of_week, :week_id, :day_tags_container_id, :day_inbox_container_id, :layout, :exclude_agenda])
+    |> cast(attrs, [:date, :day_of_week, :week_id, :day_tags_container_id, :day_inbox_container_id, :layout, :exclude_agenda, :tags_customized])
     |> validate_required([:date, :day_of_week, :week_id])
     |> validate_inclusion(:day_of_week, 1..7)
     |> foreign_key_constraint(:week_id)
