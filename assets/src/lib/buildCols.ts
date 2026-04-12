@@ -30,6 +30,9 @@ export type SlotItem = {
 export type Slot = {
   id: SlotId;
   containerId: number | null;
+  // Set when containerId is null (virtual day) so the drop handler can request materialization.
+  virtualDate?: string;
+  virtualSlotName?: string;
   label: string;
   items: SlotItem[];
   offers: string[];
@@ -50,6 +53,8 @@ export type DayCol = {
   customTags: string[];
   appliedTags: string[];
   agendaItems: AgendaItem[];
+  layout: "pinned" | "crammed" | null;
+  tagsCustomized: boolean;
   layoutPinnedMismatch: boolean;
   hiddenGatingTags: string[];
 };
@@ -118,6 +123,8 @@ export function buildCols(
     customTags: [],
     appliedTags: [],
     agendaItems: [],
+    layout: null,
+    tagsCustomized: false,
     layoutPinnedMismatch: false,
     hiddenGatingTags: [],
   };
@@ -130,9 +137,11 @@ export function buildCols(
     );
     const visibleNames = new Set(day.slot_order);
     const dayInboxSlotId = asSlotId(`day_inbox:${dayKey}`);
+    const isVirtual = day.id === null;
     const dayInboxSlot: Slot = {
       id: dayInboxSlotId,
       containerId: day.day_inbox_container_id,
+      ...(isVirtual && { virtualDate: day.date, virtualSlotName: "day_inbox" }),
       label: "Inbox",
       items: sortedItems(day.day_inbox_tasks ?? [], dayInboxSlotId),
       offers: ["*"],
@@ -141,6 +150,7 @@ export function buildCols(
     const allDaySlot: Slot = {
       id: allDaySlotId,
       containerId: day.day_tags_container_id,
+      ...(isVirtual && { virtualDate: day.date, virtualSlotName: "day_tags" }),
       label: "Day Tags",
       items: sortedItems(day.day_tasks ?? [], allDaySlotId),
       offers: slotRegistry["day_tags"]?.offers ?? ["day-tag"],
@@ -167,6 +177,7 @@ export function buildCols(
         return {
           id: slotId,
           containerId: ins.container_id,
+          ...(isVirtual && { virtualDate: day.date, virtualSlotName: name }),
           label: slotRegistry[name].label ?? name,
           items,
           offers,
@@ -202,6 +213,8 @@ export function buildCols(
       customTags,
       appliedTags,
       agendaItems: day.agenda_items,
+      layout: day.layout,
+      tagsCustomized: day.tags_customized,
       layoutPinnedMismatch,
       hiddenGatingTags,
     };
@@ -227,6 +240,8 @@ export function buildCols(
     customTags: [],
     appliedTags: [],
     agendaItems: [],
+    layout: null,
+    tagsCustomized: false,
     layoutPinnedMismatch: false,
     hiddenGatingTags: [],
   };

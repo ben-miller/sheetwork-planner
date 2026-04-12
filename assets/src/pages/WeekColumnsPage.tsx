@@ -43,7 +43,7 @@ import { WeekDayColumn } from "../components/WeekDayColumn";
 import WeekLayout from "../components/WeekLayout";
 import { usePdfTimestamp } from "../hooks/usePdfTimestamp";
 import { buildCols, IMPLICIT_DAY_TAGS, type DayCol, type Slot, type SlotItem } from "../lib/buildCols";
-import { addDays, mondayOfIso, todayIso } from "../lib/dateNav";
+import { addDays, logicalTodayIso, mondayOfIso } from "../lib/dateNav";
 import { PLANNER_VIEWS } from "../lib/plannerViews";
 import { tryEvaluateRequires } from "../lib/requiresExpr";
 import {
@@ -249,7 +249,7 @@ function DayColumn({
       appliedTags={col.appliedTags}
       layoutPinnedMismatch={col.layoutPinnedMismatch}
       hiddenGatingTags={col.hiddenGatingTags}
-      onLabelClick={col.dayId !== null ? () => onEditDayTags(col) : undefined}
+      onLabelClick={() => onEditDayTags(col)}
     >
       <div>
         {visibleSlots.map((slot, i) => {
@@ -340,12 +340,11 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
     queryFn: fetchAppSettings,
   });
 
+  const cutoffHour = parseInt(appSettings["day_cutoff_hour"] ?? "3", 10);
   const pdfTomorrowOnly = !!activeView.getDateRange && appSettings["pdf_tomorrow_only"] === "true";
   const dateRange = (() => {
     if (pdfTomorrowOnly) {
-      const d = new Date();
-      d.setDate(d.getDate() + 1);
-      const tomorrow = d.toLocaleDateString("en-CA");
+      const tomorrow = addDays(logicalTodayIso(cutoffHour), 1);
       return { from: tomorrow, to: tomorrow };
     }
     return activeView.getDateRange?.(windowStart) ?? null;
@@ -362,7 +361,7 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
 
   // When pdf_tomorrow_only is on and tomorrow falls outside the current window,
   // collapse the PDF pane so the freed space becomes two extra full columns.
-  const tomorrow = addDays(todayIso(), 1);
+  const tomorrow = addDays(logicalTodayIso(cutoffHour), 1);
   const tomorrowInWindow = tomorrow >= windowStart && tomorrow <= addDays(windowStart, 6);
   const effectivePdfSrc = pdfTomorrowOnly && !tomorrowInWindow ? "" : pdfSrc;
 
@@ -419,13 +418,16 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  function saveDayTags(dayId: number, contextTags: string[], layout: "pinned" | "crammed" | null) {
+  function saveDayTags(dayId: number | null, date: string | null, contextTags: string[], layout: "pinned" | "crammed" | null) {
     setCols((prev) =>
       prev.map((col) =>
-        col.dayId === dayId ? { ...col, tags: contextTags, customTags: [...contextTags] } : col,
+        (dayId !== null ? col.dayId === dayId : col.date === date)
+          ? { ...col, tags: contextTags, customTags: [...contextTags] }
+          : col,
       ),
     );
-    pushRef.current?.("update_day_tags", { day_id: dayId, tags: contextTags, layout });
+    const id_or_date = dayId !== null ? { day_id: dayId } : { date };
+    pushRef.current?.("update_day_tags", { ...id_or_date, tags: contextTags, layout });
   }
 
   function resetDayTags(dayId: number) {
@@ -709,7 +711,7 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
         if (idx !== -1) { finalSlot = slot; finalIdx = idx; break outer; }
       }
     }
-    if (!finalSlot?.containerId) return;
+    if (!finalSlot?.containerId && !finalSlot?.virtualDate) return;
 
     if (finalSlot.id === srcSlotId &&
         !tryEvaluateRequires(currentItem.requires, finalSlot.offers)) return;
@@ -735,11 +737,20 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
     }
 
     if (dndDebug()) console.log(`drop: "${currentItem.text}" → slot=${finalSlot.id} idx=${commitIdx} crossSlot=${finalSlot.id !== srcSlotId}`);
-    pushRef.current?.("move_task", {
-      task_id: currentItem.taskId,
-      dst_container_id: finalSlot.containerId,
-      position: commitIdx + 1,
-    });
+    if (finalSlot.containerId) {
+      pushRef.current?.("move_task", {
+        task_id: currentItem.taskId,
+        dst_container_id: finalSlot.containerId,
+        position: commitIdx + 1,
+      });
+    } else {
+      pushRef.current?.("move_task_to_date", {
+        task_id: currentItem.taskId,
+        date: finalSlot.virtualDate,
+        slot_name: finalSlot.virtualSlotName,
+        position: commitIdx + 1,
+      });
+    }
   }
 
   const renderCol = (col: DayCol) => (
@@ -775,51 +786,36 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
           />
         )}
       </DragOverlay>
-      {(() => {
-        return (
-          <>
-            {editingItem && (
-              <TaskEditModal
-                item={editingItem}
-                onSave={(updated) => {
-                  updateItem(updated);
-                  setEditingItem(null);
-                }}
-                onClose={() => setEditingItem(null)}
-                allTagOptions={allTags}
-              />
-            )}
-            {editingDayCol &&
-              editingDayCol.dayId &&
-              (() => {
-                const dayId = editingDayCol.dayId;
-                const editDay = week?.days.find((d) => d.id === dayId);
-                return (
-                  <DayTagsModal
-                    header={editingDayCol.header}
-                    tags={editingDayCol.tags}
-                    allTags={allTags}
-                    implicit={IMPLICIT_DAY_TAGS[editDay?.day_of_week ?? 0] ?? []}
-                    errorTags={
-                      (cols.find((c) => c.dayId === dayId) ?? nextCols.find((c) => c.dayId === dayId))
-                        ?.hiddenGatingTags ?? []
-                    }
-                    layout={editDay?.layout ?? null}
-                    tagsCustomized={editDay?.tags_customized ?? false}
-                    onSave={(contextTags, layout) => {
-                      saveDayTags(dayId, contextTags, layout);
-                    }}
-                    onReset={() => {
-                      resetDayTags(dayId);
-                      setEditingDayCol(null);
-                    }}
-                    onClose={() => setEditingDayCol(null)}
-                  />
-                );
-              })()}
-          </>
-        );
-      })()}
+      {editingItem && (
+        <TaskEditModal
+          item={editingItem}
+          onSave={(updated) => {
+            updateItem(updated);
+            setEditingItem(null);
+          }}
+          onClose={() => setEditingItem(null)}
+          allTagOptions={allTags}
+        />
+      )}
+      {editingDayCol && (
+        <DayTagsModal
+          header={editingDayCol.header}
+          tags={editingDayCol.tags}
+          allTags={allTags}
+          implicit={IMPLICIT_DAY_TAGS[editingDayCol.dayOfWeek ?? 0] ?? []}
+          errorTags={editingDayCol.hiddenGatingTags ?? []}
+          layout={editingDayCol.layout}
+          tagsCustomized={editingDayCol.tagsCustomized}
+          onSave={(contextTags, layout) => {
+            saveDayTags(editingDayCol.dayId, editingDayCol.date ?? null, contextTags, layout);
+          }}
+          onReset={editingDayCol.dayId !== null ? () => {
+            resetDayTags(editingDayCol.dayId!);
+            setEditingDayCol(null);
+          } : undefined}
+          onClose={() => setEditingDayCol(null)}
+        />
+      )}
     </>
   );
 

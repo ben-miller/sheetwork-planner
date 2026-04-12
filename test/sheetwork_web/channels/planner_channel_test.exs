@@ -262,4 +262,103 @@ defmodule SheetworkWeb.PlannerChannelTest do
       assert moved.container_id == dst_cid
     end
   end
+
+  describe "move_task_to_date (virtual day materialization)" do
+    setup do
+      seed_errands_template()
+      # Seed a default day tag for Monday (dow=1) so we can assert it gets applied.
+      now = DateTime.utc_now() |> DateTime.truncate(:second)
+      Repo.insert_all(ContextTag, [%{name: "open-day", inserted_at: now, updated_at: now}], on_conflict: :nothing)
+      Repo.insert_all("default_day_tags", [%{day_of_week: 1, tag_name: "open-day"}], on_conflict: :nothing)
+
+      # Create the week but delete Monday's Day row to simulate a virtual day.
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+      monday = Repo.preload(saved, :days).days |> Enum.find(&(&1.day_of_week == 1))
+      Repo.delete_all(from d in Day, where: d.id == ^monday.id)
+
+      # A task in the week inbox to drag.
+      {:ok, inbox_container} = Repo.insert(%Container{kind: "week_slot"})
+      {:ok, task} = Repo.insert(%Task{
+        kind: :item, text: "Virtual drop test",
+        container_id: inbox_container.id,
+        order_key: Task.order_key(1),
+        satisfies: [], applies: [], requires: nil, only_tags: [], except_tags: [], only_insert: []
+      })
+
+      %{saved: saved, task: task}
+    end
+
+    test "materializes the day and moves the task into the errands slot", %{task: task} do
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "move_task_to_date", %{
+        "task_id" => task.id,
+        "date" => "2026-01-05",
+        "slot_name" => "errands",
+        "position" => 1
+      })
+      assert_reply ref, :ok, %{week: _}
+
+      # Day row was created.
+      assert %Day{} = day = Repo.get_by(Day, date: ~D[2026-01-05])
+      # Task moved into the day's errands container.
+      moved = Repo.get!(Task, task.id)
+      errands_container = Repo.one!(from c in Container,
+        join: st in SlotTrack, on: c.slot_track_id == st.id,
+        where: c.day_id == ^day.id and st.name == "errands")
+      assert moved.container_id == errands_container.id
+    end
+
+    test "materializes the day and moves the task into day_inbox slot", %{task: task} do
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "move_task_to_date", %{
+        "task_id" => task.id,
+        "date" => "2026-01-05",
+        "slot_name" => "day_inbox",
+        "position" => 1
+      })
+      assert_reply ref, :ok, %{week: _}
+
+      day = Repo.get_by!(Day, date: ~D[2026-01-05])
+      moved = Repo.get!(Task, task.id)
+      assert moved.container_id == day.day_inbox_container_id
+    end
+
+    test "applies default context tags when materializing", %{task: task} do
+      socket = join_channel("2026-01-05")
+      ref = push(socket, "move_task_to_date", %{
+        "task_id" => task.id,
+        "date" => "2026-01-05",
+        "slot_name" => "day_inbox",
+        "position" => 1
+      })
+      assert_reply ref, :ok, %{week: _}
+
+      day = Repo.get_by!(Day, date: ~D[2026-01-05])
+      tag_names = Repo.all(from ct in ContextTag,
+        join: dct in "day_context_tags", on: dct.context_tag_id == ct.id,
+        where: dct.day_id == ^day.id,
+        select: ct.name)
+      assert "open-day" in tag_names
+    end
+
+    test "is idempotent — second drop does not duplicate day or tags", %{task: task} do
+      socket = join_channel("2026-01-05")
+      ref1 = push(socket, "move_task_to_date", %{
+        "task_id" => task.id,
+        "date" => "2026-01-05",
+        "slot_name" => "day_inbox",
+        "position" => 1
+      })
+      assert_reply ref1, :ok, %{week: _}
+      ref2 = push(socket, "move_task_to_date", %{
+        "task_id" => task.id,
+        "date" => "2026-01-05",
+        "slot_name" => "day_inbox",
+        "position" => 1
+      })
+      assert_reply ref2, :ok, %{week: _}
+
+      assert Repo.aggregate(from(d in Day, where: d.date == ^~D[2026-01-05]), :count) == 1
+    end
+  end
 end

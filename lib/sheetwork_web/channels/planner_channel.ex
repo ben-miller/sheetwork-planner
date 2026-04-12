@@ -7,7 +7,7 @@ defmodule SheetworkWeb.PlannerChannel do
 
   alias Sheetwork.Repo
   alias Sheetwork.TaskMover
-  alias Sheetwork.Schema.{Day, Task, ContextTag, Week, AppSetting, DefaultDayTag}
+  alias Sheetwork.Schema.{Day, Container, Task, ContextTag, Week, SlotTrack, AppSetting, DefaultDayTag}
   alias SheetworkWeb.WeekSerializer
 
   @doc "Join the planner channel for a given week start date, subscribing to worksheet change events."
@@ -52,9 +52,14 @@ defmodule SheetworkWeb.PlannerChannel do
   # ── update_day_tags ───────────────────────────────────────────────────────────
   # Payload: %{"day_id" => id, "tags" => ["class", "night-out"], "layout" => "pinned" | "crammed" | null}
 
-  def handle_in("update_day_tags", %{"day_id" => day_id, "tags" => tag_names} = payload, socket) do
+  def handle_in("update_day_tags", %{"tags" => tag_names} = payload, socket) do
     Repo.transaction(fn ->
       now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+      day = case payload do
+        %{"day_id" => id} -> Repo.get!(Day, id)
+        %{"date" => date_str} -> materialize_day(Date.from_iso8601!(date_str), socket.assigns.start_date)
+      end
 
       if tag_names != [] do
         Repo.insert_all(ContextTag,
@@ -64,11 +69,10 @@ defmodule SheetworkWeb.PlannerChannel do
       end
       tags = Repo.all(from t in ContextTag, where: t.name in ^tag_names)
       tag_map = Map.new(tags, &{&1.name, &1})
-      Repo.delete_all(from dt in "day_context_tags", where: dt.day_id == ^day_id)
-      context_rows = Enum.map(tag_names, &%{day_id: day_id, context_tag_id: tag_map[&1].id})
+      Repo.delete_all(from dt in "day_context_tags", where: dt.day_id == ^day.id)
+      context_rows = Enum.map(tag_names, &%{day_id: day.id, context_tag_id: tag_map[&1].id})
       if context_rows != [], do: Repo.insert_all("day_context_tags", context_rows)
 
-      day = Repo.get!(Day, day_id)
       changes = %{tags_customized: true}
       changes = case Map.fetch(payload, "layout") do
         {:ok, layout} -> Map.put(changes, :layout, layout)
@@ -145,6 +149,25 @@ defmodule SheetworkWeb.PlannerChannel do
   def handle_in("log_clear", _payload, socket) do
     if socket.assigns[:debug_level] != "off", do: File.write!("tmp/fe_debug.log", "")
     {:noreply, socket}
+  end
+
+  # ── move_task_to_date ─────────────────────────────────────────────────────────
+  # Payload: %{"task_id" => id, "date" => "YYYY-MM-DD", "slot_name" => string, "position" => int}
+  # Used when dropping into a virtual (un-persisted) day — materializes the day first.
+
+  def handle_in("move_task_to_date", %{"task_id" => task_id, "date" => date_str, "slot_name" => slot_name, "position" => position}, socket) do
+    with {:ok, task} <- fetch_task(task_id),
+         {:ok, date} <- Date.from_iso8601(date_str) do
+      day = materialize_day(date, socket.assigns.start_date)
+      container_id = resolve_container(day, slot_name)
+      with {:ok, _} <- TaskMover.move_and_reorder(task, container_id, position) do
+        broadcast_and_reply(socket)
+      else
+        {:error, reason} -> error_reply(socket, "move_task_to_date", reason)
+      end
+    else
+      {:error, reason} -> error_reply(socket, "move_task_to_date", reason)
+    end
   end
 
   # ── delete_task ───────────────────────────────────────────────────────────────
@@ -227,10 +250,61 @@ defmodule SheetworkWeb.PlannerChannel do
     DateTime.utc_now() |> DateTime.to_time() |> Time.to_string() |> binary_part(0, 12)
   end
 
+  defp resolve_container(day, "day_inbox"), do: day.day_inbox_container_id
+  defp resolve_container(day, "day_tags"), do: day.day_tags_container_id
+  defp resolve_container(day, slot_name) do
+    Repo.one!(from c in Container,
+      join: st in SlotTrack, on: c.slot_track_id == st.id,
+      where: c.day_id == ^day.id and st.name == ^slot_name,
+      select: c.id)
+  end
+
   defp fetch_task(id) do
     case Repo.get(Task, id) do
       nil -> {:error, :not_found}
       task -> {:ok, task}
+    end
+  end
+
+  # Create a real DB day for a previously virtual day. Idempotent.
+  defp materialize_day(%Date{} = date, start_date_str) do
+    case Repo.get_by(Day, date: date) do
+      %Day{} = day -> day
+      nil ->
+        week = Repo.get_by!(Week, start_date: Date.from_iso8601!(start_date_str))
+        default_layout = case Repo.get_by(AppSetting, key: "default_layout") do
+          %AppSetting{value: v} when v in ["pinned", "crammed"] -> v
+          _ -> nil
+        end
+        now = DateTime.utc_now() |> DateTime.truncate(:second)
+        dow = Date.day_of_week(date)
+        {:ok, tags_c} = Repo.insert(%Container{kind: "day_tags"})
+        {:ok, inbox_c} = Repo.insert(%Container{kind: "day_inbox"})
+        {_, [day]} = Repo.insert_all(Day,
+          [%{date: date, day_of_week: dow, week_id: week.id,
+             day_tags_container_id: tags_c.id,
+             day_inbox_container_id: inbox_c.id,
+             layout: default_layout, tags_customized: false,
+             inserted_at: now, updated_at: now}],
+          returning: true)
+        day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day")
+        Enum.each(day_tracks, fn track ->
+          Repo.insert!(%Container{kind: "insertion", slot_track_id: track.id, day_id: day.id})
+        end)
+
+        default_names = default_tags_for_dow(dow)
+        if default_names != [] do
+          Repo.insert_all(ContextTag,
+            Enum.map(default_names, &%{name: &1, inserted_at: now, updated_at: now}),
+            on_conflict: {:replace, [:updated_at]},
+            conflict_target: :name)
+          tags = Repo.all(from t in ContextTag, where: t.name in ^default_names)
+          tag_map = Map.new(tags, &{&1.name, &1})
+          Repo.insert_all("day_context_tags",
+            Enum.map(default_names, &%{day_id: day.id, context_tag_id: tag_map[&1].id}))
+        end
+
+        day
     end
   end
 
