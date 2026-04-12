@@ -143,6 +143,7 @@ export const PLANNER_VIEWS: PlannerView[] = [
       const end = windowEnd(windowStart, 7);
       return {
         overrideTitle: formatRange(windowStart, end),
+        disableNav: true,
       };
     },
     getDateRange: (windowStart) => ({
@@ -162,8 +163,9 @@ export const PLANNER_VIEWS: PlannerView[] = [
         ...(nextWeekInbox ? [nextWeekInbox] : []),
         ...nextDays,
       ];
-      const mainCols = allCols.slice(0, 3);
-      const condensedCols = allCols.slice(3);
+      const mainCount = pdfSrc ? 3 : 5;
+      const mainCols = allCols.slice(0, mainCount);
+      const condensedCols = allCols.slice(mainCount);
 
       return (
         <>
