@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, X } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { isoFromYMD, ymdFromIso } from "../lib/dateNav";
+import { useParams } from "react-router-dom";
+import { isoFromYMD } from "../lib/dateNav";
 import {
   deleteSlotTrack,
   fetchAllTags,
@@ -27,7 +27,6 @@ import { RoutineStructureList } from "../components/RoutineStructureList";
 import { TagPicker } from "../components/TagPicker";
 import WeekLayout from "../components/WeekLayout";
 import { IMPLICIT_DAY_TAGS } from "../lib/buildCols";
-import type { WeekSummary } from "../types";
 
 const DAY_NAMES = [
   "Monday",
@@ -448,67 +447,6 @@ function targetsToData(rows: KRow[]): Record<string, unknown> {
   );
 }
 
-// ── Week Dropdown ─────────────────────────────────────────────────────────────
-
-function WeekDropdown({
-  weeks,
-  selectedDate,
-}: {
-  weeks: WeekSummary[];
-  selectedDate: string | undefined;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
-  const sorted = [...weeks].sort((a, b) =>
-    b.start_date.localeCompare(a.start_date),
-  );
-  const selected = weeks.find((w) => w.start_date === selectedDate);
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className="border border-base-300 rounded-lg px-2 py-1 text-sm font-libertinus-sans bg-base-100 flex items-center gap-2 whitespace-nowrap hover:border-base-content/40"
-      >
-        <span>
-          {selected
-            ? `${selected.start_date} – ${selected.end_date}`
-            : "Select week"}
-        </span>
-        <span className="text-base-content/40 text-xs">▾</span>
-      </button>
-      {open && (
-        <div className="absolute top-full mt-1 left-0 z-10 bg-base-100 border border-base-300 rounded-lg shadow-lg flex flex-col gap-0.5 p-1 max-h-64 overflow-y-auto">
-          {sorted.map((w) => (
-            <button
-              key={w.start_date}
-              type="button"
-              onClick={() => {
-                navigate(`/planner/week/${ymdFromIso(w.start_date)}/admin`);
-                setOpen(false);
-              }}
-              className={`px-3 py-1.5 rounded-md text-sm font-libertinus-sans whitespace-nowrap text-left hover:bg-base-200 ${w.start_date === selectedDate ? "bg-base-200" : ""}`}
-            >
-              {w.start_date} – {w.end_date}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ── Structure Panel ───────────────────────────────────────────────────────────
 
 function StructurePanel() {
@@ -732,7 +670,6 @@ export default function AdminPage() {
                 Weeks
               </h2>
               <div className="flex items-center gap-3 flex-wrap">
-                <WeekDropdown weeks={weeks ?? []} selectedDate={startDate} />
                 <input
                   type="date"
                   value={newDate}
