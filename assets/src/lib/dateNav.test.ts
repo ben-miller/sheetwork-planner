@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { addDays, isoFromYMD, mondayOfIso, sundayOfIso, ymdFromIso } from "./dateNav";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addDays, isoFromYMD, logicalTodayIso, mondayOfIso, sundayOfIso, ymdFromIso } from "./dateNav";
 
 // Week of 2026-04-06 (Mon) – 2026-04-12 (Sun)
 
@@ -33,6 +33,38 @@ describe("isoFromYMD / ymdFromIso round-trip", () => {
   it("preserves double-digit month/day", () => {
     expect(isoFromYMD("2026", "12", "31")).toBe("2026-12-31");
     expect(ymdFromIso("2026-12-31")).toBe("2026/12/31");
+  });
+});
+
+describe("logicalTodayIso", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("returns the calendar date when at or after the cutoff hour", () => {
+    vi.setSystemTime(new Date("2026-04-14T03:00:00")); // exactly 3 AM Monday
+    expect(logicalTodayIso(3)).toBe("2026-04-14");
+  });
+
+  it("returns the previous calendar date when before the cutoff hour", () => {
+    vi.setSystemTime(new Date("2026-04-14T02:59:00")); // 2:59 AM Monday
+    expect(logicalTodayIso(3)).toBe("2026-04-13"); // still Sunday
+  });
+
+  it("rolls back across a month boundary", () => {
+    vi.setSystemTime(new Date("2026-05-01T01:00:00")); // 1 AM May 1
+    expect(logicalTodayIso(3)).toBe("2026-04-30");
+  });
+
+  it("cutoffHour=0 disables the rollback (always returns calendar date)", () => {
+    vi.setSystemTime(new Date("2026-04-14T00:30:00")); // 12:30 AM Monday
+    expect(logicalTodayIso(0)).toBe("2026-04-14");
+  });
+
+  it("respects a custom cutoff hour", () => {
+    vi.setSystemTime(new Date("2026-04-14T05:00:00")); // 5 AM Monday, cutoff=6
+    expect(logicalTodayIso(6)).toBe("2026-04-13");
+    vi.setSystemTime(new Date("2026-04-14T06:00:00")); // exactly 6 AM
+    expect(logicalTodayIso(6)).toBe("2026-04-14");
   });
 });
 

@@ -21,9 +21,15 @@ export function addDays(iso: string, n: number): string {
   return d.toLocaleDateString("en-CA");
 }
 
-/** Today's date as YYYY-MM-DD. */
-export function todayIso(): string {
-  return new Date().toLocaleDateString("en-CA");
+/**
+ * Logical today: before `cutoffHour` (0–23), treat it as the previous calendar day.
+ * e.g. cutoffHour=3, Monday 1:00 AM → returns Sunday's date.
+ * Defaults to 3 AM. Pass 0 to disable (day always changes at midnight).
+ */
+export function logicalTodayIso(cutoffHour = 3): string {
+  const d = new Date();
+  if (cutoffHour > 0 && d.getHours() < cutoffHour) d.setDate(d.getDate() - 1);
+  return d.toLocaleDateString("en-CA");
 }
 
 /** Return the Monday of the week containing the given ISO date (YYYY-MM-DD). */

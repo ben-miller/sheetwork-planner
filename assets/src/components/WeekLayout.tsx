@@ -3,7 +3,7 @@ import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { fetchAppSettings } from "../api/config";
-import { addDays, isoFromYMD, mondayOfIso, sundayOfIso, todayIso, ymdFromIso } from "../lib/dateNav";
+import { addDays, isoFromYMD, logicalTodayIso, mondayOfIso, sundayOfIso, ymdFromIso } from "../lib/dateNav";
 
 interface Props {
   children: ReactNode;
@@ -52,9 +52,10 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
   const showWorksheetTab = appSettings["show_worksheet_tab"] === "true";
   const showStructureTab = appSettings["show_structure_tab"] === "true";
   const weekStartDay = appSettings["week_start_day"] ?? "monday";
+  const cutoffHour = parseInt(appSettings["day_cutoff_hour"] ?? "3", 10);
   const todayWeekStart = weekStartDay === "sunday"
-    ? sundayOfIso(todayIso())
-    : mondayOfIso(todayIso());
+    ? sundayOfIso(logicalTodayIso(cutoffHour))
+    : mondayOfIso(logicalTodayIso(cutoffHour));
 
   if (!isoDate) return null;
 
@@ -75,7 +76,7 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
     const n = viewSegment === "5days" ? 5 : 7;
     prevUrl = `/planner/${viewSegment}/${ymdFromIso(addDays(isoDate, -n))}`;
     nextUrl = `/planner/${viewSegment}/${ymdFromIso(addDays(isoDate, n))}`;
-    titleUrl = `/planner/${viewSegment}/${ymdFromIso(todayIso())}`;
+    titleUrl = `/planner/${viewSegment}/${ymdFromIso(logicalTodayIso(cutoffHour))}`;
   }
 
   // ── Tab class ────────────────────────────────────────────────────────────────
@@ -143,17 +144,17 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
               </Link>
             )}
             {showDenseTab && (
-              <Link to={`/planner/dense/${ymdFromIso(todayIso())}`} className={viewTabClass("dense")}>
+              <Link to={`/planner/dense/${ymdFromIso(logicalTodayIso(cutoffHour))}`} className={viewTabClass("dense")}>
                 Dense
               </Link>
             )}
             {show7DaysTab && (
-              <Link to={`/planner/7days/${ymdFromIso(todayIso())}`} className={viewTabClass("7days")}>
+              <Link to={`/planner/7days/${ymdFromIso(logicalTodayIso(cutoffHour))}`} className={viewTabClass("7days")}>
                 7 Days
               </Link>
             )}
             {show5DaysTab && (
-              <Link to={`/planner/5days/${ymdFromIso(todayIso())}`} className={viewTabClass("5days")}>
+              <Link to={`/planner/5days/${ymdFromIso(logicalTodayIso(cutoffHour))}`} className={viewTabClass("5days")}>
                 5 Days
               </Link>
             )}

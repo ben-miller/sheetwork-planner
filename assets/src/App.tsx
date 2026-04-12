@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import AdminPage from "./pages/AdminPage";
@@ -6,16 +7,14 @@ import AgendaPage from "./pages/AgendaPage";
 import TemplatePage from "./pages/TemplatePage";
 import WeekColumnsPage from "./pages/WeekColumnsPage";
 import WeekWorksheetPage from "./pages/WeekWorksheetPage";
-import { isoFromYMD, VIEW_SEGMENT_TO_ID } from "./lib/dateNav";
+import { fetchAppSettings } from "./api/config";
+import { isoFromYMD, logicalTodayIso, VIEW_SEGMENT_TO_ID, ymdFromIso } from "./lib/dateNav";
 
 function TodayRedirect() {
-  const today = new Date();
-  return (
-    <Navigate
-      to={`/planner/dense/${today.getFullYear()}/${today.getMonth() + 1}/${today.getDate()}`}
-      replace
-    />
-  );
+  const { data: appSettings = {} } = useQuery({ queryKey: ["app-settings"], queryFn: fetchAppSettings });
+  const cutoffHour = parseInt(appSettings["day_cutoff_hour"] ?? "3", 10);
+  const today = logicalTodayIso(cutoffHour);
+  return <Navigate to={`/planner/dense/${ymdFromIso(today)}`} replace />;
 }
 
 function PlannerRoute() {

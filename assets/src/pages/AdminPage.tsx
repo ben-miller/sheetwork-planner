@@ -498,7 +498,7 @@ export default function AdminPage() {
   );
 
   return (
-    <WeekLayout>
+    <WeekLayout disableNav>
       <div className="h-full overflow-y-auto">
         <div className="min-h-full grid grid-cols-[3fr_3fr_1fr] divide-x divide-base-300">
           {/* ── Left: Defaults ───────────────────────────────────────── */}
@@ -716,6 +716,22 @@ export default function AdminPage() {
                     className="checkbox checkbox-sm"
                   />
                   <span className="text-sm">PDF pane shows tomorrow only</span>
+                </label>
+                <label className="flex items-center gap-3 select-none">
+                  <span className="text-sm">Day cutoff hour</span>
+                  <select
+                    value={appSettings["day_cutoff_hour"] ?? "3"}
+                    onChange={async (e) => {
+                      await saveAppSettings({ day_cutoff_hour: e.target.value });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="select select-sm select-bordered"
+                  >
+                    <option value="0">Midnight (no cutoff)</option>
+                    {[1, 2, 3, 4, 5, 6].map((h) => (
+                      <option key={h} value={String(h)}>{h}:00 AM</option>
+                    ))}
+                  </select>
                 </label>
                 <label className="flex items-center gap-3 cursor-pointer select-none">
                   <input

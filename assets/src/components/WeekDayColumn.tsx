@@ -1,7 +1,12 @@
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { fetchAppSettings } from "../api/config";
+import { logicalTodayIso } from "../lib/dateNav";
 
 export function useDayStatus(dateStr: string | undefined) {
-  const today = new Date().toLocaleDateString("en-CA");
+  const { data: appSettings = {} } = useQuery({ queryKey: ["app-settings"], queryFn: fetchAppSettings });
+  const cutoffHour = parseInt(appSettings["day_cutoff_hour"] ?? "3", 10);
+  const today = logicalTodayIso(cutoffHour);
   return {
     isPast: !!dateStr && dateStr < today,
     isToday: dateStr === today,
