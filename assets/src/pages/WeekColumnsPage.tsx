@@ -28,7 +28,7 @@ import {
   joinPlannerChannel,
   type PlannerPush,
 } from "../api/planner_channel";
-import { fetchWeek, fetchWeeks } from "../api/weeks";
+import { fetchWeek } from "../api/weeks";
 import { DayTagsModal } from "../components/DayTagsModal";
 import { TaskEditModal } from "../components/TaskEditModal";
 import {
@@ -43,7 +43,7 @@ import { WeekDayColumn } from "../components/WeekDayColumn";
 import WeekLayout from "../components/WeekLayout";
 import { usePdfTimestamp } from "../hooks/usePdfTimestamp";
 import { buildCols, IMPLICIT_DAY_TAGS, type DayCol, type Slot, type SlotItem } from "../lib/buildCols";
-import { mondayOfIso } from "../lib/dateNav";
+import { addDays, mondayOfIso, todayIso } from "../lib/dateNav";
 import { PLANNER_VIEWS } from "../lib/plannerViews";
 import { tryEvaluateRequires } from "../lib/requiresExpr";
 import {
@@ -360,6 +360,12 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
       })()
     : rawPdfUrl;
 
+  // When pdf_tomorrow_only is on and tomorrow falls outside the current window,
+  // collapse the PDF pane so the freed space becomes two extra full columns.
+  const tomorrow = addDays(todayIso(), 1);
+  const tomorrowInWindow = tomorrow >= windowStart && tomorrow <= addDays(windowStart, 6);
+  const effectivePdfSrc = pdfTomorrowOnly && !tomorrowInWindow ? "" : pdfSrc;
+
   // Keep colsRef in sync so drag handlers always have current state
   const setCols = (updater: DayCol[] | ((prev: DayCol[]) => DayCol[])) => {
     _setCols((prev) => {
@@ -420,6 +426,10 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
       ),
     );
     pushRef.current?.("update_day_tags", { day_id: dayId, tags: contextTags, layout });
+  }
+
+  function resetDayTags(dayId: number) {
+    pushRef.current?.("reset_day_tags", { day_id: dayId });
   }
 
   function updateItem(updated: SlotItem) {
@@ -510,38 +520,33 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
     staleTime: 0,
   });
 
-  const { data: allWeeks } = useQuery({
-    queryKey: ["weeks"],
-    queryFn: fetchWeeks,
-  });
   const { data: allTags = [] } = useQuery({
     queryKey: ["tags"],
     queryFn: fetchAllTags,
   });
 
-  const sortedWeeks = [...(allWeeks ?? [])].sort((a, b) =>
-    a.start_date.localeCompare(b.start_date),
-  );
-  const idx = sortedWeeks.findIndex((w) => w.start_date === dbWeekStart);
-  const nextStartDate =
-    idx !== -1 && idx < sortedWeeks.length - 1
-      ? sortedWeeks[idx + 1].start_date
-      : null;
+  const nextStartDate = addDays(dbWeekStart, 7);
   nextStartDateRef.current = nextStartDate;
+
+  // Prefetch the week two steps ahead so forward navigation shows no flash.
+  useEffect(() => {
+    const twoAhead = addDays(nextStartDate, 7);
+    qc.prefetchQuery({
+      queryKey: ["weeks", twoAhead],
+      queryFn: () => fetchWeek(twoAhead),
+      staleTime: 30_000,
+    });
+  }, [nextStartDate, qc]);
 
   const { data: nextWeek } = useQuery({
     queryKey: ["weeks", nextStartDate],
-    queryFn: () => {
-      if (!nextStartDate) throw new Error("nextStartDate required");
-      return fetchWeek(nextStartDate);
-    },
-    enabled: !!nextStartDate,
+    queryFn: () => fetchWeek(nextStartDate),
     staleTime: 0,
   });
 
   useEffect(() => {
     const next = nextWeek
-      ? buildCols(nextWeek, undefined, nextWeek.slot_registry ?? {}).filter((c) => c.dayId !== null)
+      ? buildCols(nextWeek, undefined, nextWeek.slot_registry ?? {}).filter((c) => c.date != null)
       : [];
     setNextCols(next);
   }, [nextWeek]);
@@ -757,7 +762,7 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
           {isError && (
             <div className="text-error text-sm">Failed to load week.</div>
           )}
-          {cols.length > 0 && activeView.render({ cols, nextCols, pdfSrc, weekStartDate: windowStart, renderCol })}
+          {cols.length > 0 && activeView.render({ cols, nextCols, pdfSrc: effectivePdfSrc, weekStartDate: windowStart, renderCol })}
         </div>
       </WeekLayout>
       <DragOverlay>
@@ -796,12 +801,17 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
                     allTags={allTags}
                     implicit={IMPLICIT_DAY_TAGS[editDay?.day_of_week ?? 0] ?? []}
                     errorTags={
-                    (cols.find((c) => c.dayId === dayId) ?? nextCols.find((c) => c.dayId === dayId))
-                      ?.hiddenGatingTags ?? []
-                  }
+                      (cols.find((c) => c.dayId === dayId) ?? nextCols.find((c) => c.dayId === dayId))
+                        ?.hiddenGatingTags ?? []
+                    }
                     layout={editDay?.layout ?? null}
+                    tagsCustomized={editDay?.tags_customized ?? false}
                     onSave={(contextTags, layout) => {
                       saveDayTags(dayId, contextTags, layout);
+                    }}
+                    onReset={() => {
+                      resetDayTags(dayId);
+                      setEditingDayCol(null);
                     }}
                     onClose={() => setEditingDayCol(null)}
                   />

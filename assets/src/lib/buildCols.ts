@@ -29,7 +29,7 @@ export type SlotItem = {
 
 export type Slot = {
   id: SlotId;
-  containerId: number;
+  containerId: number | null;
   label: string;
   items: SlotItem[];
   offers: string[];
@@ -123,11 +123,13 @@ export function buildCols(
   };
 
   const dayCols: DayCol[] = week.days.map((day) => {
+    // Virtual days have id: null — use date as the unique key for slots/cols.
+    const dayKey = day.id ?? day.date;
     const insertionsByName = Object.fromEntries(
       day.insertions.map((ins) => [ins.name, ins]),
     );
     const visibleNames = new Set(day.slot_order);
-    const dayInboxSlotId = asSlotId(`day_inbox:${day.id}`);
+    const dayInboxSlotId = asSlotId(`day_inbox:${dayKey}`);
     const dayInboxSlot: Slot = {
       id: dayInboxSlotId,
       containerId: day.day_inbox_container_id,
@@ -135,7 +137,7 @@ export function buildCols(
       items: sortedItems(day.day_inbox_tasks ?? [], dayInboxSlotId),
       offers: ["*"],
     };
-    const allDaySlotId = asSlotId(`day_tags:${day.id}`);
+    const allDaySlotId = asSlotId(`day_tags:${dayKey}`);
     const allDaySlot: Slot = {
       id: allDaySlotId,
       containerId: day.day_tags_container_id,
@@ -145,7 +147,8 @@ export function buildCols(
     };
     const orderedSlots: Slot[] = (day.full_slot_order ?? day.slot_order)
       .filter((name) => {
-        if (!slotRegistry[name] || !insertionsByName[name]?.container_id)
+        // Require slot registry entry and an insertion container (may be virtual with null container_id).
+        if (!slotRegistry[name] || !insertionsByName[name])
           return false;
         return (
           visibleNames.has(name) ||
@@ -159,7 +162,7 @@ export function buildCols(
           ...(slotRegistry[name].offers ?? []),
           ...(IMPLICIT_DAY_TAGS[day.day_of_week] ?? []),
         ];
-        const slotId = asSlotId(`${name}:${day.id}`);
+        const slotId = asSlotId(`${name}:${dayKey}`);
         const items = sortedItems(ins?.tasks ?? [], slotId);
         return {
           id: slotId,
@@ -188,7 +191,7 @@ export function buildCols(
       (day.resolved_routines ?? []).some((r) => r.tasks.length > 0 && r.column == null);
     const hiddenGatingTags = day.hidden_gating_tags ?? [];
     return {
-      id: `day-${day.id}`,
+      id: `day-${dayKey}`,
       dayId: day.id,
       dayOfWeek: day.day_of_week,
       header: DAY_NAMES[day.day_of_week - 1],
@@ -214,7 +217,7 @@ export function buildCols(
           {
             id: asSlotId("next-slot"),
             containerId: nextContainerId,
-            label: "Next Week",
+            label: "Inbox",
             items: sortedItems(nextInbox?.tasks ?? [], asSlotId("next-slot")),
             offers: ["*"],
           },

@@ -40,20 +40,21 @@ export interface Routine {
 }
 
 export interface Day {
-  id: number;
+  id: number | null;
   date: string;
   day_of_week: number;
   tags: string[];
   layout: "pinned" | "crammed" | null;
   exclude_agenda: boolean;
+  tags_customized: boolean;
   insertions: Insertion[];
   resolved_routines: Routine[];
   slot_order: string[];
   full_slot_order: string[];
   agenda_items: Array<{ text: string; bold: boolean }>;
-  day_tags_container_id: number;
+  day_tags_container_id: number | null;
   day_tasks: Task[];
-  day_inbox_container_id: number;
+  day_inbox_container_id: number | null;
   day_inbox_tasks: Task[];
   hidden_gating_tags: string[];
 }
@@ -84,7 +85,7 @@ export interface SlotTrackCfg {
 }
 
 export interface Week {
-  id: number;
+  id: number | null;
   start_date: string;
   end_date: string;
   quote: { text: string; author: string | null } | null;
@@ -99,7 +100,3 @@ export interface Week {
   untagged_items: Task[];
 }
 
-export interface WeekSummary {
-  start_date: string;
-  end_date: string;
-}

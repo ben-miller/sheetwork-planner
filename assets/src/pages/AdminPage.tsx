@@ -17,7 +17,6 @@ import {
   saveDefaultSlotTargets,
   saveSlotTracks,
 } from "../api/config";
-import { createWeek, fetchWeeks } from "../api/weeks";
 import {
   ConfirmModal,
   useConfirm,
@@ -37,14 +36,6 @@ const DAY_NAMES = [
   "Saturday",
   "Sunday",
 ];
-
-function nextMonday(): string {
-  const d = new Date();
-  const day = d.getDay();
-  const daysUntilMonday = day === 0 ? 1 : 8 - day;
-  d.setDate(d.getDate() + daysUntilMonday);
-  return d.toISOString().slice(0, 10);
-}
 
 // ── DefaultSection wrapper ────────────────────────────────────────────────────
 
@@ -468,10 +459,6 @@ export default function AdminPage() {
   const qc = useQueryClient();
 
   // ── Global queries ──────────────────────────────────────────────────────────
-  const { data: weeks } = useQuery({
-    queryKey: ["weeks"],
-    queryFn: fetchWeeks,
-  });
   const { data: defaultTags } = useQuery({
     queryKey: ["default-day-tags"],
     queryFn: fetchDefaultDayTags,
@@ -509,26 +496,6 @@ export default function AdminPage() {
   const [draftDayTags, setDraftDayTags] = useState<Record<string, string[]>>(
     {},
   );
-
-  // ── Week creation ───────────────────────────────────────────────────────────
-  const [newDate, setNewDate] = useState(nextMonday);
-  const weekExists = (weeks ?? []).some((w) => w.start_date === newDate);
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-
-  const handleCreate = async () => {
-    setCreating(true);
-    setCreateError(null);
-    try {
-      await createWeek(newDate);
-      await qc.invalidateQueries({ queryKey: ["weeks"] });
-      setNewDate(nextMonday());
-    } catch (e: unknown) {
-      setCreateError(e instanceof Error ? e.message : "Failed");
-    } finally {
-      setCreating(false);
-    }
-  };
 
   return (
     <WeekLayout>
@@ -664,37 +631,6 @@ export default function AdminPage() {
 
           {/* ── Right: Week-specific ─────────────────────────────────── */}
           <div className="p-8 flex flex-col gap-10">
-            {/* Weeks */}
-            <section>
-              <h2 className="font-libertinus-sans text-lg font-semibold mb-4">
-                Weeks
-              </h2>
-              <div className="flex items-center gap-3 flex-wrap">
-                <input
-                  type="date"
-                  value={newDate}
-                  onChange={(e) => setNewDate(e.target.value)}
-                  className="border border-base-300 rounded-lg px-2 py-1 text-sm bg-base-100"
-                />
-                <button
-                  type="button"
-                  onClick={handleCreate}
-                  disabled={creating || weekExists}
-                  className="px-3 py-1.5 rounded-lg bg-base-content text-base-100 text-sm font-libertinus-sans font-medium disabled:opacity-50"
-                >
-                  {creating ? "Creating…" : "Create Week"}
-                </button>
-                {weekExists && (
-                  <span className="text-base-content/40 text-sm">
-                    already exists
-                  </span>
-                )}
-                {!weekExists && createError && (
-                  <span className="text-error text-sm">{createError}</span>
-                )}
-              </div>
-            </section>
-
             {/* App Settings */}
             <section>
               <h2 className="font-libertinus-sans text-lg font-semibold mb-3">

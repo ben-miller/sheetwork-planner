@@ -3,7 +3,6 @@ import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { fetchAppSettings } from "../api/config";
-import { fetchWeeks } from "../api/weeks";
 import { addDays, isoFromYMD, mondayOfIso, sundayOfIso, todayIso, ymdFromIso } from "../lib/dateNav";
 
 interface Props {
@@ -40,12 +39,6 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
 
   const isoDate = year && month && day ? isoFromYMD(year, month, day) : "";
 
-  const { data: weeks } = useQuery({
-    queryKey: ["weeks"],
-    queryFn: fetchWeeks,
-    enabled: isWeekView,
-  });
-
   const { data: appSettings = {} } = useQuery({
     queryKey: ["app-settings"],
     queryFn: fetchAppSettings,
@@ -73,20 +66,11 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
   let titleUrl = "";
 
   if (isWeekView) {
-    const sorted = [...(weeks ?? [])].sort((a, b) => a.start_date.localeCompare(b.start_date));
-    const idx = sorted.findIndex((w) => w.start_date === isoDate);
-    const prevWeek = idx > 0 ? sorted[idx - 1] : null;
-    const nextWeek = idx !== -1 && idx < sorted.length - 1 ? sorted[idx + 1] : null;
     const subTabSuffix = subTab !== "columns" ? `/${subTab}` : "";
-    prevUrl = prevWeek ? `/planner/week/${ymdFromIso(prevWeek.start_date)}${subTabSuffix}` : null;
-    nextUrl = nextWeek ? `/planner/week/${ymdFromIso(nextWeek.start_date)}${subTabSuffix}` : null;
-
-    const endDate = sorted[idx]?.end_date ?? isoDate;
-    defaultTitle = formatWeekRange(isoDate, endDate);
-
-    const today = todayIso();
-    const currentWeekStart = sorted.find((w) => w.start_date <= today && w.end_date >= today)?.start_date;
-    titleUrl = currentWeekStart ? `/planner/week/${ymdFromIso(currentWeekStart)}` : "";
+    prevUrl = `/planner/week/${ymdFromIso(addDays(isoDate, -7))}${subTabSuffix}`;
+    nextUrl = `/planner/week/${ymdFromIso(addDays(isoDate, 7))}${subTabSuffix}`;
+    defaultTitle = formatWeekRange(isoDate, addDays(isoDate, 6));
+    titleUrl = `/planner/week/${ymdFromIso(todayWeekStart)}`;
   } else {
     const n = viewSegment === "5days" ? 5 : 7;
     prevUrl = `/planner/${viewSegment}/${ymdFromIso(addDays(isoDate, -n))}`;

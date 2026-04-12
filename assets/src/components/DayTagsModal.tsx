@@ -11,7 +11,9 @@ export function DayTagsModal({
   implicit = [],
   errorTags = [],
   layout,
+  tagsCustomized = false,
   onSave,
+  onReset,
   onClose,
 }: {
   header: string;
@@ -20,7 +22,9 @@ export function DayTagsModal({
   implicit?: string[];
   errorTags?: string[];
   layout: Layout;
+  tagsCustomized?: boolean;
   onSave: (contextTags: string[], layout: Layout) => void;
+  onReset?: () => void;
   onClose: () => void;
 }) {
   const [draftApplies, setDraftApplies] = useState(tags);
@@ -67,22 +71,35 @@ export function DayTagsModal({
             <option value="">Flow</option>
           </select>
         </div>
-        <div className="flex justify-end gap-2 pt-1">
-          <button
-            type="button"
-            className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
-            onClick={handleClose}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="font-libertinus-sans px-3 py-1 text-sm rounded bg-base-content text-base-100 hover:opacity-80 transition-opacity disabled:opacity-40"
-            onClick={handleSave}
-            disabled={!isDirty}
-          >
-            Save
-          </button>
+        <div className="flex justify-between items-center pt-1">
+          <div>
+            {tagsCustomized && onReset && (
+              <button
+                type="button"
+                className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 text-base-content/50 hover:text-base-content hover:bg-base-200 transition-colors"
+                onClick={() => { onReset(); }}
+              >
+                Reset to defaults
+              </button>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="font-libertinus-sans px-3 py-1 text-sm rounded border border-base-300 hover:bg-base-200 transition-colors"
+              onClick={handleClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="font-libertinus-sans px-3 py-1 text-sm rounded bg-base-content text-base-100 hover:opacity-80 transition-opacity disabled:opacity-40"
+              onClick={handleSave}
+              disabled={!isDirty}
+            >
+              Save
+            </button>
+          </div>
         </div>
       </Modal>
       {discardModal}
