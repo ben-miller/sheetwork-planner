@@ -21,11 +21,11 @@ defmodule SheetworkWeb.PdfViewerController do
         * { margin: 0; padding: 0; box-sizing: border-box; }
         html, body { width: 100%; height: 100%; }
         body { overflow-y: auto; }
-        #pages { display: flex; flex-direction: column; align-items: stretch; padding: 0 8px 8px; gap: 8px; }
-        canvas { display: block; width: 100%; box-shadow: 0 1px 4px rgba(0,0,0,0.2); background: white; }
+        #pages { display: flex; flex-direction: column; align-items: center; padding: 0 8px 24px; gap: 8px; }
+        canvas { display: block; box-shadow: 0 1px 4px rgba(0,0,0,0.2); background: white; }
         #status { color: #888; font-family: sans-serif; font-size: 13px; padding: 1rem; text-align: center; }
         #status.error { color: #c00; font-family: monospace; }
-        #print-btn { position: fixed; top: 4px; right: 12px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: none; border: none; cursor: pointer; color: rgba(0,0,0,0.3); }
+        #print-btn { position: fixed; top: 4px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: none; border: none; cursor: pointer; color: rgba(0,0,0,0.3); }
         #print-btn:hover { color: rgba(0,0,0,0.7); }
         #print-frames { display: none; }
         @media print {
@@ -59,7 +59,18 @@ defmodule SheetworkWeb.PdfViewerController do
         if (bg) document.body.style.background = bg;
 
         const printFrames = document.getElementById('print-frames');
-        document.getElementById('print-btn').addEventListener('click', () => {
+        const printBtn = document.getElementById('print-btn');
+
+        function positionPrintBtn() {
+          const canvas = pages.querySelector('canvas');
+          if (!canvas) return;
+          const canvasW = parseInt(canvas.style.width, 10);
+          const viewportW = document.documentElement.clientWidth;
+          const canvasRight = (viewportW + canvasW) / 2;
+          printBtn.style.left = `${canvasRight - 32}px`;
+        }
+
+        printBtn.addEventListener('click', () => {
           printFrames.innerHTML = '';
           for (const c of pages.querySelectorAll('canvas')) {
             const img = document.createElement('img');
@@ -77,16 +88,38 @@ defmodule SheetworkWeb.PdfViewerController do
           try {
             const pdf = await getDocument(file).promise;
             status.remove();
-            const dpr = devicePixelRatio || 1;
-            for (let n = 1; n <= pdf.numPages; n++) {
-              const page = await pdf.getPage(n);
-              const vp = page.getViewport({ scale: dpr });
-              const canvas = document.createElement('canvas');
-              canvas.width = vp.width;
-              canvas.height = vp.height;
-              pages.appendChild(canvas);
-              await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+
+            async function renderAll() {
+              pages.innerHTML = '';
+              const dpr = devicePixelRatio || 1;
+              // Fit each page within the current viewport (page-fit).
+              // #pages padding: 8px left + 8px right = 16px; 24px bottom.
+              const availW = document.documentElement.clientWidth - 16;
+              const availH = document.documentElement.clientHeight - 24;
+              for (let n = 1; n <= pdf.numPages; n++) {
+                const page = await pdf.getPage(n);
+                const vp1 = page.getViewport({ scale: 1 });
+                const cssScale = Math.min(availW / vp1.width, availH / vp1.height);
+                const vp = page.getViewport({ scale: cssScale * dpr });
+                const canvas = document.createElement('canvas');
+                canvas.width = vp.width;
+                canvas.height = vp.height;
+                canvas.style.width = `${Math.round(cssScale * vp1.width)}px`;
+                canvas.style.height = `${Math.round(cssScale * vp1.height)}px`;
+                pages.appendChild(canvas);
+                await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+              }
             }
+
+            await renderAll();
+            positionPrintBtn();
+
+            // Re-render when the iframe is resized (e.g. window resize, pane toggle).
+            let resizeTimer;
+            new ResizeObserver(() => {
+              clearTimeout(resizeTimer);
+              resizeTimer = setTimeout(async () => { await renderAll(); positionPrintBtn(); }, 150);
+            }).observe(document.documentElement);
           } catch (e) {
             status.className = 'error';
             status.textContent = `Error: ${e.message}`;
