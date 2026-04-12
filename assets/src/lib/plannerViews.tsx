@@ -70,9 +70,9 @@ function CondensedCol({
   col: DayCol;
   renderCol: (col: DayCol) => ReactNode;
 }) {
-  const displayCol = { ...col, slots: col.slots.slice(0, 1) };
+  const displayCol = { ...col, slots: col.slots.slice(0, 1), customTags: [], appliedTags: [], layoutPinnedMismatch: false, hiddenGatingTags: [] };
   return (
-    <div className="shrink-0 min-h-32 flex flex-col">
+    <div className="shrink-0">
       {renderCol(displayCol)}
     </div>
   );
@@ -191,17 +191,17 @@ export const PLANNER_VIEWS: PlannerView[] = [
       const endStr = end.toLocaleDateString("en-CA");
 
       const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
-      const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
+      const nextWeekInbox = nextCols.length > 0 ? (cols.find((c) => c.id === "next-week") ?? null) : null;
       const currentDays = cols.filter((c) => c.date != null && c.date >= start && c.date <= endStr);
       const nextDays = nextCols.filter((c) => c.date != null && c.date >= start && c.date <= endStr);
 
-      const mainFromCurrent = Math.min(3, currentDays.length);
-      const mainDays = [
-        ...currentDays.slice(0, mainFromCurrent),
-        ...nextDays.slice(0, 3 - mainFromCurrent),
+      const allCols = [
+        ...currentDays,
+        ...(nextWeekInbox ? [nextWeekInbox] : []),
+        ...nextDays,
       ];
-      const condensedCurrentDays = currentDays.slice(mainFromCurrent);
-      const condensedNextDays = nextDays.slice(Math.max(0, 3 - currentDays.length));
+      const mainCols = allCols.slice(0, 3);
+      const condensedCols = allCols.slice(3);
 
       return (
         <>
@@ -210,19 +210,13 @@ export const PLANNER_VIEWS: PlannerView[] = [
               {renderCol(inboxCol)}
             </div>
           )}
-          {mainDays.map((col) => (
+          {mainCols.map((col) => (
             <div key={col.id} className="flex-1 min-w-0 h-full min-h-0">
               {renderCol(col)}
             </div>
           ))}
           <div className="flex-1 min-w-0 h-full flex flex-col gap-2 min-h-0 overflow-y-auto">
-            {condensedCurrentDays.map((col) => (
-              <CondensedCol key={col.id} col={col} renderCol={renderCol} />
-            ))}
-            {condensedNextDays.length > 0 && nextWeekInbox && (
-              <CondensedCol key="next-week-inbox" col={nextWeekInbox} renderCol={renderCol} />
-            )}
-            {condensedNextDays.map((col) => (
+            {condensedCols.map((col) => (
               <CondensedCol key={col.id} col={col} renderCol={renderCol} />
             ))}
           </div>

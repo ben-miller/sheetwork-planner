@@ -6,12 +6,14 @@ export function TagPicker({
   values,
   options,
   implicit = [],
+  errorTags = [],
   onChange,
 }: {
   label: string;
   values: string[];
   options: string[];
   implicit?: string[];
+  errorTags?: string[];
   onChange: (v: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -71,7 +73,7 @@ export function TagPicker({
         {implicit.map((v) => (
           <span
             key={v}
-            className="inline-flex items-center px-1.5 py-0.5 rounded-md border text-xs font-libertinus-sans bg-base-200 border-base-300 text-base-content/30"
+            className={`inline-flex items-center px-1.5 py-0.5 rounded-md border text-xs font-libertinus-sans ${errorTags.includes(v) ? "bg-error/10 border-error/50 text-error" : "bg-base-200 border-base-300 text-base-content/30"}`}
           >
             {v}
           </span>
@@ -79,7 +81,7 @@ export function TagPicker({
         {values.map((v) => (
           <span
             key={v}
-            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-base-200 border border-base-300 text-xs font-libertinus-sans"
+            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border text-xs font-libertinus-sans ${errorTags.includes(v) ? "bg-error/10 border-error/50 text-error" : "bg-base-200 border-base-300"}`}
           >
             {v}
             <button

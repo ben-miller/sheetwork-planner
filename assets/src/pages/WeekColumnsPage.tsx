@@ -475,14 +475,14 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
   }
 
   function addTask(slotId: string, text: string) {
-    const slot = colsRef.current
+    const slot = [...colsRef.current, ...nextColsRef.current]
       .flatMap((c) => c.slots)
       .find((s) => s.id === slotId);
     const containerId = slot?.containerId ?? 0;
     const requires: string | null = slot?.offers.includes("day-tag")
       ? "day-tag"
       : null;
-    setCols((prev) =>
+    const addToCol = (prev: DayCol[]) =>
       prev.map((col) => ({
         ...col,
         slots: col.slots.map((s) => {
@@ -498,8 +498,9 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
           };
           return { ...s, items: [...s.items, newItem] };
         }),
-      })),
-    );
+      }));
+    setCols(addToCol);
+    setNextCols(addToCol);
     if (containerId)
       pushRef.current?.("add_task", {
         container_id: containerId,
@@ -819,6 +820,10 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
                     tags={editingDayCol.tags}
                     allTags={allTags}
                     implicit={IMPLICIT_DAY_TAGS[editDay?.day_of_week ?? 0] ?? []}
+                    errorTags={
+                    (cols.find((c) => c.dayId === dayId) ?? nextCols.find((c) => c.dayId === dayId))
+                      ?.hiddenGatingTags ?? []
+                  }
                     layout={editDay?.layout ?? null}
                     onSave={(contextTags, layout) => {
                       saveDayTags(dayId, contextTags, layout);

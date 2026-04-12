@@ -9,6 +9,7 @@ export function DayTagsModal({
   tags,
   allTags,
   implicit = [],
+  errorTags = [],
   layout,
   onSave,
   onClose,
@@ -17,6 +18,7 @@ export function DayTagsModal({
   tags: string[];
   allTags: string[];
   implicit?: string[];
+  errorTags?: string[];
   layout: Layout;
   onSave: (contextTags: string[], layout: Layout) => void;
   onClose: () => void;
@@ -46,6 +48,7 @@ export function DayTagsModal({
         <TagPicker
           label="Applies"
           implicit={implicit}
+          errorTags={errorTags}
           values={draftApplies}
           options={allTags}
           onChange={setDraftApplies}
