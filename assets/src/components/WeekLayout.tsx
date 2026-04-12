@@ -157,11 +157,7 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
                 5 Days
               </Link>
             )}
-            {!showClassicTab && (
-              <Link to={`/planner/week/${wk}`} className={tabClass("columns")}>
-                Planner
-              </Link>
-            )}
+
             {showAgendaTab && (
               <Link to={`/planner/week/${wk}/agenda`} className={tabClass("agenda")}>
                 Agenda
