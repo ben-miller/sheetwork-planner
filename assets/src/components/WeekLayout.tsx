@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { fetchAppSettings } from "../api/config";
 import { fetchWeeks } from "../api/weeks";
-import { addDays, isoFromYMD, todayIso, ymdFromIso } from "../lib/dateNav";
+import { addDays, isoFromYMD, mondayOfIso, todayIso, ymdFromIso } from "../lib/dateNav";
 
 interface Props {
   children: ReactNode;
@@ -103,7 +103,8 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
       <span className="text-base-content/20 px-1 cursor-default">{label}</span>
     );
 
-  const wk = ymdFromIso(isoDate);
+  // wk = the week view date for tab links (Monday of the week containing isoDate)
+  const wk = ymdFromIso(isWeekView ? isoDate : mondayOfIso(isoDate));
 
   return (
     <div className="h-screen flex flex-col">
@@ -132,27 +133,25 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
 
         <div className="ml-auto flex items-center gap-2">
           {tabsPrefix}
-          {isWeekView && (
-            <nav className="flex gap-1">
-              <Link to={`/planner/week/${wk}`} className={tabClass("columns")}>
-                Planner
+          <nav className="flex gap-1">
+            <Link to={`/planner/week/${wk}`} className={tabClass("columns")}>
+              Planner
+            </Link>
+            <Link to={`/planner/week/${wk}/agenda`} className={tabClass("agenda")}>
+              Agenda
+            </Link>
+            <Link to={`/planner/week/${wk}/worksheet`} className={tabClass("worksheet")}>
+              Worksheet
+            </Link>
+            {showStructureTab && (
+              <Link to={`/planner/week/${wk}/template`} className={tabClass("template")}>
+                Structure
               </Link>
-              <Link to={`/planner/week/${wk}/agenda`} className={tabClass("agenda")}>
-                Agenda
-              </Link>
-              <Link to={`/planner/week/${wk}/worksheet`} className={tabClass("worksheet")}>
-                Worksheet
-              </Link>
-              {showStructureTab && (
-                <Link to={`/planner/week/${wk}/template`} className={tabClass("template")}>
-                  Structure
-                </Link>
-              )}
-              <Link to={`/planner/week/${wk}/admin`} className={tabClass("admin")}>
-                <Settings size={16} />
-              </Link>
-            </nav>
-          )}
+            )}
+            <Link to={`/planner/week/${wk}/admin`} className={tabClass("admin")}>
+              <Settings size={16} />
+            </Link>
+          </nav>
         </div>
       </header>
 
