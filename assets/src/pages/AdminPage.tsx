@@ -780,6 +780,32 @@ export default function AdminPage() {
                 <label className="flex items-center gap-3 cursor-pointer select-none">
                   <input
                     type="checkbox"
+                    checked={appSettings["show_agenda_tab"] === "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "true" : "false";
+                      await saveAppSettings({ show_agenda_tab: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">Show Agenda tab</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={appSettings["show_worksheet_tab"] === "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "true" : "false";
+                      await saveAppSettings({ show_worksheet_tab: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">Show Worksheet tab</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
                     checked={appSettings["show_structure_tab"] === "true"}
                     onChange={async (e) => {
                       const val = e.target.checked ? "true" : "false";
@@ -817,6 +843,58 @@ export default function AdminPage() {
                     className="checkbox checkbox-sm"
                   />
                   <span className="text-sm">PDF pane shows tomorrow only</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={appSettings["show_classic_tab"] === "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "true" : "false";
+                      await saveAppSettings({ show_classic_tab: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">Show Classic tab</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={appSettings["show_dense_tab"] === "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "true" : "false";
+                      await saveAppSettings({ show_dense_tab: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">Show Dense tab</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={appSettings["show_7days_tab"] === "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "true" : "false";
+                      await saveAppSettings({ show_7days_tab: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">Show 7 Days tab</span>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={appSettings["show_5days_tab"] === "true"}
+                    onChange={async (e) => {
+                      const val = e.target.checked ? "true" : "false";
+                      await saveAppSettings({ show_5days_tab: val });
+                      qc.invalidateQueries({ queryKey: ["app-settings"] });
+                    }}
+                    className="checkbox checkbox-sm"
+                  />
+                  <span className="text-sm">Show 5 Days tab</span>
                 </label>
                 <label className="flex items-center gap-3 select-none">
                   <span className="text-sm">Default Layout</span>

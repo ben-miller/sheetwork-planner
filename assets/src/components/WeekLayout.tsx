@@ -9,7 +9,6 @@ import { addDays, isoFromYMD, mondayOfIso, todayIso, ymdFromIso } from "../lib/d
 interface Props {
   children: ReactNode;
   actions?: ReactNode;
-  tabsPrefix?: ReactNode;
   overrideTitle?: string;
   disableNav?: boolean;
 }
@@ -29,7 +28,7 @@ function formatWeekRange(start: string, end: string): string {
   return `${months[s.getMonth()]} ${s.getDate()} – ${months[e.getMonth()]} ${e.getDate()}`;
 }
 
-export default function WeekLayout({ children, actions, tabsPrefix, overrideTitle, disableNav }: Props) {
+export default function WeekLayout({ children, actions, overrideTitle, disableNav }: Props) {
   const { year, month, day } = useParams<{ year: string; month: string; day: string }>();
   const location = useLocation();
 
@@ -52,6 +51,12 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
     queryFn: fetchAppSettings,
   });
 
+  const showClassicTab = appSettings["show_classic_tab"] === "true";
+  const showDenseTab = appSettings["show_dense_tab"] === "true";
+  const show7DaysTab = appSettings["show_7days_tab"] === "true";
+  const show5DaysTab = appSettings["show_5days_tab"] === "true";
+  const showAgendaTab = appSettings["show_agenda_tab"] === "true";
+  const showWorksheetTab = appSettings["show_worksheet_tab"] === "true";
   const showStructureTab = appSettings["show_structure_tab"] === "true";
 
   if (!isoDate) return null;
@@ -89,10 +94,21 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
 
   const tabClass = (t: string) =>
     `inline-flex items-center px-3 py-1.5 text-lg rounded font-medium font-libertinus-sans transition-colors ${
-      subTab === t
+      isWeekView && subTab === t
         ? "bg-base-content/10 text-base-content"
         : "text-base-content/50 hover:text-base-content"
     }`;
+
+  const viewTabClass = (seg: string) => {
+    const active = seg === "week"
+      ? viewSegment === "week" && subTab === "columns"
+      : viewSegment === seg;
+    return `inline-flex items-center px-3 py-1.5 text-lg rounded font-medium font-libertinus-sans transition-colors ${
+      active
+        ? "bg-base-content/10 text-base-content"
+        : "text-base-content/50 hover:text-base-content"
+    }`;
+  };
 
   const navLink = (url: string | null, label: string) =>
     url && !disableNav ? (
@@ -132,17 +148,42 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
         </div>
 
         <div className="ml-auto flex items-center gap-2">
-          {tabsPrefix}
           <nav className="flex gap-1">
-            <Link to={`/planner/week/${wk}`} className={tabClass("columns")}>
-              Planner
-            </Link>
-            <Link to={`/planner/week/${wk}/agenda`} className={tabClass("agenda")}>
-              Agenda
-            </Link>
-            <Link to={`/planner/week/${wk}/worksheet`} className={tabClass("worksheet")}>
-              Worksheet
-            </Link>
+            {showClassicTab && (
+              <Link to={`/planner/week/${wk}`} className={viewTabClass("week")}>
+                Classic
+              </Link>
+            )}
+            {showDenseTab && (
+              <Link to={`/planner/dense/${ymdFromIso(isoDate)}`} className={viewTabClass("dense")}>
+                Dense
+              </Link>
+            )}
+            {show7DaysTab && (
+              <Link to={`/planner/7days/${ymdFromIso(isoDate)}`} className={viewTabClass("7days")}>
+                7 Days
+              </Link>
+            )}
+            {show5DaysTab && (
+              <Link to={`/planner/5days/${ymdFromIso(isoDate)}`} className={viewTabClass("5days")}>
+                5 Days
+              </Link>
+            )}
+            {!showClassicTab && (
+              <Link to={`/planner/week/${wk}`} className={tabClass("columns")}>
+                Planner
+              </Link>
+            )}
+            {showAgendaTab && (
+              <Link to={`/planner/week/${wk}/agenda`} className={tabClass("agenda")}>
+                Agenda
+              </Link>
+            )}
+            {showWorksheetTab && (
+              <Link to={`/planner/week/${wk}/worksheet`} className={tabClass("worksheet")}>
+                Worksheet
+              </Link>
+            )}
             {showStructureTab && (
               <Link to={`/planner/week/${wk}/template`} className={tabClass("template")}>
                 Structure

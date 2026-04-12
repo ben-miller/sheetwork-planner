@@ -20,7 +20,6 @@ import {
 } from "@dnd-kit/sortable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { fetchAllTags, fetchAppSettings } from "../api/config";
 import {
   dndDebug,
@@ -44,7 +43,7 @@ import { WeekDayColumn } from "../components/WeekDayColumn";
 import WeekLayout from "../components/WeekLayout";
 import { usePdfTimestamp } from "../hooks/usePdfTimestamp";
 import { buildCols, IMPLICIT_DAY_TAGS, type DayCol, type Slot, type SlotItem } from "../lib/buildCols";
-import { mondayOfIso, VIEW_ID_TO_SEGMENT, ymdFromIso } from "../lib/dateNav";
+import { mondayOfIso } from "../lib/dateNav";
 import { PLANNER_VIEWS } from "../lib/plannerViews";
 import { tryEvaluateRequires } from "../lib/requiresExpr";
 import {
@@ -304,7 +303,6 @@ function DayColumn({
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function WeekColumnsPage({ viewId, windowStart }: { viewId: string; windowStart: string }) {
-  const navigate = useNavigate();
   // windowStart is the ISO date from the URL (may be any day).
   // dbWeekStart is the Monday of the DB week that contains it.
   const dbWeekStart = mondayOfIso(windowStart);
@@ -336,13 +334,6 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
 
   const activeView = PLANNER_VIEWS.find((v) => v.id === viewId) ?? PLANNER_VIEWS[0];
   const layoutProps = activeView.getLayoutProps?.(windowStart) ?? {};
-
-  const setActiveViewId = (id: string) => {
-    const segment = VIEW_ID_TO_SEGMENT[id];
-    if (!segment) return;
-    const targetDate = segment === "week" ? mondayOfIso(windowStart) : windowStart;
-    navigate(`/planner/${segment}/${ymdFromIso(targetDate)}`);
-  };
 
   const { data: appSettings = {} } = useQuery({
     queryKey: ["app-settings"],
@@ -759,22 +750,9 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
     />
   );
 
-  const routableViews = PLANNER_VIEWS.filter((v) => VIEW_ID_TO_SEGMENT[v.id]);
-  const viewPicker = routableViews.length > 1 ? (
-    <select
-      value={viewId}
-      onChange={(e) => setActiveViewId(e.target.value)}
-      className="select select-xs font-libertinus-sans text-base-content/60 border-base-content/20 focus:outline-none"
-    >
-      {routableViews.map((v) => (
-        <option key={v.id} value={v.id}>{v.label}</option>
-      ))}
-    </select>
-  ) : null;
-
   const inner = (
     <>
-      <WeekLayout tabsPrefix={viewPicker} overrideTitle={layoutProps.overrideTitle} disableNav={layoutProps.disableNav}>
+      <WeekLayout overrideTitle={layoutProps.overrideTitle} disableNav={layoutProps.disableNav}>
         <div className="flex h-full overflow-hidden gap-2 p-4">
           {isError && (
             <div className="text-error text-sm">Failed to load week.</div>
