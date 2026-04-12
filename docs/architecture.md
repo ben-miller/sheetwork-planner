@@ -223,6 +223,50 @@ Separate topic `"pdf:invalidated"` is for PDF preview refresh only (handled by
 **not** broadcast on `"worksheets:changed"` — callers that also need a planner push
 must broadcast separately.
 
+## Planner URL Scheme
+
+The URL is the single source of truth for what the planner displays. No
+localStorage view state; no date computed at render time.
+
+```
+/planner/week/:year/:month/:day          classic week columns (Mon–Sun, DB-anchored)
+/planner/week/:year/:month/:day/agenda
+/planner/week/:year/:month/:day/worksheet
+/planner/week/:year/:month/:day/template
+/planner/week/:year/:month/:day/admin
+/planner/dense/:year/:month/:day         rolling 7-day window (dense layout + PDF)
+/planner/7days/:year/:month/:day         rolling 7-day window
+/planner/5days/:year/:month/:day         rolling 5-day window
+```
+
+`/` redirects to `/planner/dense/:year/:month/:day` using today's date.
+
+### Key files
+
+| File | Role |
+|------|------|
+| `App.tsx` | React Router routes; `PlannerRoute` keep-alive wrapper keyed by `viewId\|isoDate` |
+| `assets/src/lib/dateNav.ts` | URL ↔ ISO date helpers; `VIEW_SEGMENT_TO_ID` / `VIEW_ID_TO_SEGMENT` maps |
+| `WeekLayout.tsx` | Header nav, tab bar; reads `year/month/day` from `useParams` |
+| `WeekColumnsPage.tsx` | Planner columns view; receives `{ viewId, windowStart }` |
+| `assets/src/lib/plannerViews.tsx` | `PLANNER_VIEWS` array — each view's `render`, `getLayoutProps`, `getDateRange` |
+
+### Date derivation
+
+- **`windowStart`** — the ISO date from the URL; the first day of the visible window.
+- **`dbWeekStart = mondayOfIso(windowStart)`** — the Monday of the DB week to fetch.
+  Rolling views (dense/7days/5days) can start on any day; the DB week is derived.
+- **`nextWeek`** — fetched when the rolling window crosses a Monday boundary.
+
+### Tab navigation behaviour
+
+- **Rolling view tabs** (Dense, 7 Days, 5 Days) always navigate to today's date.
+- **Classic tab** navigates to the start of the current week (Monday or Sunday per
+  the `week_start_day` app setting, default Monday).
+- Sub-tabs (Agenda, Worksheet, etc.) are week-view only and navigate within the
+  currently viewed week (`mondayOfIso(isoDate)`).
+- Each tab is individually toggleable via Admin → Settings.
+
 ## Drag-and-Drop (`WeekColumnsPage.tsx`)
 
 Uses `@dnd-kit/core` + `@dnd-kit/sortable` with a multi-container setup (one
