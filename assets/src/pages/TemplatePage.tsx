@@ -16,6 +16,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
+import { isoFromYMD } from "../lib/dateNav";
 import { fetchAllTags, fetchAppSettings } from "../api/config";
 import { joinPlannerChannel, type PlannerPush } from "../api/planner_channel";
 import {
@@ -193,7 +194,8 @@ function RoutineItems({
 // ── Main page ──────────────────────────────────────────────────────────────────
 
 export default function TemplatePage() {
-  const { startDate } = useParams<{ startDate: string }>();
+  const { year, month, day } = useParams<{ year: string; month: string; day: string }>();
+  const startDate = isoFromYMD(year!, month!, day!);
   const queryClient = useQueryClient();
   const pushRef = useRef<PlannerPush | null>(null);
 

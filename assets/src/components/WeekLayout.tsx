@@ -4,32 +4,25 @@ import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { fetchAppSettings } from "../api/config";
 import { fetchWeeks } from "../api/weeks";
+import { addDays, isoFromYMD, todayIso, ymdFromIso } from "../lib/dateNav";
 
 interface Props {
   children: ReactNode;
   actions?: ReactNode;
   tabsPrefix?: ReactNode;
   overrideTitle?: string;
-  overrideTitleTarget?: string;
+  overrideTitleTarget?: string; // full URL path to navigate to when clicking the title
   disableNav?: boolean;
 }
+
+const SUBTABS = new Set(["agenda", "worksheet", "template", "admin"]);
 
 function formatWeekRange(start: string, end: string): string {
   const s = new Date(start + "T00:00:00");
   const e = new Date(end + "T00:00:00");
   const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
   ];
   if (s.getMonth() === e.getMonth()) {
     return `${months[s.getMonth()]} ${s.getDate()}–${e.getDate()}`;
@@ -38,12 +31,21 @@ function formatWeekRange(start: string, end: string): string {
 }
 
 export default function WeekLayout({ children, actions, tabsPrefix, overrideTitle, overrideTitleTarget, disableNav }: Props) {
-  const { startDate } = useParams<{ startDate: string }>();
+  const { year, month, day } = useParams<{ year: string; month: string; day: string }>();
   const location = useLocation();
+
+  const pathParts = location.pathname.split("/");
+  const viewSegment = pathParts[2]; // 'week', 'dense', '5days', '7days'
+  const isWeekView = viewSegment === "week";
+  const lastPart = pathParts[pathParts.length - 1];
+  const subTab = SUBTABS.has(lastPart) ? lastPart : "columns";
+
+  const isoDate = year && month && day ? isoFromYMD(year, month, day) : "";
 
   const { data: weeks } = useQuery({
     queryKey: ["weeks"],
     queryFn: fetchWeeks,
+    enabled: isWeekView,
   });
 
   const { data: appSettings = {} } = useQuery({
@@ -53,57 +55,57 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
 
   const showStructureTab = appSettings["show_structure_tab"] === "true";
 
-  if (!startDate) return null;
+  if (!isoDate) return null;
 
-  const tab = location.pathname.endsWith("/agenda")
-    ? "agenda"
-    : location.pathname.endsWith("/planner")
-      ? "planner"
-      : location.pathname.endsWith("/template")
-        ? "template"
-        : location.pathname.endsWith("/worksheet")
-          ? "worksheet"
-          : location.pathname.endsWith("/columns")
-            ? "columns"
-            : location.pathname.endsWith("/admin")
-              ? "admin"
-              : "agenda";
+  // ── Navigation URLs ──────────────────────────────────────────────────────────
+
+  let prevUrl: string | null = null;
+  let nextUrl: string | null = null;
+  let defaultTitle = "";
+  let titleUrl = "";
+
+  if (isWeekView) {
+    const sorted = [...(weeks ?? [])].sort((a, b) => a.start_date.localeCompare(b.start_date));
+    const idx = sorted.findIndex((w) => w.start_date === isoDate);
+    const prevWeek = idx > 0 ? sorted[idx - 1] : null;
+    const nextWeek = idx !== -1 && idx < sorted.length - 1 ? sorted[idx + 1] : null;
+    const subTabSuffix = subTab !== "columns" ? `/${subTab}` : "";
+    prevUrl = prevWeek ? `/planner/week/${ymdFromIso(prevWeek.start_date)}${subTabSuffix}` : null;
+    nextUrl = nextWeek ? `/planner/week/${ymdFromIso(nextWeek.start_date)}${subTabSuffix}` : null;
+
+    const endDate = sorted[idx]?.end_date ?? isoDate;
+    defaultTitle = formatWeekRange(isoDate, endDate);
+
+    const today = todayIso();
+    const currentWeekStart = sorted.find((w) => w.start_date <= today && w.end_date >= today)?.start_date;
+    titleUrl = currentWeekStart ? `/planner/week/${ymdFromIso(currentWeekStart)}` : "";
+  } else {
+    const n = viewSegment === "5days" ? 5 : 7;
+    prevUrl = `/planner/${viewSegment}/${ymdFromIso(addDays(isoDate, -n))}`;
+    nextUrl = `/planner/${viewSegment}/${ymdFromIso(addDays(isoDate, n))}`;
+    const today = todayIso();
+    titleUrl = `/planner/dense/${ymdFromIso(today)}`;
+  }
+
+  // ── Tab class ────────────────────────────────────────────────────────────────
 
   const tabClass = (t: string) =>
     `inline-flex items-center px-3 py-1.5 text-lg rounded font-medium font-libertinus-sans transition-colors ${
-      tab === t
+      subTab === t
         ? "bg-base-content/10 text-base-content"
         : "text-base-content/50 hover:text-base-content"
     }`;
 
-  const today = new Date().toISOString().slice(0, 10);
-  const currentWeekStart =
-    (weeks ?? []).find((w) => w.start_date <= today && w.end_date >= today)
-      ?.start_date ?? null;
-
-  // Find prev/next from DB week list (sorted ascending by start_date)
-  const sorted = [...(weeks ?? [])].sort((a, b) =>
-    a.start_date.localeCompare(b.start_date),
-  );
-  const idx = sorted.findIndex((w) => w.start_date === startDate);
-  const current = sorted[idx];
-  const prevWeek = idx > 0 ? sorted[idx - 1] : null;
-  const nextWeek =
-    idx !== -1 && idx < sorted.length - 1 ? sorted[idx + 1] : null;
-
-  const endDate = current?.end_date ?? startDate;
-
-  const navLink = (target: typeof prevWeek, label: string) =>
-    target && !disableNav ? (
-      <Link
-        to={`/week/${target.start_date}/${tab}`}
-        className="text-base-content/50 hover:text-base-content px-1"
-      >
+  const navLink = (url: string | null, label: string) =>
+    url && !disableNav ? (
+      <Link to={url} className="text-base-content/50 hover:text-base-content px-1">
         {label}
       </Link>
     ) : (
       <span className="text-base-content/20 px-1 cursor-default">{label}</span>
     );
+
+  const wk = ymdFromIso(isoDate);
 
   return (
     <div className="h-screen flex flex-col">
@@ -115,11 +117,11 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
         </span>
 
         <div className="absolute left-1/2 -translate-x-1/2 w-64 flex items-center justify-between text-lg font-libertinus-sans">
-          {navLink(prevWeek, "◄")}
+          {navLink(prevUrl, "◄")}
           {overrideTitle ? (
             overrideTitleTarget ? (
               <Link
-                to={`/week/${overrideTitleTarget}/${tab}`}
+                to={overrideTitleTarget}
                 className="font-medium hover:text-base-content/70 transition-colors"
               >
                 {overrideTitle}
@@ -128,47 +130,44 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
               <span className="font-medium">{overrideTitle}</span>
             )
           ) : (
-            <Link
-              to={currentWeekStart ? `/week/${currentWeekStart}/${tab}` : "/"}
-              className="font-medium hover:text-base-content/70 transition-colors"
-            >
-              {formatWeekRange(startDate, endDate)}
-            </Link>
+            titleUrl ? (
+              <Link
+                to={titleUrl}
+                className="font-medium hover:text-base-content/70 transition-colors"
+              >
+                {defaultTitle}
+              </Link>
+            ) : (
+              <span className="font-medium">{defaultTitle}</span>
+            )
           )}
           {actions && <div className="flex items-center gap-1">{actions}</div>}
-          {navLink(nextWeek, "►")}
+          {navLink(nextUrl, "►")}
         </div>
 
         <div className="ml-auto flex items-center gap-2">
-        {tabsPrefix}
-        <nav className="flex gap-1">
-          <Link to={`/week/${startDate}/agenda`} className={tabClass("agenda")}>
-            Agenda
-          </Link>
-          <Link
-            to={`/week/${startDate}/planner`}
-            className={tabClass("planner")}
-          >
-            Planner
-          </Link>
-          <Link
-            to={`/week/${startDate}/worksheet`}
-            className={tabClass("worksheet")}
-          >
-            Worksheet
-          </Link>
-          {showStructureTab && (
-            <Link
-              to={`/week/${startDate}/template`}
-              className={tabClass("template")}
-            >
-              Structure
-            </Link>
+          {tabsPrefix}
+          {isWeekView && (
+            <nav className="flex gap-1">
+              <Link to={`/planner/week/${wk}`} className={tabClass("columns")}>
+                Planner
+              </Link>
+              <Link to={`/planner/week/${wk}/agenda`} className={tabClass("agenda")}>
+                Agenda
+              </Link>
+              <Link to={`/planner/week/${wk}/worksheet`} className={tabClass("worksheet")}>
+                Worksheet
+              </Link>
+              {showStructureTab && (
+                <Link to={`/planner/week/${wk}/template`} className={tabClass("template")}>
+                  Structure
+                </Link>
+              )}
+              <Link to={`/planner/week/${wk}/admin`} className={tabClass("admin")}>
+                <Settings size={16} />
+              </Link>
+            </nav>
           )}
-          <Link to={`/week/${startDate}/admin`} className={tabClass("admin")}>
-            <Settings size={16} />
-          </Link>
-        </nav>
         </div>
       </header>
 

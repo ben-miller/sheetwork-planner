@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useParams } from "react-router-dom";
+import { isoFromYMD } from "../lib/dateNav";
 import {
   fetchWeek,
   fetchWeekSlotTargets,
@@ -12,7 +13,8 @@ import WeekLayout from "../components/WeekLayout";
 import { usePdfTimestamp } from "../hooks/usePdfTimestamp";
 
 export default function WeekWorksheetPage() {
-  const { startDate } = useParams<{ startDate: string }>();
+  const { year, month, day } = useParams<{ year: string; month: string; day: string }>();
+  const startDate = isoFromYMD(year!, month!, day!);
   const t = usePdfTimestamp();
   const queryClient = useQueryClient();
 

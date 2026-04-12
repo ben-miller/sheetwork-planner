@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, X } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { isoFromYMD, ymdFromIso } from "../lib/dateNav";
 import {
   deleteSlotTrack,
   fetchAllTags,
@@ -494,7 +495,7 @@ function WeekDropdown({
               key={w.start_date}
               type="button"
               onClick={() => {
-                navigate(`/week/${w.start_date}/admin`);
+                navigate(`/planner/week/${ymdFromIso(w.start_date)}/admin`);
                 setOpen(false);
               }}
               className={`px-3 py-1.5 rounded-md text-sm font-libertinus-sans whitespace-nowrap text-left hover:bg-base-200 ${w.start_date === selectedDate ? "bg-base-200" : ""}`}
@@ -524,7 +525,8 @@ function StructurePanel() {
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function AdminPage() {
-  const { startDate } = useParams<{ startDate: string }>();
+  const { year, month, day } = useParams<{ year: string; month: string; day: string }>();
+  const startDate = isoFromYMD(year!, month!, day!);
   const qc = useQueryClient();
 
   // ── Global queries ──────────────────────────────────────────────────────────

@@ -1,18 +1,19 @@
 import type { ReactNode } from "react";
+import { todayIso, ymdFromIso } from "./dateNav";
 import type { DayCol } from "./buildCols";
 
 export type PlannerViewLayoutProps = {
   overrideTitle?: string;
-  overrideTitleTarget?: string; // week start date to navigate to when clicking the title
+  overrideTitleTarget?: string; // full URL path to navigate to when clicking the title
   disableNav?: boolean;
 };
 
 export type PlannerView = {
   id: string;
   label: string;
-  getLayoutProps?: (weekStartDate: string) => PlannerViewLayoutProps;
+  getLayoutProps?: (windowStart: string) => PlannerViewLayoutProps;
   /** Returns the visible date range for PDF rendering, or null to use the full-week PDF. */
-  getDateRange?: (weekStartDate: string) => { from: string; to: string } | null;
+  getDateRange?: (windowStart: string) => { from: string; to: string } | null;
   render: (args: {
     cols: DayCol[];
     nextCols: DayCol[];
@@ -32,14 +33,6 @@ export function nextMondayWithinDays(todayStr: string, n: number): boolean {
   return nextMonStr <= endStr;
 }
 
-function mondayOf(d: Date): string {
-  const dow = d.getDay();
-  const offset = dow === 0 ? -6 : 1 - dow;
-  const mon = new Date(d);
-  mon.setDate(mon.getDate() + offset);
-  return mon.toLocaleDateString("en-CA");
-}
-
 function formatRange(startStr: string, endStr: string): string {
   const s = new Date(startStr + "T00:00:00");
   const e = new Date(endStr + "T00:00:00");
@@ -50,18 +43,18 @@ function formatRange(startStr: string, endStr: string): string {
   return `${months[s.getMonth()]} ${s.getDate()} – ${months[e.getMonth()]} ${e.getDate()}`;
 }
 
-function windowStart(weekStartDate: string, _n: number): string {
-  const today = new Date().toLocaleDateString("en-CA");
-  if (today < weekStartDate) return weekStartDate; // future week: start from Monday
-  const weekEnd = new Date(weekStartDate + "T00:00:00");
-  weekEnd.setDate(weekEnd.getDate() + 6);
-  if (today > weekEnd.toLocaleDateString("en-CA")) return weekStartDate; // past week: show full week
-  return today; // current week: start from today
+function windowEnd(windowStart: string, n: number): string {
+  const d = new Date(windowStart + "T00:00:00");
+  d.setDate(d.getDate() + n - 1);
+  return d.toLocaleDateString("en-CA");
+}
+
+function todayDenseUrl(): string {
+  return `/planner/dense/${ymdFromIso(todayIso())}`;
 }
 
 // ── CondensedCol ─────────────────────────────────────────────────────────────
-// Renders a day column in compact form (inbox slot only) when no drag is active.
-// Expands to the full column when a drag is in progress and the pointer is over it.
+// Renders a day column in compact form (inbox slot only).
 
 function CondensedCol({
   col,
@@ -87,31 +80,24 @@ export const PLANNER_VIEWS: PlannerView[] = [
   {
     id: "seven-days",
     label: "7 Days",
-    getLayoutProps: (weekStartDate) => {
-      const start = windowStart(weekStartDate, 7);
-      const end = new Date(start + "T00:00:00");
-      end.setDate(end.getDate() + 6);
+    getLayoutProps: (windowStart) => {
+      const end = windowEnd(windowStart, 7);
       return {
-        overrideTitle: formatRange(start, end.toLocaleDateString("en-CA")),
-        overrideTitleTarget: mondayOf(new Date()),
+        overrideTitle: formatRange(windowStart, end),
+        overrideTitleTarget: todayDenseUrl(),
       };
     },
-    getDateRange: (weekStartDate) => {
-      const from = windowStart(weekStartDate, 7);
-      const end = new Date(from + "T00:00:00");
-      end.setDate(end.getDate() + 6);
-      return { from, to: end.toLocaleDateString("en-CA") };
-    },
-    render: ({ cols, nextCols, weekStartDate, renderCol }) => {
-      const start = windowStart(weekStartDate, 7);
-      const end = new Date(start + "T00:00:00");
-      end.setDate(end.getDate() + 6);
-      const endStr = end.toLocaleDateString("en-CA");
+    getDateRange: (windowStart) => ({
+      from: windowStart,
+      to: windowEnd(windowStart, 7),
+    }),
+    render: ({ cols, nextCols, weekStartDate: windowStart, renderCol }) => {
+      const endStr = windowEnd(windowStart, 7);
 
       const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
-      const currentDays = cols.filter((c) => c.date != null && c.date >= start && c.date <= endStr);
+      const currentDays = cols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
       const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
-      const nextDays = nextCols.filter((c) => c.date != null && c.date >= start && c.date <= endStr);
+      const nextDays = nextCols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
       const needsSeparator = currentDays.length > 0 && nextDays.length > 0;
 
       return (
@@ -127,33 +113,25 @@ export const PLANNER_VIEWS: PlannerView[] = [
   {
     id: "five-days",
     label: "5 Days",
-    getLayoutProps: (weekStartDate) => {
-      const start = windowStart(weekStartDate, 5);
-      const end = new Date(start + "T00:00:00");
-      end.setDate(end.getDate() + 4);
+    getLayoutProps: (windowStart) => {
+      const end = windowEnd(windowStart, 5);
       return {
-        overrideTitle: formatRange(start, end.toLocaleDateString("en-CA")),
-        overrideTitleTarget: mondayOf(new Date()),
+        overrideTitle: formatRange(windowStart, end),
+        overrideTitleTarget: todayDenseUrl(),
       };
     },
-    getDateRange: (weekStartDate) => {
-      const from = windowStart(weekStartDate, 5);
-      const end = new Date(from + "T00:00:00");
-      end.setDate(end.getDate() + 4);
-      return { from, to: end.toLocaleDateString("en-CA") };
-    },
-    render: ({ cols, nextCols, weekStartDate, renderCol }) => {
-      const start = windowStart(weekStartDate, 5);
-      const end = new Date(start + "T00:00:00");
-      end.setDate(end.getDate() + 4);
-      const endStr = end.toLocaleDateString("en-CA");
-
-      const nextMonWithin5 = nextMondayWithinDays(start, 5);
+    getDateRange: (windowStart) => ({
+      from: windowStart,
+      to: windowEnd(windowStart, 5),
+    }),
+    render: ({ cols, nextCols, weekStartDate: windowStart, renderCol }) => {
+      const endStr = windowEnd(windowStart, 5);
+      const nextMonWithin5 = nextMondayWithinDays(windowStart, 5);
 
       const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
       const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
-      const currentDays = cols.filter((c) => c.date != null && c.date >= start && c.date <= endStr);
-      const nextDays = nextCols.filter((c) => c.date != null && c.date >= start && c.date <= endStr);
+      const currentDays = cols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
+      const nextDays = nextCols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
 
       return (
         <>
@@ -169,31 +147,24 @@ export const PLANNER_VIEWS: PlannerView[] = [
   {
     id: "dense",
     label: "Dense",
-    getLayoutProps: (weekStartDate) => {
-      const start = windowStart(weekStartDate, 7);
-      const end = new Date(start + "T00:00:00");
-      end.setDate(end.getDate() + 6);
+    getLayoutProps: (windowStart) => {
+      const end = windowEnd(windowStart, 7);
       return {
-        overrideTitle: formatRange(start, end.toLocaleDateString("en-CA")),
-        overrideTitleTarget: mondayOf(new Date()),
+        overrideTitle: formatRange(windowStart, end),
+        overrideTitleTarget: todayDenseUrl(),
       };
     },
-    getDateRange: (weekStartDate) => {
-      const from = windowStart(weekStartDate, 7);
-      const end = new Date(from + "T00:00:00");
-      end.setDate(end.getDate() + 6);
-      return { from, to: end.toLocaleDateString("en-CA") };
-    },
-    render: ({ cols, nextCols, weekStartDate, pdfSrc, renderCol }) => {
-      const start = windowStart(weekStartDate, 7);
-      const end = new Date(start + "T00:00:00");
-      end.setDate(end.getDate() + 6);
-      const endStr = end.toLocaleDateString("en-CA");
+    getDateRange: (windowStart) => ({
+      from: windowStart,
+      to: windowEnd(windowStart, 7),
+    }),
+    render: ({ cols, nextCols, weekStartDate: windowStart, pdfSrc, renderCol }) => {
+      const endStr = windowEnd(windowStart, 7);
 
       const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
       const nextWeekInbox = nextCols.length > 0 ? (cols.find((c) => c.id === "next-week") ?? null) : null;
-      const currentDays = cols.filter((c) => c.date != null && c.date >= start && c.date <= endStr);
-      const nextDays = nextCols.filter((c) => c.date != null && c.date >= start && c.date <= endStr);
+      const currentDays = cols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
+      const nextDays = nextCols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
 
       const allCols = [
         ...currentDays,

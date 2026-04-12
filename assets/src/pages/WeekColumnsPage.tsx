@@ -20,7 +20,7 @@ import {
 } from "@dnd-kit/sortable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { fetchAllTags, fetchAppSettings } from "../api/config";
 import {
   dndDebug,
@@ -44,6 +44,7 @@ import { WeekDayColumn } from "../components/WeekDayColumn";
 import WeekLayout from "../components/WeekLayout";
 import { usePdfTimestamp } from "../hooks/usePdfTimestamp";
 import { buildCols, IMPLICIT_DAY_TAGS, type DayCol, type Slot, type SlotItem } from "../lib/buildCols";
+import { mondayOfIso, VIEW_ID_TO_SEGMENT, ymdFromIso } from "../lib/dateNav";
 import { PLANNER_VIEWS } from "../lib/plannerViews";
 import { tryEvaluateRequires } from "../lib/requiresExpr";
 import {
@@ -302,9 +303,11 @@ function DayColumn({
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
-export default function WeekColumnsPage({ startDateOverride }: { startDateOverride?: string } = {}) {
-  const { startDate: startDateParam } = useParams<{ startDate: string }>();
-  const startDate = startDateOverride ?? startDateParam;
+export default function WeekColumnsPage({ viewId, windowStart }: { viewId: string; windowStart: string }) {
+  const navigate = useNavigate();
+  // windowStart is the ISO date from the URL (may be any day).
+  // dbWeekStart is the Monday of the DB week that contains it.
+  const dbWeekStart = mondayOfIso(windowStart);
   const [cols, _setCols] = useState<DayCol[]>([]);
   const [activeItem, _setActiveItem] = useState<SlotItem | null>(null);
   const activeItemRef = useRef<SlotItem | null>(null);
@@ -331,15 +334,15 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
   const qc = useQueryClient();
   const pdfTimestamp = usePdfTimestamp();
 
-  const [activeViewId, setActiveViewIdRaw] = useState(
-    () => localStorage.getItem("planner-view") ?? PLANNER_VIEWS[0].id,
-  );
+  const activeView = PLANNER_VIEWS.find((v) => v.id === viewId) ?? PLANNER_VIEWS[0];
+  const layoutProps = activeView.getLayoutProps?.(windowStart) ?? {};
+
   const setActiveViewId = (id: string) => {
-    localStorage.setItem("planner-view", id);
-    setActiveViewIdRaw(id);
+    const segment = VIEW_ID_TO_SEGMENT[id];
+    if (!segment) return;
+    const targetDate = segment === "week" ? mondayOfIso(windowStart) : windowStart;
+    navigate(`/planner/${segment}/${ymdFromIso(targetDate)}`);
   };
-  const activeView = PLANNER_VIEWS.find((v) => v.id === activeViewId) ?? PLANNER_VIEWS[0];
-  const layoutProps = activeView.getLayoutProps?.(startDate ?? "") ?? {};
 
   const { data: appSettings = {} } = useQuery({
     queryKey: ["app-settings"],
@@ -354,13 +357,11 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
       const tomorrow = d.toLocaleDateString("en-CA");
       return { from: tomorrow, to: tomorrow };
     }
-    return activeView.getDateRange?.(startDate ?? "") ?? null;
+    return activeView.getDateRange?.(windowStart) ?? null;
   })();
-  const rawPdfUrl = startDate
-    ? dateRange
-      ? `/pdf/range?from=${dateRange.from}&to=${dateRange.to}&t=${pdfTimestamp}`
-      : `/worksheets/weekly/week-${startDate}?t=${pdfTimestamp}`
-    : "";
+  const rawPdfUrl = dateRange
+    ? `/pdf/range?from=${dateRange.from}&to=${dateRange.to}&t=${pdfTimestamp}`
+    : `/worksheets/weekly/week-${dbWeekStart}?t=${pdfTimestamp}`;
   const pdfSrc = rawPdfUrl && pdfTomorrowOnly
     ? (() => {
         const bg = getComputedStyle(document.documentElement).getPropertyValue("--color-base-100").trim();
@@ -389,9 +390,8 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
   };
 
   useEffect(() => {
-    if (!startDate) return;
-    const { push, leave } = joinPlannerChannel(startDate, (week) => {
-      qc.setQueryData(["weeks", startDate], week);
+    const { push, leave } = joinPlannerChannel(dbWeekStart, (week) => {
+      qc.setQueryData(["weeks", dbWeekStart], week);
       if (nextStartDateRef.current)
         qc.invalidateQueries({ queryKey: ["weeks", nextStartDateRef.current] });
     });
@@ -400,7 +400,7 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
       leave();
       pushRef.current = null;
     };
-  }, [startDate]);
+  }, [dbWeekStart]);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => { pointerXRef.current = e.clientX; pointerYRef.current = e.clientY; };
@@ -514,12 +514,8 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
     isLoading,
     isError,
   } = useQuery({
-    queryKey: ["weeks", startDate],
-    queryFn: () => {
-      if (!startDate) throw new Error("startDate required");
-      return fetchWeek(startDate);
-    },
-    enabled: !!startDate,
+    queryKey: ["weeks", dbWeekStart],
+    queryFn: () => fetchWeek(dbWeekStart),
     staleTime: 0,
   });
 
@@ -535,7 +531,7 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
   const sortedWeeks = [...(allWeeks ?? [])].sort((a, b) =>
     a.start_date.localeCompare(b.start_date),
   );
-  const idx = sortedWeeks.findIndex((w) => w.start_date === startDate);
+  const idx = sortedWeeks.findIndex((w) => w.start_date === dbWeekStart);
   const nextStartDate =
     idx !== -1 && idx < sortedWeeks.length - 1
       ? sortedWeeks[idx + 1].start_date
@@ -763,13 +759,14 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
     />
   );
 
-  const viewPicker = PLANNER_VIEWS.length > 1 ? (
+  const routableViews = PLANNER_VIEWS.filter((v) => VIEW_ID_TO_SEGMENT[v.id]);
+  const viewPicker = routableViews.length > 1 ? (
     <select
-      value={activeViewId}
+      value={viewId}
       onChange={(e) => setActiveViewId(e.target.value)}
       className="select select-xs font-libertinus-sans text-base-content/60 border-base-content/20 focus:outline-none"
     >
-      {PLANNER_VIEWS.map((v) => (
+      {routableViews.map((v) => (
         <option key={v.id} value={v.id}>{v.label}</option>
       ))}
     </select>
@@ -782,7 +779,7 @@ export default function WeekColumnsPage({ startDateOverride }: { startDateOverri
           {isError && (
             <div className="text-error text-sm">Failed to load week.</div>
           )}
-          {cols.length > 0 && activeView.render({ cols, nextCols, pdfSrc, weekStartDate: startDate ?? "", renderCol })}
+          {cols.length > 0 && activeView.render({ cols, nextCols, pdfSrc, weekStartDate: windowStart, renderCol })}
         </div>
       </WeekLayout>
       <DragOverlay>

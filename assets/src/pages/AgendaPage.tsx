@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
+import { isoFromYMD } from "../lib/dateNav";
 import { joinPlannerChannel, type PlannerPush } from "../api/planner_channel";
 import { fetchWeek } from "../api/weeks";
 import { TaskCard } from "../components/TaskDnd";
@@ -109,7 +110,8 @@ function DayAgendaColumn({
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function AgendaPage() {
-  const { startDate } = useParams<{ startDate: string }>();
+  const { year, month, day } = useParams<{ year: string; month: string; day: string }>();
+  const startDate = isoFromYMD(year!, month!, day!);
   const qc = useQueryClient();
   const pushRef = useRef<PlannerPush | null>(null);
 

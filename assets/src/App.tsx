@@ -1,96 +1,74 @@
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
-import { fetchCurrentWeek } from "./api/weeks";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import AdminPage from "./pages/AdminPage";
 import AgendaPage from "./pages/AgendaPage";
 import TemplatePage from "./pages/TemplatePage";
 import WeekColumnsPage from "./pages/WeekColumnsPage";
 import WeekWorksheetPage from "./pages/WeekWorksheetPage";
+import { isoFromYMD, VIEW_SEGMENT_TO_ID } from "./lib/dateNav";
 
-function PlannerRoute() {
-  const { startDate } = useParams<{ startDate: string }>();
-  const [mounted, setMounted] = useState<string[]>(() => (startDate ? [startDate] : []));
-
-  useEffect(() => {
-    if (startDate && !mounted.includes(startDate)) {
-      setMounted((prev) => [...prev, startDate]);
-    }
-  }, [startDate]);
-
+function TodayRedirect() {
+  const today = new Date();
   return (
-    <>
-      {mounted.map((date) => (
-        <div key={date} className={date === startDate ? "contents" : "hidden"}>
-          <WeekColumnsPage startDateOverride={date} />
-        </div>
-      ))}
-    </>
+    <Navigate
+      to={`/planner/dense/${today.getFullYear()}/${today.getMonth() + 1}/${today.getDate()}`}
+      replace
+    />
   );
 }
 
-function CurrentWeekRedirect() {
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["weeks", "current"],
-    queryFn: fetchCurrentWeek,
-  });
+function PlannerRoute() {
+  const { year, month, day } = useParams<{ year: string; month: string; day: string }>();
+  const location = useLocation();
 
-  if (isLoading) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          height: "100vh",
-          fontFamily: "monospace",
-        }}
-      >
-        Loading...
-      </div>
-    );
-  }
+  const viewSegment = location.pathname.split("/")[2];
+  const viewId = VIEW_SEGMENT_TO_ID[viewSegment] ?? "dense";
+  const isoDate = isoFromYMD(year!, month!, day!);
+  const key = `${viewId}|${isoDate}`;
 
-  if (isError || !data) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          height: "100vh",
-          fontFamily: "monospace",
-        }}
-      >
-        No current week found.
-      </div>
-    );
-  }
+  const [mounted, setMounted] = useState<string[]>([key]);
 
-  return <Navigate to={`/week/${data.start_date}/agenda`} replace />;
+  useEffect(() => {
+    if (!mounted.includes(key)) {
+      setMounted((prev) => [...prev, key]);
+    }
+  }, [key, mounted]);
+
+  return (
+    <>
+      {mounted.map((k) => {
+        const pipeIdx = k.indexOf("|");
+        const kViewId = k.slice(0, pipeIdx);
+        const kIsoDate = k.slice(pipeIdx + 1);
+        return (
+          <div key={k} className={k === key ? "contents" : "hidden"}>
+            <WeekColumnsPage viewId={kViewId} windowStart={kIsoDate} />
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 export default function App() {
   return (
     <BrowserRouter>
       <ErrorBoundary>
-      <Routes>
-        <Route path="/" element={<CurrentWeekRedirect />} />
-        <Route path="/week/:startDate/agenda" element={<AgendaPage />} />
-        <Route path="/week/:startDate/planner" element={<PlannerRoute />} />
-        <Route
-          path="/week/:startDate/worksheet"
-          element={<WeekWorksheetPage />}
-        />
-        <Route
-          path="/week/:startDate/columns"
-          element={<Navigate to="../planner" replace />}
-        />
-        <Route path="/week/:startDate/admin" element={<AdminPage />} />
-        <Route path="/week/:startDate/template" element={<TemplatePage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+        <Routes>
+          <Route path="/" element={<TodayRedirect />} />
+          {/* Rolling window views */}
+          <Route path="/planner/dense/:year/:month/:day" element={<PlannerRoute />} />
+          <Route path="/planner/7days/:year/:month/:day" element={<PlannerRoute />} />
+          <Route path="/planner/5days/:year/:month/:day" element={<PlannerRoute />} />
+          {/* Week view + sub-tabs */}
+          <Route path="/planner/week/:year/:month/:day" element={<PlannerRoute />} />
+          <Route path="/planner/week/:year/:month/:day/agenda" element={<AgendaPage />} />
+          <Route path="/planner/week/:year/:month/:day/worksheet" element={<WeekWorksheetPage />} />
+          <Route path="/planner/week/:year/:month/:day/template" element={<TemplatePage />} />
+          <Route path="/planner/week/:year/:month/:day/admin" element={<AdminPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </ErrorBoundary>
     </BrowserRouter>
   );
