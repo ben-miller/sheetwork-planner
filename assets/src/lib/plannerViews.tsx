@@ -40,21 +40,11 @@ function windowEnd(windowStart: string, n: number): string {
 }
 
 // ── CondensedCol ─────────────────────────────────────────────────────────────
-// Renders a day column in compact form (inbox slot only).
+// Renders a day column in compact form: first slot only, no tag badges.
 
-function CondensedCol({
-  col,
-  renderCol,
-}: {
-  col: DayCol;
-  renderCol: (col: DayCol) => ReactNode;
-}) {
+function CondensedCol({ col, renderCol }: { col: DayCol; renderCol: (col: DayCol) => ReactNode }) {
   const displayCol = { ...col, slots: col.slots.slice(0, 1), customTags: [], appliedTags: [], layoutPinnedMismatch: false, hiddenGatingTags: [] };
-  return (
-    <div className="shrink-0">
-      {renderCol(displayCol)}
-    </div>
-  );
+  return <div className="shrink-0">{renderCol(displayCol)}</div>;
 }
 
 // ── DenseViewLayout ───────────────────────────────────────────────────────────
@@ -69,7 +59,7 @@ type DenseViewArgs = {
 };
 
 function DenseViewLayout({ cols, nextCols, weekStartDate: windowStart, pdfSrc, renderCol }: DenseViewArgs) {
-  const [pdfOpen, setPdfOpen] = useState(true);
+  const [pdfOpen, setPdfOpen] = useState(() => localStorage.getItem("dense:pdfOpen") !== "false");
   const effectivePdfSrc = pdfOpen ? pdfSrc : "";
 
   // ── PDF sizing ────────────────────────────────────────────────────────────
@@ -93,22 +83,23 @@ function DenseViewLayout({ cols, nextCols, weekStartDate: windowStart, pdfSrc, r
 
   const iframeHeight = Math.max(Math.floor(paneHeight) - 1, 600);
 
-  // ── Layout algorithm ──────────────────────────────────────────────────────
-  // Total = 8 fractional units. PDF = 3 units. First column (inbox + next week stacked) = 1 unit.
-  // Remaining units filled with full-width day columns; any overflow becomes condensed.
   const endStr = windowEnd(windowStart, 7);
   const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
   const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
   const currentDays = cols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
   const nextDays = nextCols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
+  const allCols = [...currentDays, ...nextDays];
 
+  // Layout algorithm: 8 fractional units total.
+  // PDF = 3 units, left col = 1 unit. Remaining units = full-width day columns.
+  // Overflow columns stack vertically (condensed) in the last unit.
+  // nextDays may be non-empty when today's 7-day window extends into the next calendar week (e.g. window starts on Sunday).
   const TOTAL_UNITS = 8;
   const pdfUnits = effectivePdfSrc ? 3 : 0;
   const availableForDays = TOTAL_UNITS - 1 - pdfUnits;
-  const allCols = [...currentDays, ...nextDays];
   const mainCount = allCols.length <= availableForDays ? allCols.length : availableForDays - 1;
-  const mainCols = allCols.slice(0, mainCount);
-  const condensedCols = allCols.slice(mainCount);
+  const dayCols = allCols.slice(0, mainCount);
+  const stackedCols = allCols.slice(mainCount);
 
   return (
     <div className="flex flex-1 h-full min-h-0 gap-2">
@@ -116,14 +107,14 @@ function DenseViewLayout({ cols, nextCols, weekStartDate: windowStart, pdfSrc, r
         {inboxCol && <div className="shrink-0">{renderCol(inboxCol)}</div>}
         {nextWeekInbox && <div className="shrink-0">{renderCol(nextWeekInbox)}</div>}
       </div>
-      {mainCols.map((col) => (
-        <div key={col.id} className="flex-1 min-w-0 h-full min-h-0">
-          {renderCol(col)}
+      {dayCols.map((col) => (
+        <div key={col.id} className="flex-1 min-w-0 h-full min-h-0 flex flex-col gap-2">
+          <div className="flex-1 min-h-0">{renderCol(col)}</div>
         </div>
       ))}
-      {condensedCols.length > 0 && (
+      {stackedCols.length > 0 && (
         <div className="flex-1 min-w-0 h-full flex flex-col gap-2 min-h-0 overflow-y-auto">
-          {condensedCols.map((col) => (
+          {stackedCols.map((col) => (
             <CondensedCol key={col.id} col={col} renderCol={renderCol} />
           ))}
         </div>
@@ -141,7 +132,7 @@ function DenseViewLayout({ cols, nextCols, weekStartDate: windowStart, pdfSrc, r
       {pdfSrc && (
         <button
           type="button"
-          onClick={() => setPdfOpen((v) => !v)}
+          onClick={() => setPdfOpen((v) => { const next = !v; localStorage.setItem("dense:pdfOpen", String(next)); return next; })}
           className="absolute top-[40%] -translate-y-1/2 right-[5px] z-10 rounded p-1 bg-base-200 hover:bg-base-300 shadow text-base-content/60 hover:text-base-content transition-colors"
           title={pdfOpen ? "Hide PDF" : "Show PDF"}
         >
@@ -182,8 +173,8 @@ export const PLANNER_VIEWS: PlannerView[] = [
       return (
         <>
           {inboxCol && renderCol(inboxCol)}
-          {nextWeekInbox && renderCol(nextWeekInbox)}
           {currentDays.map((col) => renderCol(col))}
+          {nextWeekInbox && renderCol(nextWeekInbox)}
           {nextDays.map((col) => renderCol(col))}
         </>
       );
@@ -213,8 +204,8 @@ export const PLANNER_VIEWS: PlannerView[] = [
       return (
         <>
           {inboxCol && renderCol(inboxCol)}
-          {nextWeekInbox && renderCol(nextWeekInbox)}
           {currentDays.map((col) => renderCol(col))}
+          {nextWeekInbox && renderCol(nextWeekInbox)}
           {nextDays.map((col) => renderCol(col))}
         </>
       );
