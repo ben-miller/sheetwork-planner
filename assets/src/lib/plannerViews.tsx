@@ -1,10 +1,8 @@
 import type { ReactNode } from "react";
-import { todayIso, ymdFromIso } from "./dateNav";
 import type { DayCol } from "./buildCols";
 
 export type PlannerViewLayoutProps = {
   overrideTitle?: string;
-  overrideTitleTarget?: string; // full URL path to navigate to when clicking the title
   disableNav?: boolean;
 };
 
@@ -49,10 +47,6 @@ function windowEnd(windowStart: string, n: number): string {
   return d.toLocaleDateString("en-CA");
 }
 
-function todayDenseUrl(): string {
-  return `/planner/dense/${ymdFromIso(todayIso())}`;
-}
-
 // ── CondensedCol ─────────────────────────────────────────────────────────────
 // Renders a day column in compact form (inbox slot only).
 
@@ -84,7 +78,6 @@ export const PLANNER_VIEWS: PlannerView[] = [
       const end = windowEnd(windowStart, 7);
       return {
         overrideTitle: formatRange(windowStart, end),
-        overrideTitleTarget: todayDenseUrl(),
       };
     },
     getDateRange: (windowStart) => ({
@@ -117,7 +110,6 @@ export const PLANNER_VIEWS: PlannerView[] = [
       const end = windowEnd(windowStart, 5);
       return {
         overrideTitle: formatRange(windowStart, end),
-        overrideTitleTarget: todayDenseUrl(),
       };
     },
     getDateRange: (windowStart) => ({
@@ -151,7 +143,6 @@ export const PLANNER_VIEWS: PlannerView[] = [
       const end = windowEnd(windowStart, 7);
       return {
         overrideTitle: formatRange(windowStart, end),
-        overrideTitleTarget: todayDenseUrl(),
       };
     },
     getDateRange: (windowStart) => ({

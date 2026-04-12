@@ -11,7 +11,6 @@ interface Props {
   actions?: ReactNode;
   tabsPrefix?: ReactNode;
   overrideTitle?: string;
-  overrideTitleTarget?: string; // full URL path to navigate to when clicking the title
   disableNav?: boolean;
 }
 
@@ -30,7 +29,7 @@ function formatWeekRange(start: string, end: string): string {
   return `${months[s.getMonth()]} ${s.getDate()} – ${months[e.getMonth()]} ${e.getDate()}`;
 }
 
-export default function WeekLayout({ children, actions, tabsPrefix, overrideTitle, overrideTitleTarget, disableNav }: Props) {
+export default function WeekLayout({ children, actions, tabsPrefix, overrideTitle, disableNav }: Props) {
   const { year, month, day } = useParams<{ year: string; month: string; day: string }>();
   const location = useLocation();
 
@@ -83,8 +82,7 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
     const n = viewSegment === "5days" ? 5 : 7;
     prevUrl = `/planner/${viewSegment}/${ymdFromIso(addDays(isoDate, -n))}`;
     nextUrl = `/planner/${viewSegment}/${ymdFromIso(addDays(isoDate, n))}`;
-    const today = todayIso();
-    titleUrl = `/planner/dense/${ymdFromIso(today)}`;
+    titleUrl = `/planner/${viewSegment}/${ymdFromIso(todayIso())}`;
   }
 
   // ── Tab class ────────────────────────────────────────────────────────────────
@@ -118,28 +116,15 @@ export default function WeekLayout({ children, actions, tabsPrefix, overrideTitl
 
         <div className="absolute left-1/2 -translate-x-1/2 w-64 flex items-center justify-between text-lg font-libertinus-sans">
           {navLink(prevUrl, "◄")}
-          {overrideTitle ? (
-            overrideTitleTarget ? (
-              <Link
-                to={overrideTitleTarget}
-                className="font-medium hover:text-base-content/70 transition-colors"
-              >
-                {overrideTitle}
-              </Link>
-            ) : (
-              <span className="font-medium">{overrideTitle}</span>
-            )
+          {titleUrl ? (
+            <Link
+              to={titleUrl}
+              className="font-medium hover:text-base-content/70 transition-colors"
+            >
+              {overrideTitle ?? defaultTitle}
+            </Link>
           ) : (
-            titleUrl ? (
-              <Link
-                to={titleUrl}
-                className="font-medium hover:text-base-content/70 transition-colors"
-              >
-                {defaultTitle}
-              </Link>
-            ) : (
-              <span className="font-medium">{defaultTitle}</span>
-            )
+            <span className="font-medium">{overrideTitle ?? defaultTitle}</span>
           )}
           {actions && <div className="flex items-center gap-1">{actions}</div>}
           {navLink(nextUrl, "►")}
