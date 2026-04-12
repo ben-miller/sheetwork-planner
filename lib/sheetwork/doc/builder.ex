@@ -16,7 +16,7 @@ defmodule Sheetwork.Doc.Builder do
   alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Scheduling.ResolvedDay
-  alias Sheetwork.Schema.{Week, Day, Routine, Task, ContextTag, ReflectionPrompt}
+  alias Sheetwork.Schema.{Week, Day, Container, Routine, Task, ContextTag, ReflectionPrompt, SlotTrack, DefaultDayTag, AppSetting}
 
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
   @day_names_short ~w[Mon Tue Wed Thu Fri Sat Sun]
@@ -377,6 +377,48 @@ defmodule Sheetwork.Doc.Builder do
   # Flattens container.tasks into the virtual tasks field on each routine/insertion/slot
   # so Scheduling receives plain structs with no Ecto container indirection.
 
+  @doc "Fill in virtual (non-persisted) Day structs for any dates in the week that don't have a DB row."
+  def fill_virtual_days(week) do
+    import Ecto.Query
+    existing_dates = MapSet.new(week.days, & &1.date)
+    missing_dates = Date.range(week.start_date, week.end_date)
+      |> Enum.reject(&MapSet.member?(existing_dates, &1))
+
+    if missing_dates == [] do
+      week
+    else
+      default_day_tags = Repo.all(DefaultDayTag) |> Enum.group_by(& &1.day_of_week, & &1.tag_name)
+      default_layout = case Repo.get_by(AppSetting, key: "default_layout") do
+        %AppSetting{value: v} when v in ["pinned", "crammed"] -> v
+        _ -> nil
+      end
+      all_tag_names = Map.values(default_day_tags) |> List.flatten() |> Enum.uniq()
+      tag_registry = Repo.all(from t in ContextTag, where: t.name in ^all_tag_names) |> Map.new(&{&1.name, &1})
+      day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day")
+
+      virtual_days = Enum.map(missing_dates, fn date ->
+        dow = Date.day_of_week(date)
+        context_tags = Map.get(default_day_tags, dow, [])
+          |> Enum.filter(&Map.has_key?(tag_registry, &1))
+          |> Enum.map(&tag_registry[&1])
+        insertion_containers = Enum.map(day_tracks, fn track ->
+          %Container{id: nil, kind: "insertion", slot_track_id: track.id, slot_track: track, day_id: nil, tasks: []}
+        end)
+        %Day{
+          id: nil, date: date, day_of_week: dow, layout: default_layout,
+          exclude_agenda: false, tags_customized: false,
+          context_tags: context_tags,
+          day_tags_container: %Container{id: nil, kind: "day_tags", tasks: []},
+          day_inbox_container: %Container{id: nil, kind: "day_inbox", tasks: []},
+          insertion_containers: insertion_containers
+        }
+      end)
+
+      all_days = (week.days ++ virtual_days) |> Enum.sort_by(& &1.date)
+      %{week | days: all_days}
+    end
+  end
+
   @doc """
   Normalize a preloaded `%Week{}` and resolve it into a `%ResolvedWeek{}`.
 
@@ -392,7 +434,7 @@ defmodule Sheetwork.Doc.Builder do
     # In-memory weeks (from from_data) have id: nil and
     # carry YAML-parsed routines already; no DB query needed.
     if week.id do
-      week |> normalize_week_with_dates() |> Scheduling.resolve_week()
+      week |> fill_virtual_days() |> normalize_week_with_dates() |> Scheduling.resolve_week()
     else
       week |> normalize_week([]) |> Scheduling.resolve_week()
     end

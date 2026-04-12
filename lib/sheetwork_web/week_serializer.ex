@@ -5,7 +5,7 @@ defmodule SheetworkWeb.WeekSerializer do
 
   alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
-  alias Sheetwork.Schema.{Week, SlotTrack, SchedulingTarget}
+  alias Sheetwork.Schema.{Week, SlotTrack, SchedulingTarget, AppSetting}
 
   import Ecto.Query
 
@@ -46,8 +46,12 @@ defmodule SheetworkWeb.WeekSerializer do
   # ── Serialization ─────────────────────────────────────────────────────────────
 
   def week_json(week) do
-    resolved_week = week |> normalize_week_with_dates() |> Scheduling.resolve_week()
+    resolved_week = week |> fill_virtual_days() |> normalize_week_with_dates() |> Scheduling.resolve_week()
     days = Enum.map(resolved_week.days, & &1.day)
+    default_layout = case Repo.get_by(AppSetting, key: "default_layout") do
+      %AppSetting{value: v} when v in ["pinned", "crammed"] -> v
+      _ -> nil
+    end
 
     # slot_tracks from DB replace the old slot_registry + default_slot_targets JSON blobs.
     slot_tracks = Repo.all(from st in SlotTrack, order_by: st.name)
@@ -77,7 +81,7 @@ defmodule SheetworkWeb.WeekSerializer do
         _ -> nil
       end,
       week_slots: Enum.map(resolved_week.week_slots, &week_slot_json/1),
-      days: Enum.map(resolved_week.days, &day_json/1),
+      days: Enum.map(resolved_week.days, &day_json(&1, default_layout)),
       scheduled_counts: scheduled_counts,
       scheduled_items: Map.new(scheduled_items, fn {k, tasks} -> {k, Enum.map(tasks, &task_json/1)} end),
       appointment_items: Enum.map(appointment_items, fn {date, task} ->
@@ -87,7 +91,7 @@ defmodule SheetworkWeb.WeekSerializer do
     }
   end
 
-  def day_json(%Sheetwork.Scheduling.ResolvedDay{} = rd) do
+  def day_json(%Sheetwork.Scheduling.ResolvedDay{} = rd, default_layout \\ nil) do
     day = rd.day
     tag_names = Enum.map(day.context_tags, & &1.name)
 
@@ -96,7 +100,7 @@ defmodule SheetworkWeb.WeekSerializer do
       date: Date.to_iso8601(day.date),
       day_of_week: day.day_of_week,
       tags: Enum.sort(tag_names),
-      layout: day.layout,
+      layout: day.layout || default_layout,
       exclude_agenda: day.exclude_agenda,
       tags_customized: day.tags_customized,
       insertions: Enum.map(day.insertion_containers, &insertion_json/1),
@@ -184,6 +188,10 @@ defmodule SheetworkWeb.WeekSerializer do
   end
 
   # ── Normalization (Ecto boundary) ─────────────────────────────────────────────
+
+  # Fill in virtual (non-persisted) Day structs for any dates in the week
+  # that don't have a DB row. This ensures all 7 days always render.
+  defdelegate fill_virtual_days(week), to: Sheetwork.Doc.Builder
 
   defp normalize_week_with_dates(week) do
     {days, _cache} = Enum.map_reduce(week.days, %{}, fn day, cache ->

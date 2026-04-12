@@ -513,4 +513,39 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       assert doc.data["days"] == []
     end
   end
+
+  describe "virtual days (missing DB rows)" do
+    setup do
+      seed_template([{:routine, "Morning", [{:item, %{text: "Wake up"}}], []}])
+      :ok
+    end
+
+    test "from_week includes all 7 days even when some Day rows are missing" do
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+      # Delete some Day rows to simulate the real scenario where days were wiped.
+      week = Repo.preload(saved, :days)
+      days_to_delete = Enum.filter(week.days, &(&1.day_of_week in [2, 3, 4]))
+      Enum.each(days_to_delete, fn day ->
+        Repo.delete_all(from d in Day, where: d.id == ^day.id)
+      end)
+
+      doc = Builder.from_week(saved.id)
+      assert length(doc.data["days"]) == 7,
+             "expected 7 days in PDF doc but got #{length(doc.data["days"])}"
+    end
+
+    test "from_date_range includes all days in range even when Day rows are missing" do
+      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+      week = Repo.preload(saved, :days)
+      # Delete Wednesday through Friday
+      days_to_delete = Enum.filter(week.days, &(&1.day_of_week in [3, 4, 5]))
+      Enum.each(days_to_delete, fn day ->
+        Repo.delete_all(from d in Day, where: d.id == ^day.id)
+      end)
+
+      doc = Builder.from_date_range(~D[2026-01-05], ~D[2026-01-11])
+      assert length(doc.data["days"]) == 7,
+             "expected 7 days in PDF doc but got #{length(doc.data["days"])}"
+    end
+  end
 end
