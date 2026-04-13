@@ -89,7 +89,6 @@ defmodule Sheetwork.SchedulingTest do
       config: %{},
       quote: nil,
       days: days,
-      reflection_prompts: Keyword.get(opts, :reflection_prompts, []),
       week_slot_containers: Keyword.get(opts, :week_slot_containers, [])
     })
   end
@@ -206,21 +205,6 @@ defmodule Sheetwork.SchedulingTest do
       assert resolved_routine.tasks == []
     end
 
-    test "reflection_items filtered by day tags" do
-      prompts = [
-        make_task(%{text: "Always here", only_tags: [], except_tags: []}),
-        make_task(%{text: "Weekend only", only_tags: ["weekend"], except_tags: []})
-      ]
-
-      day_mon = make_day(%{tag_names: ["mon"]})
-      rd_mon = Scheduling.resolve_day(day_mon, prompts)
-      assert "Always here" in rd_mon.reflection_items
-      refute "Weekend only" in rd_mon.reflection_items
-
-      day_sat = make_day(%{tag_names: ["sat", "weekend"]})
-      rd_sat = Scheduling.resolve_day(day_sat, prompts)
-      assert "Weekend only" in rd_sat.reflection_items
-    end
   end
 
   # ── Implicit day-of-week tags ─────────────────────────────────────────────────

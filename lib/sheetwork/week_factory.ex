@@ -3,24 +3,17 @@ defmodule Sheetwork.WeekFactory do
   Creates new weeks in the DB without reading any YAML files.
 
   Default day tags are loaded from the DB and applied to each day.
-  Reflection prompts are hardcoded. Slot containers (insertion + week_slot)
-  are created for all currently configured SlotTrack rows.
+  Slot containers (insertion + week_slot) are created for all currently
+  configured SlotTrack rows.
   """
 
   import Ecto.Query
 
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{
-    Week, Day, Container, ReflectionPrompt,
+    Week, Day, Container,
     SlotTrack, DefaultDayTag, DefaultMeta, ContextTag, AppSetting
   }
-
-  @reflection_prompts [
-    "What did you dream of last night?",
-    "What did you accomplish? What did you avoid doing?",
-    "What did you enjoy doing? Who did you enjoy doing it with?",
-    "What's on your mind?"
-  ]
 
   @doc """
   Build a virtual `%Week{}` for `start_date` without touching the DB.
@@ -76,7 +69,6 @@ defmodule Sheetwork.WeekFactory do
       end_date: end_date,
       config: %{},
       meta: default_meta_data,
-      reflection_prompts: [],
       week_slot_containers: [],
       days: days
     }
@@ -84,8 +76,8 @@ defmodule Sheetwork.WeekFactory do
 
   @doc """
   Create a new week starting on `start_date` (must be a Monday).
-  Idempotent: calling again for an existing week re-creates reflection prompts
-  and quote, but leaves days and their tags untouched.
+  Idempotent: calling again for an existing week re-creates the week record
+  but leaves days and their tags untouched.
   """
   def create(%Date{} = start_date) do
     if Date.day_of_week(start_date) != 1 do
@@ -133,21 +125,6 @@ defmodule Sheetwork.WeekFactory do
           returning: true)
         {:ok, saved}
       end)
-      |> Ecto.Multi.run(:clear_week_data, fn _repo, %{week: saved_week} ->
-        Repo.delete_all(from rp in ReflectionPrompt, where: rp.week_id == ^saved_week.id)
-        {:ok, :ok}
-      end)
-      |> Ecto.Multi.run(:reflection_prompts, fn _repo, %{week: saved_week} ->
-        prompts = @reflection_prompts
-          |> Enum.with_index(1)
-          |> Enum.map(fn {text, pos} ->
-            {:ok, p} = Repo.insert(%ReflectionPrompt{
-              position: pos, text: text, only_tags: [], except_tags: [], week_id: saved_week.id
-            })
-            p
-          end)
-        {:ok, prompts}
-      end)
       |> Ecto.Multi.run(:days, fn _repo, %{week: saved_week, day_registry: registry_map} ->
         days = Enum.map(dates, fn date ->
           persist_day(date, saved_week.id, registry_map, default_day_tags, default_layout)
@@ -161,9 +138,8 @@ defmodule Sheetwork.WeekFactory do
       |> Repo.transaction()
 
     case result do
-      {:ok, %{week: saved_week, reflection_prompts: prompts, days: days}} ->
-        {:ok, %{saved_week | reflection_prompts: prompts, days: days,
-                              week_slot_containers: []}}
+      {:ok, %{week: saved_week, days: days}} ->
+        {:ok, %{saved_week | days: days, week_slot_containers: []}}
       {:error, _step, reason, _changes} ->
         {:error, reason}
     end

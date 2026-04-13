@@ -1,6 +1,5 @@
 title: Weekly Worksheet
 blanklist_width: "85%"
-reflection_item_height: 8em
 
 core_habits:
   - text: Morning run
@@ -17,7 +16,3 @@ daily_checklist_section:
     - insert: errands
       important: true
 
-reflection_items:
-  - What happened today?
-  - text: Weekend reflection
-    only: [weekend]

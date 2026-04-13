@@ -2,7 +2,7 @@ defmodule Sheetwork.Schema.Week do
   use Ecto.Schema
   import Ecto.Changeset
 
-  alias Sheetwork.Schema.{Day, ReflectionPrompt, Container}
+  alias Sheetwork.Schema.{Day, Container}
 
   schema "weeks" do
     field :start_date, :date
@@ -13,7 +13,6 @@ defmodule Sheetwork.Schema.Week do
     field :pdf_cached_at, :utc_datetime
 
     has_many :days, Day
-    has_many :reflection_prompts, ReflectionPrompt
     has_many :week_slot_containers, Container, foreign_key: :week_id, where: [kind: "week_slot"]
 
     timestamps(type: :utc_datetime)

@@ -61,7 +61,6 @@ defmodule SheetworkWeb.Admin.WeekInspectLive do
     Repo.get_by!(Week, start_date: start_date)
     |> Repo.preload([
       week_slot_containers: [:slot_track, tasks: :children],
-      reflection_prompts: [],
       days: [
         :context_tags,
         insertion_containers: [:slot_track, tasks: :children]

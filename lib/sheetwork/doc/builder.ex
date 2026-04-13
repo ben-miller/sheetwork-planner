@@ -16,7 +16,7 @@ defmodule Sheetwork.Doc.Builder do
   alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Scheduling.ResolvedDay
-  alias Sheetwork.Schema.{Week, Day, Container, Routine, Task, ContextTag, ReflectionPrompt, SlotTrack, DefaultDayTag, AppSetting}
+  alias Sheetwork.Schema.{Week, Day, Container, Routine, Task, ContextTag, SlotTrack, DefaultDayTag, AppSetting}
 
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
   @day_names_short ~w[Mon Tue Wed Thu Fri Sat Sun]
@@ -80,7 +80,6 @@ defmodule Sheetwork.Doc.Builder do
       Repo.get!(Week, week_id)
       |> Repo.preload([
         week_slot_containers: [:slot_track, tasks: :children],
-        reflection_prompts: [],
         days: [
           :context_tags,
           day_tags_container: [tasks: :children],
@@ -103,7 +102,6 @@ defmodule Sheetwork.Doc.Builder do
       Repo.all(from w in Week, where: w.start_date <= ^end_date and w.end_date >= ^start_date)
       |> Repo.preload([
         week_slot_containers: [:slot_track, tasks: :children],
-        reflection_prompts: [],
         days: [
           :context_tags,
           day_tags_container: [tasks: :children],
@@ -453,24 +451,12 @@ defmodule Sheetwork.Doc.Builder do
       %{day | schedule: %{routines: routines}, insertion_containers: insertion_containers}
     end)
 
-    reflection_prompts =
-      case week.reflection_prompts do
-        list when is_list(list) -> list
-        _ -> []
-      end
-
     week_slot_containers = (week.week_slot_containers || []) |> Enum.map(&with_root_tasks/1)
 
-    %{week | days: days, week_slot_containers: week_slot_containers, reflection_prompts: reflection_prompts}
+    %{week | days: days, week_slot_containers: week_slot_containers}
   end
 
   defp normalize_week_with_dates(week) do
-    reflection_prompts =
-      case week.reflection_prompts do
-        list when is_list(list) -> list
-        _ -> []
-      end
-
     {days, _cache} = Enum.map_reduce(week.days, %{}, fn day, cache ->
       {template, new_cache} = cached_load_for_date(day.date, cache)
       insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
@@ -480,7 +466,7 @@ defmodule Sheetwork.Doc.Builder do
 
     week_slot_containers = (week.week_slot_containers || []) |> Enum.map(&with_root_tasks/1)
 
-    %{week | days: days, week_slot_containers: week_slot_containers, reflection_prompts: reflection_prompts}
+    %{week | days: days, week_slot_containers: week_slot_containers}
   end
 
   defp cached_load_for_date(date, cache) do
@@ -564,15 +550,12 @@ defmodule Sheetwork.Doc.Builder do
         {text, author} -> %{"quote" => %{"text" => text, "author" => author}}
       end
 
-    reflection_prompts = parse_build_reflection_prompts(data["reflection_items"] || [], tag_map)
-
     %Week{
       start_date: List.first(dates),
       end_date:   List.last(dates),
       meta:       meta,
       config:     %{},
       days:       days,
-      reflection_prompts: reflection_prompts,
       week_slot_containers: []
     }
   end
@@ -705,20 +688,6 @@ defmodule Sheetwork.Doc.Builder do
       |> Enum.map(&TemplateRoutines.build_daily_routine(&1, tag_map))
 
     acc ++ daily
-  end
-
-  defp parse_build_reflection_prompts(items, _tag_map) do
-    items
-    |> Enum.with_index(1)
-    |> Enum.map(fn {item, pos} ->
-      case item do
-        text when is_binary(text) ->
-          %ReflectionPrompt{position: pos, text: text, only_tags: [], except_tags: []}
-        %{"text" => text} = m ->
-          %ReflectionPrompt{position: pos, text: text,
-            only_tags: List.wrap(m["only"]), except_tags: List.wrap(m["except"])}
-      end
-    end)
   end
 
 end

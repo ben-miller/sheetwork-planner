@@ -18,7 +18,6 @@ defmodule SheetworkWeb.WeekSerializer do
   def load_week(%Date{} = start_date) do
     Repo.get_by!(Week, start_date: start_date)
     |> Repo.preload([
-      reflection_prompts: [],
       week_slot_containers: [:slot_track, tasks: :children],
       days: [
         :context_tags,
@@ -32,7 +31,6 @@ defmodule SheetworkWeb.WeekSerializer do
   def load_week_by_id(week_id) do
     Repo.get!(Week, week_id)
     |> Repo.preload([
-      reflection_prompts: [],
       week_slot_containers: [:slot_track, tasks: :children],
       days: [
         :context_tags,

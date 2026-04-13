@@ -8,7 +8,7 @@ defmodule Sheetwork.Scheduling.ResolvedDay do
   Resolved day: routines filtered by tags + sorted, slot tasks expanded,
   agenda items and slot order pre-computed.
   """
-  defstruct [:day, :tag_set, :routines, :agenda_items, :slot_order, :full_slot_order, :reflection_items, :hidden_gating_tags]
+  defstruct [:day, :tag_set, :routines, :agenda_items, :slot_order, :full_slot_order, :hidden_gating_tags]
 end
 
 defmodule Sheetwork.Scheduling do
@@ -40,7 +40,7 @@ defmodule Sheetwork.Scheduling do
   def resolve_week(%Week{} = week) do
     sorted_days = Enum.sort_by(week.days, & Date.to_erl(&1.date))
 
-    days = Enum.map(sorted_days, &resolve_day(&1, week.reflection_prompts || []))
+    days = Enum.map(sorted_days, &resolve_day/1)
 
     week_slots = Enum.sort_by(week.week_slot_containers || [], & &1.position)
 
@@ -62,9 +62,8 @@ defmodule Sheetwork.Scheduling do
   - Skips "Core Habits" routine
   - For each routine: filters tasks by tags + only_insert, expands :slot tasks
   - Pre-computes agenda_items and slot_order from pre-expansion raw tasks
-  - Filters reflection_prompts by day tags
   """
-  def resolve_day(%Day{} = day, reflection_prompts \\ []) do
+  def resolve_day(%Day{} = day) do
     applied_tags =
       ((day.insertion_containers |> Enum.flat_map(&source_tasks/1)) ++ source_tasks(day.day_tags_container))
       |> Enum.flat_map(& &1.applies)
@@ -135,11 +134,6 @@ defmodule Sheetwork.Scheduling do
         %{routine | tasks: tasks}
       end)
 
-    reflection_items =
-      reflection_prompts
-      |> Enum.filter(&matches_tags?(&1, day_tag_set))
-      |> Enum.map(& &1.text)
-
     # Tags that are active and gate template tasks, but none of those tasks made it
     # through tag filtering (e.g. because the parent routine requires an additional tag).
     all_gating_tags =
@@ -159,7 +153,6 @@ defmodule Sheetwork.Scheduling do
       agenda_items: agenda_items,
       slot_order: slot_order,
       full_slot_order: full_slot_order,
-      reflection_items: reflection_items,
       hidden_gating_tags: hidden_gating_tags
     }
   end
