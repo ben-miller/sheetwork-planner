@@ -1,0 +1,12 @@
+[project]
+  name = "sheetwork"
+  domain_suffix = "sheetwork.test"
+  [project.port_range]
+    min = 4100
+    max = 4199
+
+[server]
+  command = "mix phx.server"
+  setup = "mix setup"
+  [server.env]
+    PHX_SERVER = "true"
