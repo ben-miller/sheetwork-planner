@@ -23,7 +23,6 @@ import {
   createRoutine,
   fetchTemplate,
   fetchTemplateSnapshots,
-  type RoutineItem,
   type RoutineRow,
   repositionRoutine,
 } from "../api/template";
@@ -73,120 +72,47 @@ function isVisible(routine: RoutineRow, dayTags: string[]): boolean {
   return onlyOk && exceptOk;
 }
 
-// ── Item list rendering ────────────────────────────────────────────────────────
+// ── YAML source block with inline tag annotations ─────────────────────────────
 
-function itemVisible(item: RoutineItem, dayTags: string[]): boolean {
-  const only = item.only_tags ?? [];
-  const except = item.except_tags ?? [];
-  const onlyOk = only.length === 0 || only.every((t) => dayTags.includes(t));
-  const exceptOk = except.every((t) => !dayTags.includes(t));
-  return onlyOk && exceptOk;
-}
+const TAG_LINE_RE = /^(\s*(?:only|except)):([ \t]*(?:\[([^\]]*)\]|(.*\S)))\s*$/;
 
-function ItemLine({
-  item,
-  dayTags,
-  depth = 0,
-  filtered = false,
-}: {
-  item: RoutineItem;
-  dayTags: string[];
-  depth?: number;
-  filtered?: boolean;
-}) {
-  const bullet = depth === 0 ? "•" : "·";
-  const indent = depth > 0 ? depth * 12 : 0;
-  const visible = itemVisible(item, dayTags);
-
-  if (filtered && !visible) return null;
-  const only = item.only_tags ?? [];
-  const except = item.except_tags ?? [];
-
+function YamlBlock({ yaml, dayTags }: { yaml: string; dayTags: string[] }) {
+  const lines = yaml.split("\n");
   return (
-    <>
-      <div
-        className={`flex items-baseline gap-1 leading-tight transition-opacity ${visible ? "" : "opacity-30"}`}
-        style={{ paddingLeft: indent }}
-      >
-        <span className="shrink-0 text-base-content/30 text-xs">{bullet}</span>
-        <span className="flex-1 min-w-0">
-          {item.kind === "slot" ? (
-            <span
-              className={`font-libertinus text-xs${item.important ? " font-semibold" : ""}`}
-            >
-              [{item.slot_name}]
-            </span>
-          ) : item.kind === "separator" ? (
-            <span className="font-libertinus text-xs">---</span>
-          ) : (
-            <span
-              className={`font-libertinus text-xs${item.important ? " font-semibold" : ""}`}
-            >
-              {item.text ?? ""}
-            </span>
-          )}
-        </span>
-        {(() => {
-          const activeTags = visible
-            ? only.filter((t) => dayTags.includes(t)) // only tags present → confirming inclusion
-            : only.filter((t) => !dayTags.includes(t)); // only tags absent → causing exclusion
-          const activeExcept = except.filter((t) => dayTags.includes(t)); // except tags present → causing exclusion
-          if (activeTags.length === 0 && activeExcept.length === 0) return null;
-          return (
-            <span className="flex gap-0.5 shrink-0 flex-wrap justify-end">
-              {activeTags.map((t) => (
-                <span
-                  key={t}
-                  className="font-mono text-[9px] px-1 rounded bg-green-100 text-green-700"
-                >
-                  {t}
-                </span>
-              ))}
-              {activeExcept.map((t) => (
-                <span
-                  key={t}
-                  className="font-mono text-[9px] px-1 rounded bg-red-100 text-red-700"
-                >
-                  {t}
-                </span>
-              ))}
-            </span>
-          );
-        })()}
-      </div>
-      {item.children?.map((child, i) => (
-        <ItemLine
-          key={i}
-          item={child}
-          dayTags={dayTags}
-          depth={depth + 1}
-          filtered={filtered}
-        />
-      ))}
-    </>
-  );
-}
+    <div className="font-mono text-[10px] leading-relaxed px-2 pb-2 text-base-content/60">
+      {lines.map((line, i) => {
+        const m = line.match(TAG_LINE_RE);
+        if (!m) {
+          return <div key={i} className="whitespace-pre">{line || "\u200b"}</div>;
+        }
+        const isOnly = m[1].trimStart() === "only";
+        const prefix = m[1] + ":";   // e.g. "  only:"
+        const rest = m[2];            // e.g. " [special, weekday]"
+        const tags = (m[3] ?? m[4] ?? "")
+          .split(",").map((t) => t.trim()).filter(Boolean);
 
-// ── Routine item list (shared between draggable + core habits cards) ───────────
+        // Render `rest` with each tag name colored in-place
+        const parts: React.ReactNode[] = [];
+        let remaining = rest;
+        tags.forEach((tag, ti) => {
+          const idx = remaining.indexOf(tag);
+          if (idx === -1) return;
+          if (idx > 0) parts.push(remaining.slice(0, idx));
+          const active = dayTags.includes(tag);
+          const cls = isOnly
+            ? (active ? "text-green-600" : "text-red-500")
+            : (active ? "text-red-500" : "text-base-content/25");
+          parts.push(<span key={ti} className={cls}>{tag}</span>);
+          remaining = remaining.slice(idx + tag.length);
+        });
+        if (remaining) parts.push(remaining);
 
-function RoutineItems({
-  routine,
-  dayTags,
-}: {
-  routine: RoutineRow;
-  dayTags: string[];
-}) {
-  if (routine.items.length === 0) return null;
-  return (
-    <div className="px-2 pb-1.5 flex flex-col gap-0.5">
-      {routine.items.map((item, i) => (
-        <ItemLine
-          key={i}
-          item={item}
-          dayTags={dayTags}
-          filtered={false}
-        />
-      ))}
+        return (
+          <div key={i} className="whitespace-pre">
+            {prefix}{parts}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -377,10 +303,7 @@ export default function TemplatePage() {
                         draggable={false}
                         onClick={() => handleView(coreTask)}
                       >
-                        <RoutineItems
-                          routine={coreTask}
-                          dayTags={dayTags}
-                        />
+                        {coreTask.yaml && <YamlBlock yaml={coreTask.yaml} dayTags={dayTags} />}
                       </RoutineCard>
                     )}
                     {columnRoutines.map((routine) => {
@@ -392,10 +315,7 @@ export default function TemplatePage() {
                           draggable={false}
                           onClick={() => handleView(routine)}
                         >
-                          <RoutineItems
-                            routine={routine}
-                            dayTags={dayTags}
-                            />
+                          {routine.yaml && <YamlBlock yaml={routine.yaml} dayTags={dayTags} />}
                         </RoutineCard>
                       );
                     })}
@@ -409,10 +329,7 @@ export default function TemplatePage() {
                         draggable={false}
                         onClick={() => handleEdit(coreTask)}
                       >
-                        <RoutineItems
-                          routine={coreTask}
-                          dayTags={dayTags}
-                        />
+                        {coreTask.yaml && <YamlBlock yaml={coreTask.yaml} dayTags={dayTags} />}
                       </RoutineCard>
                     )}
                     <SortableContext
@@ -428,10 +345,7 @@ export default function TemplatePage() {
                             visible={isVisible(routine, dayTags)}
                             onClick={() => handleEdit(routine)}
                           >
-                            <RoutineItems
-                              routine={routine}
-                              dayTags={dayTags}
-                                />
+                            {routine.yaml && <YamlBlock yaml={routine.yaml} dayTags={dayTags} />}
                           </SortableRoutineCard>
                         );
                       })}
