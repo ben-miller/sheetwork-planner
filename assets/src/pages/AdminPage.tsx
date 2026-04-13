@@ -670,7 +670,7 @@ export default function AdminPage() {
                     }}
                     className="checkbox checkbox-sm"
                   />
-                  <span className="text-sm">Show Worksheet tab</span>
+                  <span className="text-sm">Show Document tab</span>
                 </label>
                 <label className="flex items-center gap-3 cursor-pointer select-none">
                   <input
@@ -753,7 +753,7 @@ export default function AdminPage() {
                     }}
                     className="checkbox checkbox-sm"
                   />
-                  <span className="text-sm">Show Dense tab</span>
+                  <span className="text-sm">Show Planner tab</span>
                 </label>
                 <label className="flex items-center gap-3 cursor-pointer select-none">
                   <input

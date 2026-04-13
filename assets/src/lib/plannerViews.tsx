@@ -213,7 +213,7 @@ export const PLANNER_VIEWS: PlannerView[] = [
   },
   {
     id: "dense",
-    label: "Dense",
+    label: "Planner",
     getLayoutProps: (windowStart) => {
       const end = windowEnd(windowStart, 7);
       return {

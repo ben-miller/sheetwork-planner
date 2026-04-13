@@ -63,7 +63,7 @@ export default function App() {
           {/* Week view + sub-tabs */}
           <Route path="/planner/week/:year/:month/:day" element={<PlannerRoute />} />
           <Route path="/planner/week/:year/:month/:day/agenda" element={<AgendaPage />} />
-          <Route path="/planner/week/:year/:month/:day/worksheet" element={<WeekWorksheetPage />} />
+          <Route path="/planner/week/:year/:month/:day/document" element={<WeekWorksheetPage />} />
           <Route path="/planner/week/:year/:month/:day/template" element={<TemplatePage />} />
           <Route path="/planner/week/:year/:month/:day/admin" element={<AdminPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

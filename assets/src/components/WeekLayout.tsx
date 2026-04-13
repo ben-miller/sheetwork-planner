@@ -12,7 +12,7 @@ interface Props {
   disableNav?: boolean;
 }
 
-const SUBTABS = new Set(["agenda", "worksheet", "template", "admin"]);
+const SUBTABS = new Set(["agenda", "document", "template", "admin"]);
 
 function formatWeekRange(start: string, end: string): string {
   const s = new Date(start + "T00:00:00");
@@ -49,7 +49,7 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
   const show7DaysTab = appSettings["show_7days_tab"] === "true";
   const show5DaysTab = appSettings["show_5days_tab"] === "true";
   const showAgendaTab = appSettings["show_agenda_tab"] === "true";
-  const showWorksheetTab = appSettings["show_worksheet_tab"] === "true";
+  const showDocumentTab = appSettings["show_worksheet_tab"] === "true";
   const showStructureTab = appSettings["show_structure_tab"] === "true";
   const weekStartDay = appSettings["week_start_day"] ?? "monday";
   const cutoffHour = parseInt(appSettings["day_cutoff_hour"] ?? "3", 10);
@@ -145,7 +145,7 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
             )}
             {showDenseTab && (
               <Link to={`/planner/dense/${ymdFromIso(logicalTodayIso(cutoffHour))}`} className={viewTabClass("dense")}>
-                Dense
+                Planner
               </Link>
             )}
             {show7DaysTab && (
@@ -163,9 +163,9 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
                 Agenda
               </Link>
             )}
-            {showWorksheetTab && (
-              <Link to={`/planner/week/${wk}/worksheet`} className={tabClass("worksheet")}>
-                Worksheet
+            {showDocumentTab && (
+              <Link to={`/planner/week/${wk}/document`} className={tabClass("document")}>
+                Document
               </Link>
             )}
             {showStructureTab && (
