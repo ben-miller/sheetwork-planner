@@ -1,8 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, X } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
-import { isoFromYMD } from "../lib/dateNav";
 import {
   deleteSlotTrack,
   fetchAllTags,
@@ -454,8 +452,6 @@ function StructurePanel() {
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function AdminPage() {
-  const { year, month, day } = useParams<{ year: string; month: string; day: string }>();
-  const startDate = isoFromYMD(year!, month!, day!);
   const qc = useQueryClient();
 
   // ── Global queries ──────────────────────────────────────────────────────────
@@ -498,7 +494,7 @@ export default function AdminPage() {
   );
 
   return (
-    <WeekLayout disableNav>
+    <WeekLayout>
       <div className="h-full overflow-y-auto">
         <div className="min-h-full grid grid-cols-[3fr_3fr_1fr] divide-x divide-base-300">
           {/* ── Left: Defaults ───────────────────────────────────────── */}

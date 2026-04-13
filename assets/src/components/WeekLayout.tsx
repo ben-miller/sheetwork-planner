@@ -71,7 +71,7 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
     prevUrl = `/planner/week/${ymdFromIso(addDays(isoDate, -7))}${subTabSuffix}`;
     nextUrl = `/planner/week/${ymdFromIso(addDays(isoDate, 7))}${subTabSuffix}`;
     defaultTitle = formatWeekRange(isoDate, addDays(isoDate, 6));
-    titleUrl = `/planner/week/${ymdFromIso(todayWeekStart)}`;
+    titleUrl = `/planner/week/${ymdFromIso(todayWeekStart)}${subTabSuffix}`;
   } else {
     const n = viewSegment === "5days" ? 5 : 7;
     prevUrl = `/planner/${viewSegment}/${ymdFromIso(addDays(isoDate, -n))}`;
@@ -158,7 +158,6 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
                 5 Days
               </Link>
             )}
-
             {showAgendaTab && (
               <Link to={`/planner/week/${wk}/agenda`} className={tabClass("agenda")}>
                 Agenda
