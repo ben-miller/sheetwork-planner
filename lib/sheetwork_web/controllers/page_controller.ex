@@ -5,6 +5,16 @@ defmodule SheetworkWeb.PageController do
     redirect(conn, to: ~p"/admin/inspect")
   end
 
+  # Public landing page — served to unauthenticated visitors at "/".
+  # Authenticated users are handed straight to the SPA.
+  def index(conn, _params) do
+    if conn.assigns[:current_scope] do
+      spa(conn, %{})
+    else
+      render(conn, :landing)
+    end
+  end
+
   def spa(conn, _params) do
     index_path = Application.app_dir(:sheetwork, "priv/static/app/index.html")
 

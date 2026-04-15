@@ -1,0 +1,273 @@
+<%!-- Landing page for Sheetwork — shown to unauthenticated visitors --%>
+
+<%!-- Hero -----------------------------------------------------------------%>
+<section class="relative overflow-hidden bg-base-100">
+  <div class="mx-auto max-w-6xl px-6 pt-16 pb-20 lg:pt-28 lg:pb-32">
+    <div class="text-center">
+      <div class="inline-flex items-center gap-2 rounded-full border border-base-300 bg-base-200 px-4 py-1.5 text-sm font-medium mb-8">
+        <span class="size-2 rounded-full bg-success animate-pulse"></span>
+        Weekly planning, automated
+      </div>
+
+      <h1 class="text-4xl font-bold tracking-tight lg:text-6xl text-balance leading-tight">
+        Turn your routines into<br />
+        <span class="text-primary">beautiful weekly worksheets</span>
+      </h1>
+
+      <p class="mt-6 text-lg text-base-content/70 max-w-2xl mx-auto text-balance">
+        Sheetwork takes your recurring tasks and routines and generates
+        polished, print-ready PDF planning sheets — every week, automatically.
+        Plan smarter. Print once. Get things done.
+      </p>
+
+      <div class="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
+        <a href={~p"/users/register"} class="btn btn-primary btn-lg px-8">
+          Start planning — it's free
+          <span aria-hidden="true">→</span>
+        </a>
+        <a href={~p"/users/log-in"} class="btn btn-ghost btn-lg">
+          Sign in
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <%!-- Decorative grid background --%>
+  <div class="absolute inset-0 -z-10 [mask-image:radial-gradient(ellipse_at_center,transparent_20%,black)]">
+    <div class="absolute inset-0 bg-[size:32px_32px] bg-[linear-gradient(to_right,theme(colors.base-300)_1px,transparent_1px),linear-gradient(to_bottom,theme(colors.base-300)_1px,transparent_1px)] opacity-40"></div>
+  </div>
+</section>
+
+<%!-- Features strip --------------------------------------------------------%>
+<section class="bg-base-200 border-y border-base-300">
+  <div class="mx-auto max-w-6xl px-6 py-16">
+    <div class="grid grid-cols-1 gap-10 sm:grid-cols-3">
+
+      <div class="flex flex-col items-start gap-3">
+        <div class="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary text-xl">
+          📋
+        </div>
+        <h3 class="font-semibold text-lg">Routine Templates</h3>
+        <p class="text-base-content/70 text-sm leading-relaxed">
+          Define your routines once. Every new week inherits your template automatically —
+          morning habits, recurring tasks, and slot-based blocks all carried forward.
+        </p>
+      </div>
+
+      <div class="flex flex-col items-start gap-3">
+        <div class="flex size-10 items-center justify-center rounded-lg bg-secondary/10 text-secondary text-xl">
+          🗂️
+        </div>
+        <h3 class="font-semibold text-lg">Slot Tracks</h3>
+        <p class="text-base-content/70 text-sm leading-relaxed">
+          Organize your week into named slots — morning focus blocks, errand windows,
+          weekly projects — and let Sheetwork place tasks intelligently.
+        </p>
+      </div>
+
+      <div class="flex flex-col items-start gap-3">
+        <div class="flex size-10 items-center justify-center rounded-lg bg-accent/10 text-accent text-xl">
+          📄
+        </div>
+        <h3 class="font-semibold text-lg">PDF Export</h3>
+        <p class="text-base-content/70 text-sm leading-relaxed">
+          Generate beautiful, print-ready PDF worksheets for your week in one click.
+          Typeset with precision. Looks great on paper and on screen.
+        </p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<%!-- How it works ----------------------------------------------------------%>
+<section class="bg-base-100">
+  <div class="mx-auto max-w-6xl px-6 py-20">
+    <div class="text-center mb-14">
+      <h2 class="text-3xl font-bold tracking-tight">How it works</h2>
+      <p class="mt-4 text-base-content/70 max-w-xl mx-auto">
+        From setup to printed plan in three steps.
+      </p>
+    </div>
+
+    <div class="relative">
+      <%!-- Connecting line (desktop) --%>
+      <div class="hidden lg:block absolute top-8 left-1/6 right-1/6 h-px bg-base-300"></div>
+
+      <div class="grid grid-cols-1 gap-12 lg:grid-cols-3">
+
+        <div class="relative flex flex-col items-center text-center gap-4">
+          <div class="flex size-16 items-center justify-center rounded-full bg-primary text-primary-content font-bold text-xl z-10">
+            1
+          </div>
+          <h3 class="font-semibold text-lg">Set up your template</h3>
+          <p class="text-base-content/70 text-sm leading-relaxed max-w-xs">
+            Add your routines, recurring tasks, and time slots. Group them by morning,
+            afternoon, or any context that makes sense for your life.
+          </p>
+        </div>
+
+        <div class="relative flex flex-col items-center text-center gap-4">
+          <div class="flex size-16 items-center justify-center rounded-full bg-primary text-primary-content font-bold text-xl z-10">
+            2
+          </div>
+          <h3 class="font-semibold text-lg">Plan your week</h3>
+          <p class="text-base-content/70 text-sm leading-relaxed max-w-xs">
+            Each week, your template pre-populates. Add specific tasks, appointments,
+            and notes — drag to reorder, tag by context, and slot in ad-hoc items.
+          </p>
+        </div>
+
+        <div class="relative flex flex-col items-center text-center gap-4">
+          <div class="flex size-16 items-center justify-center rounded-full bg-primary text-primary-content font-bold text-xl z-10">
+            3
+          </div>
+          <h3 class="font-semibold text-lg">Print your sheet</h3>
+          <p class="text-base-content/70 text-sm leading-relaxed max-w-xs">
+            Hit export. Sheetwork generates a polished PDF worksheet ready to print.
+            Take it analog — or keep it open on a second monitor.
+          </p>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<%!-- Testimonials ----------------------------------------------------------%>
+<section class="bg-base-200 border-y border-base-300">
+  <div class="mx-auto max-w-6xl px-6 py-20">
+    <div class="text-center mb-14">
+      <h2 class="text-3xl font-bold tracking-tight">What our planners say</h2>
+      <p class="mt-4 text-base-content/70">
+        From city halls to FBI field offices, serious planners trust Sheetwork.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+
+      <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body gap-4">
+          <p class="text-sm leading-relaxed text-base-content/80 italic">
+            "I used to maintain seventeen color-coded binders. Now I maintain seventeen
+            color-coded binders AND have beautiful printed sheets for each week.
+            Sheetwork is the greatest thing to happen to Pawnee since the Harvest Festival."
+          </p>
+          <div class="flex items-center gap-3 mt-auto pt-2 border-t border-base-200">
+            <div class="avatar placeholder">
+              <div class="bg-primary text-primary-content rounded-full size-9">
+                <span class="text-sm font-bold">LK</span>
+              </div>
+            </div>
+            <div>
+              <p class="font-semibold text-sm">Leslie Knope</p>
+              <p class="text-xs text-base-content/60">Director of Parks &amp; Recreation</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body gap-4">
+          <p class="text-sm leading-relaxed text-base-content/80 italic">
+            "I cross-referenced Sheetwork against Hogwarts: A History's chapter on
+            time management and it compares favorably. My N.E.W.T. revision schedule
+            has never been more optimized. Ron still refuses to use it properly."
+          </p>
+          <div class="flex items-center gap-3 mt-auto pt-2 border-t border-base-200">
+            <div class="avatar placeholder">
+              <div class="bg-secondary text-secondary-content rounded-full size-9">
+                <span class="text-sm font-bold">HG</span>
+              </div>
+            </div>
+            <div>
+              <p class="font-semibold text-sm">Hermione Granger</p>
+              <p class="text-xs text-base-content/60">Head Girl, Hogwarts School</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body gap-4">
+          <p class="text-sm leading-relaxed text-base-content/80 italic">
+            "I approached Sheetwork with the same rigorous skepticism I apply to all
+            unverified phenomena. After six weeks of double-blind self-study, I
+            conclude the productivity gains are real. The autopsy backlog is down 23%."
+          </p>
+          <div class="flex items-center gap-3 mt-auto pt-2 border-t border-base-200">
+            <div class="avatar placeholder">
+              <div class="bg-accent text-accent-content rounded-full size-9">
+                <span class="text-sm font-bold">DS</span>
+              </div>
+            </div>
+            <div>
+              <p class="font-semibold text-sm">Dana Scully, M.D.</p>
+              <p class="text-xs text-base-content/60">Special Agent, FBI</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body gap-4">
+          <p class="text-sm leading-relaxed text-base-content/80 italic">
+            "JARVIS wanted to handle my scheduling. I told him to stick to the
+            suit diagnostics. Sheetwork handles the weekly planning. It's the only
+            productivity app I've used that I didn't immediately want to redesign."
+          </p>
+          <div class="flex items-center gap-3 mt-auto pt-2 border-t border-base-200">
+            <div class="avatar placeholder">
+              <div class="bg-warning text-warning-content rounded-full size-9">
+                <span class="text-sm font-bold">TS</span>
+              </div>
+            </div>
+            <div>
+              <p class="font-semibold text-sm">Tony Stark</p>
+              <p class="text-xs text-base-content/60">CEO, Stark Industries</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<%!-- Final CTA -------------------------------------------------------------%>
+<section class="bg-primary text-primary-content">
+  <div class="mx-auto max-w-4xl px-6 py-20 text-center">
+    <h2 class="text-3xl font-bold tracking-tight">
+      Ready to plan your best week?
+    </h2>
+    <p class="mt-4 text-primary-content/80 text-lg max-w-xl mx-auto">
+      Join planners who've traded productivity chaos for beautiful,
+      structured weekly worksheets. Free to start — no credit card needed.
+    </p>
+    <div class="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
+      <a href={~p"/users/register"} class="btn btn-lg bg-primary-content text-primary hover:bg-primary-content/90 px-8">
+        Create your account
+        <span aria-hidden="true">→</span>
+      </a>
+      <a href={~p"/users/log-in"} class="btn btn-ghost btn-lg text-primary-content border-primary-content/30 hover:bg-primary-content/10">
+        Already have an account?
+      </a>
+    </div>
+  </div>
+</section>
+
+<%!-- Footer ----------------------------------------------------------------%>
+<footer class="bg-base-200 border-t border-base-300">
+  <div class="mx-auto max-w-6xl px-6 py-10">
+    <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-lg tracking-tight">Sheetwork</span>
+        <span class="text-base-content/40 text-sm">— weekly planning, automated</span>
+      </div>
+      <div class="flex items-center gap-6 text-sm text-base-content/60">
+        <a href={~p"/users/log-in"} class="hover:text-base-content transition-colors">Sign in</a>
+        <a href={~p"/users/register"} class="hover:text-base-content transition-colors">Register</a>
+      </div>
+    </div>
+  </div>
+</footer>
