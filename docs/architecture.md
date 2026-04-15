@@ -92,10 +92,18 @@ container type. Each container is owned by exactly one source entity.
 - `only_insert`: show only when the named insertion slot is non-empty
 - Flags: `important`, `appointment`, `core_task`, `highlight`, `hide_when_empty`
 
-**`routine_template`** — a single global record whose container holds root `Task`
+**`routine_template`** — a single record per user whose container holds root `Task`
 rows (each is a routine, `kind: :routine` or `:hint_block`) with nested children
-(the checklist items). Edited via the template tab in the web UI (YAML editor
-per routine). Reordered via drag-and-drop (`TaskMover`).
+(the checklist items). This is **the weekly structure** — it defines which routines
+and slot insertions appear in every day's planner view.
+
+Two places in the UI expose the weekly structure:
+- **Admin Settings → Structure panel** (`AdminPage` → `RoutineStructureList`): flat
+  list of routine cards, drag-to-reorder, click to open the YAML editor.
+- **Structure tab** (`/planner/week/:date/template`, `TemplatePage`): same data, full-page view.
+
+Both call `GET /api/template` (`TemplateRoutineController.index`). If that endpoint
+crashes (e.g. a bad task kind in the template), both views silently appear empty.
 
 **Routine kinds and valid children:**
 
@@ -362,3 +370,27 @@ for MessagePack if performance becomes a concern.
 **Why sort by `order_key` (string) rather than an integer position?**
 Lexicographic string ordering allows inserting items between existing ones without
 renumbering the whole list — important for drag-and-drop reordering in the planner UI.
+
+## Database Backups
+
+Automated dumps are written to `~/backups/sheetwork/` every 2 hours as
+`sheetwork_YYYYMMDD_HHMM.dump` (pg_dump custom format).
+
+To restore data from a backup without wiping the current DB, load it into a
+temporary database and pull what you need from there:
+
+```bash
+# Load into a temp DB
+createdb sheetwork_restore
+pg_restore -d sheetwork_restore --no-privileges --no-owner ~/backups/sheetwork/<file>.dump
+
+# Inspect / extract selectively
+psql sheetwork_restore -c "SELECT ..."
+
+# Clean up
+dropdb sheetwork_restore
+```
+
+`dblink` (enabled in `sheetwork_dev`) lets you INSERT directly from the restore
+DB into the live DB within a PL/pgSQL block if you need to migrate specific rows
+without touching the rest of the schema.
