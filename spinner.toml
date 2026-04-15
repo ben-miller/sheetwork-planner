@@ -10,3 +10,4 @@
   setup = "mix setup"
   [server.env]
     PHX_SERVER = "true"
+    PHX_HOST = "{branch-slug}.sheetwork.test"
