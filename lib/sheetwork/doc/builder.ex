@@ -93,13 +93,16 @@ defmodule Sheetwork.Doc.Builder do
   @doc """
   Build a Doc containing only the day pages for dates in [start_date, end_date].
   No title page is rendered (show_title_page: false).
-  Loads all weeks that overlap the range from the DB.
+  Loads all weeks that overlap the range from the DB, scoped to user_id.
   """
-  def from_date_range(%Date{} = start_date, %Date{} = end_date) do
+  def from_date_range(%Date{} = start_date, %Date{} = end_date, user_id \\ nil) do
     import Ecto.Query
 
+    base_query = from w in Week, where: w.start_date <= ^end_date and w.end_date >= ^start_date
+    range_query = if user_id, do: where(base_query, [w], w.user_id == ^user_id), else: base_query
+
     weeks =
-      Repo.all(from w in Week, where: w.start_date <= ^end_date and w.end_date >= ^start_date)
+      Repo.all(range_query)
       |> Repo.preload([
         week_slot_containers: [:slot_track, tasks: :children],
         days: [
@@ -385,14 +388,15 @@ defmodule Sheetwork.Doc.Builder do
     if missing_dates == [] do
       week
     else
+      user_id = week.user_id
       default_day_tags = Repo.all(DefaultDayTag) |> Enum.group_by(& &1.day_of_week, & &1.tag_name)
-      default_layout = case Repo.get_by(AppSetting, key: "default_layout") do
+      default_layout = case Repo.one(from s in AppSetting, where: s.key == "default_layout" and s.user_id == ^user_id) do
         %AppSetting{value: v} when v in ["pinned", "crammed"] -> v
         _ -> nil
       end
       all_tag_names = Map.values(default_day_tags) |> List.flatten() |> Enum.uniq()
       tag_registry = Repo.all(from t in ContextTag, where: t.name in ^all_tag_names) |> Map.new(&{&1.name, &1})
-      day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day")
+      day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day" and st.user_id == ^user_id)
 
       virtual_days = Enum.map(missing_dates, fn date ->
         dow = Date.day_of_week(date)
@@ -457,8 +461,9 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   defp normalize_week_with_dates(week) do
+    user_id = week.user_id
     {days, _cache} = Enum.map_reduce(week.days, %{}, fn day, cache ->
-      {template, new_cache} = cached_load_for_date(day.date, cache)
+      {template, new_cache} = cached_load_for_date(user_id, day.date, cache)
       insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
       normalized = %{day | schedule: %{routines: template}, insertion_containers: insertion_containers}
       {normalized, new_cache}
@@ -469,11 +474,11 @@ defmodule Sheetwork.Doc.Builder do
     %{week | days: days, week_slot_containers: week_slot_containers}
   end
 
-  defp cached_load_for_date(date, cache) do
+  defp cached_load_for_date(user_id, date, cache) do
     case Map.fetch(cache, date) do
       {:ok, routines} -> {routines, cache}
       :error ->
-        routines = TemplateRoutines.load_for_date(date)
+        routines = TemplateRoutines.load_for_date(user_id, date)
         {routines, Map.put(cache, date, routines)}
     end
   end

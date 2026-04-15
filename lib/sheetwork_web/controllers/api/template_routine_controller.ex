@@ -14,7 +14,9 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   # GET /api/template
   # Returns all root routine tasks with yaml blob + item preview.
   def index(conn, _params) do
-    case load_template() do
+    user_id = conn.assigns.current_scope.user.id
+
+    case load_template(user_id) do
       nil ->
         json(conn, %{routines: [], core_task: nil})
 
@@ -28,46 +30,45 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   # POST /api/template/routines
   # Payload: %{"name" => "..."}
   def create(conn, %{"name" => name}) when is_binary(name) and name != "" do
-    case Repo.one(RoutineTemplate) do
-      nil ->
-        conn |> put_status(422) |> json(%{error: "No template configured"})
+    user_id = conn.assigns.current_scope.user.id
+    template = TemplateRoutines.get_or_create_template(user_id)
 
-      template ->
-        max_key =
-          Repo.one(
-            from t in Task,
-            where: t.container_id == ^template.container_id and is_nil(t.parent_id),
-            select: max(t.order_key)
-          ) || "0"
+    max_key =
+      Repo.one(
+        from t in Task,
+        where: t.container_id == ^template.container_id and is_nil(t.parent_id),
+        select: max(t.order_key)
+      ) || "0"
 
-        order_key = next_order_key(max_key)
+    order_key = next_order_key(max_key)
 
-        {:ok, task} =
-          %Task{}
-          |> Ecto.Changeset.change(
-            text: name,
-            kind: :routine,
-            container_id: template.container_id,
-            order_key: order_key,
-            only_tags: [],
-            except_tags: []
-          )
-          |> Repo.insert()
+    {:ok, task} =
+      %Task{}
+      |> Ecto.Changeset.change(
+        text: name,
+        kind: :routine,
+        container_id: template.container_id,
+        order_key: order_key,
+        only_tags: [],
+        except_tags: []
+      )
+      |> Repo.insert()
 
-        task = Repo.preload(task, [children: [:slot_track, children: :slot_track]], force: true)
-        Snapshots.upsert_today_snapshot()
-        Sheetwork.PdfWorker.rerender_and_notify()
-        broadcast_template_changed()
-        conn |> put_status(201) |> json(serialize_routine(task, template.container_id))
-    end
+    task = Repo.preload(task, [children: [:slot_track, children: :slot_track]], force: true)
+    Snapshots.upsert_today_snapshot(user_id)
+    Sheetwork.PdfWorker.rerender_and_notify(user_id)
+    broadcast_template_changed()
+    conn |> put_status(201) |> json(serialize_routine(task, template.container_id))
   end
 
   # DELETE /api/template/routines/:id
   def delete(conn, %{"id" => id_str}) do
-    with {:ok, task} <- fetch_template_task(id_str),
+    user_id = conn.assigns.current_scope.user.id
+
+    with {:ok, task} <- fetch_template_task(user_id, id_str),
          {:ok, _} <- delete_routine_task(task) do
-      Snapshots.upsert_today_snapshot()
-      Sheetwork.PdfWorker.rerender_and_notify()
+      Snapshots.upsert_today_snapshot(user_id)
+      Sheetwork.PdfWorker.rerender_and_notify(user_id)
       broadcast_template_changed()
       json(conn, %{ok: true})
     else
@@ -82,16 +83,18 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   # PUT /api/template/routines/:id
   # Payload: %{"yaml" => "..."}
   def update(conn, %{"id" => id_str, "yaml" => yaml}) do
-    with {:ok, task} <- fetch_template_task(id_str),
+    user_id = conn.assigns.current_scope.user.id
+
+    with {:ok, task} <- fetch_template_task(user_id, id_str),
          {:ok, map} <- YamlCodec.parse(yaml),
          :ok <- validate_structure(map),
-         :ok <- validate_slot_names(map),
+         :ok <- validate_slot_names(map, user_id),
          routine <- TemplateRoutines.build_daily_routine(normalize_routine_map(map), %{}),
-         {:ok, updated_task} <- apply_routine_update(task, routine) do
+         {:ok, updated_task} <- apply_routine_update(task, routine, user_id) do
       updated_task = Repo.preload(updated_task, [children: [:slot_track, children: :slot_track]], force: true)
       container_id = updated_task.container_id
-      Snapshots.upsert_today_snapshot()
-      Sheetwork.PdfWorker.rerender_and_notify()
+      Snapshots.upsert_today_snapshot(user_id)
+      Sheetwork.PdfWorker.rerender_and_notify(user_id)
       broadcast_template_changed()
       serialized =
         if updated_task.kind == :core_habits do
@@ -119,14 +122,14 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
 
   # PUT /api/template/routines/:id/position
   # Payload: %{"position" => int}
-  # `position` is 1-based among the *visible* routines (Core Habits excluded).
-  # We translate it to an absolute position before calling move_and_reorder.
   def reposition(conn, %{"id" => id_str, "position" => position}) when is_integer(position) do
-    with {:ok, task} <- fetch_template_task(id_str) do
+    user_id = conn.assigns.current_scope.user.id
+
+    with {:ok, task} <- fetch_template_task(user_id, id_str) do
       abs_position = visible_to_absolute_position(task, position)
       with {:ok, _} <- TaskMover.move_and_reorder(task, task.container_id, abs_position) do
-        Snapshots.upsert_today_snapshot()
-        Sheetwork.PdfWorker.rerender_and_notify()
+        Snapshots.upsert_today_snapshot(user_id)
+        Sheetwork.PdfWorker.rerender_and_notify(user_id)
         broadcast_template_changed()
         json(conn, %{ok: true})
       else
@@ -147,8 +150,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     end
   end
 
-  # Translate a 1-based visible position (Core Habits excluded) to a
-  # 1-based absolute position among all root tasks (as used by move_and_reorder).
   defp visible_to_absolute_position(%Task{id: task_id, container_id: container_id}, visible_pos) do
     others =
       Repo.all(
@@ -158,7 +159,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
           select: %{kind: t.kind}
       )
 
-    # Build a list of 1-based absolute positions for each visible (non-core_habits) task in others.
     visible_abs_positions =
       others
       |> Enum.with_index(1)
@@ -166,17 +166,19 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       |> Enum.map(fn {_, abs} -> abs end)
 
     case Enum.at(visible_abs_positions, visible_pos - 1) do
-      nil -> length(others) + 1  # beyond end — append after all others
+      nil -> length(others) + 1
       abs -> abs
     end
   end
 
   # GET /api/template/snapshots?dates[]=2026-03-18&dates[]=2026-03-19
   def snapshots(conn, %{"dates" => dates}) when is_list(dates) do
+    user_id = conn.assigns.current_scope.user.id
+
     result = Map.new(dates, fn date_str ->
       date = Date.from_iso8601!(date_str)
       routines =
-        TemplateRoutines.load_for_date(date)
+        TemplateRoutines.load_for_date(user_id, date)
         |> Enum.reject(&(&1.kind == :core_habits))
       serialized = Enum.map(routines, &serialize_routine_from_struct/1)
       {date_str, serialized}
@@ -197,8 +199,8 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     conn |> put_status(500) |> json(%{error: "Internal error"})
   end
 
-  defp load_template do
-    case Repo.one(RoutineTemplate) do
+  defp load_template(user_id) do
+    case Repo.get_by(RoutineTemplate, user_id: user_id) do
       nil ->
         nil
 
@@ -221,7 +223,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     end
   end
 
-  defp fetch_template_task(id_str) do
+  defp fetch_template_task(user_id, id_str) do
     id = String.to_integer(id_str)
 
     case Repo.get(Task, id) do
@@ -229,7 +231,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         {:error, :not_found}
 
       task ->
-        case Repo.one(RoutineTemplate) do
+        case Repo.get_by(RoutineTemplate, user_id: user_id) do
           nil ->
             {:error, :not_in_template}
 
@@ -243,9 +245,8 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     end
   end
 
-  defp apply_routine_update(%Task{} = task, routine) do
+  defp apply_routine_update(%Task{} = task, routine, user_id) do
     Repo.transaction(fn ->
-      # Delete grandchildren first, then children
       child_ids =
         Repo.all(from t in Task, where: t.parent_id == ^task.id, select: t.id)
 
@@ -260,10 +261,8 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         Repo.delete_all(from t in Task, where: t.id in ^child_ids)
       end
 
-      # Determine new kind from the parsed routine
       kind = routine.kind
 
-      # Update root task
       {:ok, updated} =
         task
         |> Ecto.Changeset.change(
@@ -277,9 +276,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
         )
         |> Repo.update()
 
-      # Insert new children — persist_tasks auto-upserts slot_tracks and creates
-      # insertion containers for all existing days when new slot names appear.
-      TemplateRoutines.persist_tasks(routine.tasks, task.container_id, task.id)
+      TemplateRoutines.persist_tasks(routine.tasks, task.container_id, task.id, user_id)
 
       updated
     end)
@@ -330,14 +327,12 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     end)
   end
 
-  # hint items
   defp validate_item(item, :hint_item) when is_binary(item), do: :ok
   defp validate_item(%{"text" => _} = item, :hint_item),
     do: check_unknown_keys(item, @hint_keys, "hint")
   defp validate_item(item, :hint_item) when is_map(item),
     do: {:error, "unknown hint shape — valid keys are: #{Enum.join(@hint_keys, ", ")}. Got: #{Enum.join(Map.keys(item), ", ")}"}
 
-  # routine items
   defp validate_item(item, :routine_item) when is_binary(item), do: :ok
 
   defp validate_item(%{"insert" => _} = item, :routine_item),
@@ -365,13 +360,14 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     end
   end
 
-  defp validate_slot_names(map) do
+  defp validate_slot_names(map, user_id) do
     slot_names = collect_insert_names(map) |> Enum.uniq()
 
     case slot_names do
       [] -> :ok
       names ->
-        registered = Repo.all(from st in SlotTrack, where: st.name in ^names, select: st.name)
+        registered = Repo.all(from st in SlotTrack,
+          where: st.name in ^names and st.user_id == ^user_id, select: st.name)
         unknown = names -- registered
         if unknown == [] do
           :ok
@@ -381,7 +377,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     end
   end
 
-  # Recursively collect all insert: names from a parsed routine map.
   defp collect_insert_names(map) when is_map(map) do
     items = List.wrap(map["items"] || map["hints"] || [])
     Enum.flat_map(items, &collect_insert_names_from_item/1)
@@ -396,9 +391,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   end
   defp collect_insert_names_from_item(_), do: []
 
-  # When the YAML uses the core_habits: list format, normalize it to the
-  # standard routine map so build_daily_routine can process it unchanged.
-  # Increment the last order_key to append after all existing roots.
   defp delete_routine_task(%Task{} = task) do
     Repo.transaction(fn ->
       child_ids = Repo.all(from t in Task, where: t.parent_id == ^task.id, select: t.id)
@@ -483,12 +475,9 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     if children == [], do: base, else: Map.put(base, :children, children)
   end
 
-  # Serialize a %Routine{} struct (from snapshot deserialization or live template load).
-  # This is distinct from serialize_routine/2 which takes a %Task{} with preloaded children.
   defp serialize_routine_from_struct(%Sheetwork.Schema.Routine{} = routine) do
     tasks = (routine.tasks || []) |> Enum.sort_by(& &1.order_key)
 
-    # Synthesize a %Task{} so YamlCodec.serialize/1 can produce the YAML blob.
     fake_task = %Task{
       text: routine.name,
       kind: routine.kind,

@@ -1,16 +1,22 @@
 defmodule Sheetwork.SlotTracks do
   @moduledoc """
-  Helpers for managing SlotTrack insertion containers across all days.
+  Helpers for managing SlotTrack insertion containers across a user's days.
   """
 
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{Container, Day}
+  alias Sheetwork.Schema.{Container, Day, Week}
 
-  @doc "Ensure every existing day has an insertion container for the given slot track, creating any that are missing."
-  def ensure_insertion_containers_for_track(slot_track_id) do
-    all_day_ids = Repo.all(from d in Day, select: d.id)
+  @doc "Ensure every existing day belonging to `user_id` has an insertion container for the given slot track, creating any that are missing."
+  def ensure_insertion_containers_for_track(user_id, slot_track_id) do
+    all_day_ids =
+      Repo.all(
+        from d in Day,
+          join: w in Week, on: d.week_id == w.id,
+          where: w.user_id == ^user_id,
+          select: d.id
+      )
 
     existing_day_ids =
       Repo.all(

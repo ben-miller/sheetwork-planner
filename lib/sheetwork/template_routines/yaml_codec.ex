@@ -113,6 +113,10 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
     base
   end
 
+  defp encode_item(%Task{kind: :hint} = task, indent) do
+    ["#{indent}- #{encode_scalar(task.text)}"]
+  end
+
   defp encode_item(%Task{kind: :item} = task, indent) do
     children = safe_children(task.children) |> Enum.sort_by(& &1.order_key)
     flags = item_flags(task)

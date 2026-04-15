@@ -1,11 +1,15 @@
 defmodule SheetworkWeb.Api.ConfigControllerTest do
   use SheetworkWeb.ConnCase, async: false
 
+  import Ecto.Query
+
   alias Sheetwork.Repo
   alias Sheetwork.Schema.{SlotTrack, SchedulingTarget, AppSetting, Task, Container}
 
-  defp insert_track!(attrs) do
-    Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", offers: []}, attrs)))
+  setup :register_and_log_in_user
+
+  defp insert_track!(attrs, user_id) do
+    Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", offers: [], user_id: user_id}, attrs)))
   end
 
   defp insert_target!(attrs) do
@@ -15,16 +19,16 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   # ── GET /api/slot-registry ────────────────────────────────────────────────────
 
   describe "GET /api/slot-registry" do
-    test "returns empty map when no slot_tracks exist", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
+    test "returns empty map when no slot_tracks exist", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
       conn = get(conn, "/api/slot-registry")
       assert json_response(conn, 200)["slot_registry"] == %{}
     end
 
-    test "returns label, scope, offers for each slot_track", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "shibuya_am", display_name: "Shibuya AM", scope: "day", offers: ["in-shibuya", "morning"]})
-      insert_track!(%{name: "inbox", display_name: "Inbox", scope: "week"})
+    test "returns label, scope, offers for each slot_track", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      insert_track!(%{name: "shibuya_am", display_name: "Shibuya AM", scope: "day", offers: ["in-shibuya", "morning"]}, user.id)
+      insert_track!(%{name: "inbox", display_name: "Inbox", scope: "week"}, user.id)
 
       conn = get(conn, "/api/slot-registry")
       reg = json_response(conn, 200)["slot_registry"]
@@ -37,9 +41,9 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       assert reg["inbox"]["scope"] == "week"
     end
 
-    test "omits target and tags (those belong to scheduling_targets)", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "outings", display_name: "Outings", scope: "day"})
+    test "omits target and tags (those belong to scheduling_targets)", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      insert_track!(%{name: "outings", display_name: "Outings", scope: "day"}, user.id)
 
       conn = get(conn, "/api/slot-registry")
       reg = json_response(conn, 200)["slot_registry"]
@@ -49,9 +53,9 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       refute Map.has_key?(reg["outings"], "important")
     end
 
-    test "returns nil label when display_name not set", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "lunch", scope: "day"})
+    test "returns nil label when display_name not set", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      insert_track!(%{name: "lunch", scope: "day"}, user.id)
 
       conn = get(conn, "/api/slot-registry")
       reg = json_response(conn, 200)["slot_registry"]
@@ -63,24 +67,24 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   # ── PUT /api/slot-registry ────────────────────────────────────────────────────
 
   describe "PUT /api/slot-registry" do
-    test "updates display_name (label) on matching slot_track", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "at_gym", scope: "day"})
+    test "updates display_name (label) on matching slot_track", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      insert_track!(%{name: "at_gym", scope: "day"}, user.id)
 
       conn = put(conn, "/api/slot-registry", %{
         slot_registry: %{at_gym: %{label: "At Gym", scope: "day", offers: ["at-gym"]}}
       })
       assert json_response(conn, 200)["ok"] == true
 
-      track = Repo.get_by!(SlotTrack, name: "at_gym")
+      track = Repo.get_by!(SlotTrack, name: "at_gym", user_id: user.id)
       assert track.display_name == "At Gym"
       assert track.scope == "day"
       assert track.offers == ["at-gym"]
     end
 
-    test "returns 422 when label is blank", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "morning_tasks", scope: "day"})
+    test "returns 422 when label is blank", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      insert_track!(%{name: "morning_tasks", scope: "day"}, user.id)
 
       conn = put(conn, "/api/slot-registry", %{
         slot_registry: %{morning_tasks: %{label: "", scope: "day"}}
@@ -88,28 +92,28 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       assert json_response(conn, 422)["error"] =~ "label required"
     end
 
-    test "creates new slot_track when name does not exist", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
+    test "creates new slot_track when name does not exist", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
 
       conn = put(conn, "/api/slot-registry", %{
         slot_registry: %{new_slot: %{label: "New Slot", scope: "day", offers: ["at-home"]}}
       })
       assert json_response(conn, 200)["ok"] == true
 
-      track = Repo.get_by!(SlotTrack, name: "new_slot")
+      track = Repo.get_by!(SlotTrack, name: "new_slot", user_id: user.id)
       assert track.display_name == "New Slot"
       assert track.scope == "day"
       assert track.offers == ["at-home"]
     end
 
-    test "creates insertion containers for existing days when new slot_track is added", %{conn: conn} do
+    test "creates insertion containers for existing days when new slot_track is added", %{conn: conn, user: user} do
       import Ecto.Query
       alias Sheetwork.Schema.{Week, Container, Day}
 
-      Repo.delete_all(SlotTrack)
-      Repo.delete_all(Week)
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      Repo.delete_all(from w in Week, where: w.user_id == ^user.id)
 
-      {:ok, week} = Repo.insert(%Week{start_date: ~D[2026-03-17], end_date: ~D[2026-03-23]})
+      {:ok, week} = Repo.insert(%Week{start_date: ~D[2026-03-17], end_date: ~D[2026-03-23], user_id: user.id})
       {:ok, tags_container} = Repo.insert(%Container{kind: "day_tags"})
       {:ok, inbox_container} = Repo.insert(%Container{kind: "day_inbox"})
       {:ok, day} = Repo.insert(%Sheetwork.Schema.Day{date: ~D[2026-03-17], day_of_week: 1, week_id: week.id, day_tags_container_id: tags_container.id, day_inbox_container_id: inbox_container.id})
@@ -119,15 +123,15 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       })
       assert json_response(conn, 200)["ok"] == true
 
-      track = Repo.get_by!(SlotTrack, name: "cook_dinner")
+      track = Repo.get_by!(SlotTrack, name: "cook_dinner", user_id: user.id)
       containers = Repo.all(from c in Container, where: c.kind == "insertion" and c.slot_track_id == ^track.id)
       assert Enum.any?(containers, &(&1.day_id == day.id))
     end
 
-    test "does NOT delete slot_track omitted from payload", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "keep_me", display_name: "Keep Me", scope: "day"})
-      insert_track!(%{name: "also_keep", display_name: "Also Keep", scope: "day"})
+    test "does NOT delete slot_track omitted from payload", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      insert_track!(%{name: "keep_me", display_name: "Keep Me", scope: "day"}, user.id)
+      insert_track!(%{name: "also_keep", display_name: "Also Keep", scope: "day"}, user.id)
 
       conn = put(conn, "/api/slot-registry", %{
         slot_registry: %{keep_me: %{label: "Keep Me", scope: "day"}}
@@ -135,20 +139,20 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       assert json_response(conn, 200)["ok"] == true
 
       # Both tracks survive — PUT only updates/creates, never deletes
-      assert Repo.get_by(SlotTrack, name: "keep_me")
-      assert Repo.get_by(SlotTrack, name: "also_keep")
+      assert Repo.get_by(SlotTrack, name: "keep_me", user_id: user.id)
+      assert Repo.get_by(SlotTrack, name: "also_keep", user_id: user.id)
     end
 
-    test "does not overwrite fields with nil when key absent from payload", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "morning_tasks", display_name: "Morning Tasks", scope: "day", offers: ["at-home"]})
+    test "does not overwrite fields with nil when key absent from payload", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      insert_track!(%{name: "morning_tasks", display_name: "Morning Tasks", scope: "day", offers: ["at-home"]}, user.id)
 
       conn = put(conn, "/api/slot-registry", %{
         slot_registry: %{morning_tasks: %{label: "Morning Tasks Updated"}}
       })
       assert json_response(conn, 200)["ok"] == true
 
-      track = Repo.get_by!(SlotTrack, name: "morning_tasks")
+      track = Repo.get_by!(SlotTrack, name: "morning_tasks", user_id: user.id)
       assert track.display_name == "Morning Tasks Updated"
       assert track.offers == ["at-home"]  # unchanged
     end
@@ -157,36 +161,36 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   # ── DELETE /api/slot-registry/:name ──────────────────────────────────────────
 
   describe "DELETE /api/slot-registry/:name" do
-    test "deletes the named slot_track", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "going_away", display_name: "Going Away", scope: "day"})
+    test "deletes the named slot_track", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      insert_track!(%{name: "going_away", display_name: "Going Away", scope: "day"}, user.id)
 
       conn = delete(conn, "/api/slot-registry/going_away")
       assert json_response(conn, 200)["ok"] == true
 
-      refute Repo.get_by(SlotTrack, name: "going_away")
+      refute Repo.get_by(SlotTrack, name: "going_away", user_id: user.id)
     end
 
-    test "does not affect other slot_tracks", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "going_away", display_name: "Going Away", scope: "day"})
-      insert_track!(%{name: "staying", display_name: "Staying", scope: "day"})
+    test "does not affect other slot_tracks", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      insert_track!(%{name: "going_away", display_name: "Going Away", scope: "day"}, user.id)
+      insert_track!(%{name: "staying", display_name: "Staying", scope: "day"}, user.id)
 
       conn = delete(conn, "/api/slot-registry/going_away")
       assert json_response(conn, 200)["ok"] == true
 
-      assert Repo.get_by(SlotTrack, name: "staying")
+      assert Repo.get_by(SlotTrack, name: "staying", user_id: user.id)
     end
 
-    test "cascade deletes containers and tasks belonging to the track", %{conn: conn} do
+    test "cascade deletes containers and tasks belonging to the track", %{conn: conn, user: user} do
       import Ecto.Query
       alias Sheetwork.Schema.{Week, Day, Container, Task}
 
-      Repo.delete_all(SlotTrack)
-      Repo.delete_all(Week)
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      Repo.delete_all(from w in Week, where: w.user_id == ^user.id)
 
-      track = insert_track!(%{name: "going_away", display_name: "Going Away", scope: "day"})
-      {:ok, week} = Repo.insert(%Week{start_date: ~D[2026-03-17], end_date: ~D[2026-03-23]})
+      track = insert_track!(%{name: "going_away", display_name: "Going Away", scope: "day"}, user.id)
+      {:ok, week} = Repo.insert(%Week{start_date: ~D[2026-03-17], end_date: ~D[2026-03-23], user_id: user.id})
       {:ok, tags_container} = Repo.insert(%Container{kind: "day_tags"})
       {:ok, inbox_container} = Repo.insert(%Container{kind: "day_inbox"})
       {:ok, day} = Repo.insert(%Day{date: ~D[2026-03-17], day_of_week: 1, week_id: week.id, day_tags_container_id: tags_container.id, day_inbox_container_id: inbox_container.id})
@@ -196,13 +200,13 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
       conn = delete(conn, "/api/slot-registry/going_away")
       assert json_response(conn, 200)["ok"] == true
 
-      refute Repo.get_by(SlotTrack, name: "going_away")
+      refute Repo.get_by(SlotTrack, name: "going_away", user_id: user.id)
       refute Repo.get(Container, ins.id)
       assert Repo.all(from t in Task, where: t.container_id == ^ins.id) == []
     end
 
-    test "returns 404 for unknown slot_track", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
+    test "returns 404 for unknown slot_track", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
 
       conn = delete(conn, "/api/slot-registry/nonexistent")
       assert json_response(conn, 404)["error"] == "not found"
@@ -267,15 +271,15 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   # ── GET /api/app-settings ─────────────────────────────────────────────────────
 
   describe "GET /api/app-settings" do
-    test "returns empty map when no settings exist", %{conn: conn} do
-      Repo.delete_all(AppSetting)
+    test "returns empty map when no settings exist", %{conn: conn, user: user} do
+      Repo.delete_all(from s in AppSetting, where: s.user_id == ^user.id)
       conn = get(conn, "/api/app-settings")
       assert json_response(conn, 200)["app_settings"] == %{}
     end
 
-    test "returns all stored key-value pairs", %{conn: conn} do
-      Repo.delete_all(AppSetting)
-      Repo.insert!(%AppSetting{key: "routine_freeze_today", value: "true"})
+    test "returns all stored key-value pairs", %{conn: conn, user: user} do
+      Repo.delete_all(from s in AppSetting, where: s.user_id == ^user.id)
+      Repo.insert!(%AppSetting{key: "routine_freeze_today", value: "true", user_id: user.id})
 
       conn = get(conn, "/api/app-settings")
       settings = json_response(conn, 200)["app_settings"]
@@ -287,31 +291,31 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   # ── PUT /api/app-settings ─────────────────────────────────────────────────────
 
   describe "PUT /api/app-settings" do
-    test "creates a new setting", %{conn: conn} do
-      Repo.delete_all(AppSetting)
+    test "creates a new setting", %{conn: conn, user: user} do
+      Repo.delete_all(from s in AppSetting, where: s.user_id == ^user.id)
 
       conn = put(conn, "/api/app-settings", %{app_settings: %{routine_freeze_today: "false"}})
       assert json_response(conn, 200)["ok"] == true
 
-      assert Repo.get_by!(AppSetting, key: "routine_freeze_today").value == "false"
+      assert Repo.get_by!(AppSetting, key: "routine_freeze_today", user_id: user.id).value == "false"
     end
 
-    test "updates an existing setting", %{conn: conn} do
-      Repo.delete_all(AppSetting)
-      Repo.insert!(%AppSetting{key: "routine_freeze_today", value: "true"})
+    test "updates an existing setting", %{conn: conn, user: user} do
+      Repo.delete_all(from s in AppSetting, where: s.user_id == ^user.id)
+      Repo.insert!(%AppSetting{key: "routine_freeze_today", value: "true", user_id: user.id})
 
       conn = put(conn, "/api/app-settings", %{app_settings: %{routine_freeze_today: "false"}})
       assert json_response(conn, 200)["ok"] == true
 
-      assert Repo.get_by!(AppSetting, key: "routine_freeze_today").value == "false"
+      assert Repo.get_by!(AppSetting, key: "routine_freeze_today", user_id: user.id).value == "false"
     end
 
-    test "PUT then GET round-trip", %{conn: conn} do
-      Repo.delete_all(AppSetting)
+    test "PUT then GET round-trip", %{conn: conn, user: user} do
+      Repo.delete_all(from s in AppSetting, where: s.user_id == ^user.id)
 
       put(conn, "/api/app-settings", %{app_settings: %{routine_freeze_today: "true"}})
 
-      conn2 = get(build_conn(), "/api/app-settings")
+      conn2 = get(conn, "/api/app-settings")
       assert json_response(conn2, 200)["app_settings"]["routine_freeze_today"] == "true"
     end
   end
@@ -358,9 +362,9 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
   # ── slot_registry round-trip ──────────────────────────────────────────────────
 
   describe "slot_registry round-trip" do
-    test "PUT then GET returns updated values", %{conn: conn} do
-      Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "kichijoji_am", scope: "day"})
+    test "PUT then GET returns updated values", %{conn: conn, user: user} do
+      Repo.delete_all(from st in SlotTrack, where: st.user_id == ^user.id)
+      insert_track!(%{name: "kichijoji_am", scope: "day"}, user.id)
 
       put(conn, "/api/slot-registry", %{
         slot_registry: %{
@@ -368,7 +372,7 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
         }
       })
 
-      conn2 = get(build_conn(), "/api/slot-registry")
+      conn2 = get(conn, "/api/slot-registry")
       reg = json_response(conn2, 200)["slot_registry"]
 
       assert reg["kichijoji_am"]["label"] == "Kichijoji AM"

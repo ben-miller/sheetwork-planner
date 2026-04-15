@@ -1,10 +1,10 @@
 defmodule Sheetwork.WeekFactory do
   @moduledoc """
-  Creates new weeks in the DB without reading any YAML files.
+  Creates new weeks in the DB for a specific user without reading any YAML files.
 
   Default day tags are loaded from the DB and applied to each day.
   Slot containers (insertion + week_slot) are created for all currently
-  configured SlotTrack rows.
+  configured SlotTrack rows belonging to the user.
   """
 
   import Ecto.Query
@@ -16,24 +16,24 @@ defmodule Sheetwork.WeekFactory do
   }
 
   @doc """
-  Build a virtual `%Week{}` for `start_date` without touching the DB.
+  Build a virtual `%Week{}` for `user_id` and `start_date` without touching the DB.
 
   All days have `id: nil` and empty insertion containers (nil `container_id`).
   Context tags are populated from `DefaultDayTag` so the template renders
   correctly. Used by `WeekController` for future weeks.
   """
-  def virtual_week(%Date{} = start_date) do
+  def virtual_week(user_id, %Date{} = start_date) do
     end_date = Date.add(start_date, 6)
     dates = Date.range(start_date, end_date) |> Enum.to_list()
 
     default_day_tags = load_default_day_tags()
-    default_layout = load_default_layout()
+    default_layout = load_default_layout(user_id)
 
     all_tag_names = Map.values(default_day_tags) |> List.flatten() |> Enum.uniq()
     tag_rows = Repo.all(from r in ContextTag, where: r.name in ^all_tag_names)
     registry_map = Map.new(tag_rows, &{&1.name, &1})
 
-    day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day")
+    day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day" and st.user_id == ^user_id)
 
     default_meta = Repo.one(DefaultMeta)
     default_meta_data = (default_meta && default_meta.data) || %{}
@@ -65,6 +65,7 @@ defmodule Sheetwork.WeekFactory do
 
     %Week{
       id: nil,
+      user_id: user_id,
       start_date: start_date,
       end_date: end_date,
       config: %{},
@@ -75,15 +76,15 @@ defmodule Sheetwork.WeekFactory do
   end
 
   @doc """
-  Create a new week starting on `start_date` (must be a Monday).
+  Create a new week starting on `start_date` (must be a Monday) for `user_id`.
   Idempotent: calling again for an existing week re-creates the week record
   but leaves days and their tags untouched.
   """
-  def create(%Date{} = start_date) do
+  def create(user_id, %Date{} = start_date) do
     if Date.day_of_week(start_date) != 1 do
       {:error, :not_a_monday}
     else
-      do_create(start_date)
+      do_create(user_id, start_date)
     end
   rescue
     e -> {:error, e}
@@ -91,17 +92,17 @@ defmodule Sheetwork.WeekFactory do
 
   # ── Private ──────────────────────────────────────────────────────────────────
 
-  defp do_create(start_date) do
+  defp do_create(user_id, start_date) do
     end_date = Date.add(start_date, 6)
     dates = Date.range(start_date, end_date) |> Enum.to_list()
 
     default_day_tags = load_default_day_tags()
-    default_layout = load_default_layout()
+    default_layout = load_default_layout(user_id)
 
     default_meta = Repo.one(DefaultMeta)
     default_meta_data = (default_meta && default_meta.data) || %{}
 
-    lock_key = :erlang.phash2(Date.to_iso8601(start_date))
+    lock_key = :erlang.phash2("#{user_id}-#{Date.to_iso8601(start_date)}")
 
     result =
       Ecto.Multi.new()
@@ -116,23 +117,22 @@ defmodule Sheetwork.WeekFactory do
       end)
       |> Ecto.Multi.run(:week, fn _repo, _changes ->
         now = DateTime.utc_now() |> DateTime.truncate(:second)
-        attrs = %{start_date: start_date, end_date: end_date, config: %{}, meta: default_meta_data,
+        attrs = %{user_id: user_id, start_date: start_date, end_date: end_date, config: %{}, meta: default_meta_data,
                   inserted_at: now, updated_at: now}
-        # meta is intentionally NOT in the on_conflict replace list — existing weeks keep their custom meta
         {_, [saved]} = Repo.insert_all(Week, [attrs],
           on_conflict: {:replace, [:end_date, :config, :updated_at]},
-          conflict_target: [:start_date],
+          conflict_target: [:user_id, :start_date],
           returning: true)
         {:ok, saved}
       end)
       |> Ecto.Multi.run(:days, fn _repo, %{week: saved_week, day_registry: registry_map} ->
         days = Enum.map(dates, fn date ->
-          persist_day(date, saved_week.id, registry_map, default_day_tags, default_layout)
+          persist_day(user_id, date, saved_week.id, registry_map, default_day_tags, default_layout)
         end)
         {:ok, days}
       end)
       |> Ecto.Multi.run(:week_slot_containers, fn _repo, %{week: saved_week} ->
-        containers = persist_week_slot_containers(saved_week.id)
+        containers = persist_week_slot_containers(user_id, saved_week.id)
         {:ok, containers}
       end)
       |> Repo.transaction()
@@ -145,12 +145,12 @@ defmodule Sheetwork.WeekFactory do
     end
   end
 
-  defp persist_day(date, week_id, registry_map, default_day_tags, default_layout) do
+  defp persist_day(user_id, date, week_id, registry_map, default_day_tags, default_layout) do
     dow = Date.day_of_week(date)
     default_names = Map.get(default_day_tags, dow, [])
 
     now = DateTime.utc_now() |> DateTime.truncate(:second)
-    existing_day = Repo.get_by(Day, date: date)
+    existing_day = Repo.get_by(Day, date: date, week_id: week_id)
 
     saved_day =
       if is_nil(existing_day) do
@@ -185,7 +185,7 @@ defmodule Sheetwork.WeekFactory do
         updated
       end
 
-    day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day")
+    day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day" and st.user_id == ^user_id)
     Enum.each(day_tracks, fn track ->
       persist_insertion_container(track.id, saved_day.id)
     end)
@@ -205,8 +205,8 @@ defmodule Sheetwork.WeekFactory do
     end
   end
 
-  defp persist_week_slot_containers(week_id) do
-    week_tracks = Repo.all(from st in SlotTrack, where: st.scope == "week", order_by: st.name)
+  defp persist_week_slot_containers(user_id, week_id) do
+    week_tracks = Repo.all(from st in SlotTrack, where: st.scope == "week" and st.user_id == ^user_id, order_by: st.name)
 
     Enum.with_index(week_tracks, 1) |> Enum.map(fn {track, pos} ->
       case Repo.one(from c in Container,
@@ -226,8 +226,8 @@ defmodule Sheetwork.WeekFactory do
     |> Enum.group_by(fn {dow, _} -> dow end, fn {_, tag} -> tag end)
   end
 
-  defp load_default_layout do
-    case Repo.get_by(AppSetting, key: "default_layout") do
+  defp load_default_layout(user_id) do
+    case Repo.get_by(AppSetting, key: "default_layout", user_id: user_id) do
       %AppSetting{value: v} when v in ["pinned", "crammed"] -> v
       _ -> nil
     end

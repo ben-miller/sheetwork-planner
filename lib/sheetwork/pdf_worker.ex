@@ -10,6 +10,10 @@ defmodule Sheetwork.PdfWorker do
 
   ETS reads happen *outside* the GenServer — fully concurrent, zero bottleneck
   for already-cached worksheets.
+
+  Cache key format:
+  - Weekly PDFs: `{"weekly", user_id, name}` where name = "week-YYYY-MM-DD"
+  - Other PDFs:  `{category, name}` (unchanged)
   """
   use GenServer
   require Logger
@@ -28,8 +32,17 @@ defmodule Sheetwork.PdfWorker do
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
   @doc """
-  Returns `{pdf, etag}` if the PDF is in the ETS cache, else `nil`.
-  Never touches the GenServer — safe to call from any process concurrently.
+  Returns `{pdf, etag}` for a user-owned weekly PDF, or `nil` on cache miss.
+  """
+  def cached("weekly", user_id, name) when is_integer(user_id) do
+    case :ets.lookup(@table, {"weekly", user_id, name}) do
+      [{_, pdf, etag}] -> {pdf, etag}
+      [] -> nil
+    end
+  end
+
+  @doc """
+  Returns `{pdf, etag}` for a non-user PDF, or `nil` on cache miss.
   """
   def cached(category, name) do
     case :ets.lookup(@table, {category, name}) do
@@ -39,47 +52,51 @@ defmodule Sheetwork.PdfWorker do
   end
 
   @doc """
-  Returns `{pdf, etag}`. Hits the GenServer only on ETS miss (NIF render).
-  `doc` is only evaluated if a render is actually needed.
+  Returns `{pdf, etag}` for a user-owned weekly PDF.
+  Hits the GenServer only on ETS miss (NIF render).
   """
-  def render(category, name, doc) do
-    case :ets.lookup(@table, {category, name}) do
+  def render("weekly", user_id, name, doc) when is_integer(user_id) do
+    case :ets.lookup(@table, {"weekly", user_id, name}) do
       [{_, pdf, etag}] -> {pdf, etag}
-      [] -> GenServer.call(__MODULE__, {:render, category, name, doc}, @call_timeout)
+      [] -> GenServer.call(__MODULE__, {:render, "weekly", user_id, name, doc}, @call_timeout)
     end
   end
 
   @doc """
-  Clears the ETS cache and wipes all cached PDFs from Postgres.
-  Useful in development after Elixir code changes affect rendering output.
+  Returns `{pdf, etag}` for a non-user PDF.
+  """
+  def render(category, name, doc) do
+    case :ets.lookup(@table, {category, name}) do
+      [{_, pdf, etag}] -> {pdf, etag}
+      [] -> GenServer.call(__MODULE__, {:render, category, nil, name, doc}, @call_timeout)
+    end
+  end
 
-      mix run -e "Sheetwork.PdfWorker.clear_cache()"
+  @doc """
+  Clears the entire ETS cache and wipes all cached PDFs from Postgres.
   """
   def clear_cache do
     :ets.delete_all_objects(@table)
-
     Repo.update_all(Week, set: [pdf_bytes: nil, pdf_cached_at: nil])
     :ok
   end
 
   @doc """
-  Invalidates only the weekly PDF cache (ETS + Postgres).
-  Call after changes to slot tracks or other data that affects week PDFs
-  but not worksheet files.
+  Invalidates the weekly PDF cache for a specific user (ETS + Postgres).
   """
-  def invalidate_weekly_cache do
-    :ets.match_delete(@table, {{"weekly", :_}, :_, :_})
-    Repo.update_all(Week, set: [pdf_bytes: nil, pdf_cached_at: nil])
+  def invalidate_weekly_cache(user_id) when is_integer(user_id) do
+    :ets.match_delete(@table, {{"weekly", user_id, :_}, :_, :_})
+    Repo.update_all(from(w in Week, where: w.user_id == ^user_id), set: [pdf_bytes: nil, pdf_cached_at: nil])
     :ok
   end
 
   @doc """
-  Clears the weekly PDF cache, pre-renders all currently-cached weeks, then
-  broadcasts `"pdf:invalidated"` so clients refresh only after PDFs are ready.
+  Clears the weekly PDF cache for a user, pre-renders all currently-cached weeks,
+  then broadcasts `"pdf:invalidated"` so clients refresh only after PDFs are ready.
   Runs inside the GenServer to serialize with normal renders.
   """
-  def rerender_and_notify do
-    GenServer.cast(__MODULE__, :rerender_and_notify)
+  def rerender_and_notify(user_id) when is_integer(user_id) do
+    GenServer.cast(__MODULE__, {:rerender_and_notify, user_id})
   end
 
   @doc """
@@ -87,20 +104,14 @@ defmodule Sheetwork.PdfWorker do
   prewarm task — fast path that avoids NIF renders for already-cached weeks.
   """
   def load_db_cache do
-    ws = Application.get_env(:sheetwork, :worksheets_path)
-
     Repo.all(
       from w in Week,
         where: not is_nil(w.pdf_bytes),
-        select: {w.start_date, w.pdf_bytes, w.pdf_cached_at}
+        select: {w.user_id, w.start_date, w.pdf_bytes, w.pdf_cached_at}
     )
-    |> Enum.each(fn {start_date, pdf_bytes, pdf_cached_at} ->
+    |> Enum.each(fn {user_id, start_date, pdf_bytes, pdf_cached_at} ->
       name = "week-#{start_date}"
-      path = Path.join([ws, "worksheets", "weekly", "#{name}.yml"])
-
-      if file_cached?(path, pdf_cached_at) do
-        :ets.insert(@table, {{"weekly", name}, pdf_bytes, make_etag(pdf_cached_at)})
-      end
+      :ets.insert(@table, {{"weekly", user_id, name}, pdf_bytes, make_etag(pdf_cached_at)})
     end)
   end
 
@@ -110,34 +121,30 @@ defmodule Sheetwork.PdfWorker do
   def init(_) do
     :ets.new(@table, [:named_table, :public, read_concurrency: true])
     Phoenix.PubSub.subscribe(Sheetwork.PubSub, @topic)
-    # Synchronous — PdfWorker is before SheetworkWeb.Endpoint in the supervision
-    # tree, so ETS is fully populated before the first HTTP request can arrive.
-    # Rescued so test environments (no sandbox connection) start cleanly.
     try do
       load_db_cache()
     rescue
       _ -> :ok
     end
 
-    # Warm the NIF font cache in the background so the first real render is fast.
-    # render_hello() is a no-op from a caching perspective — result is discarded.
     Task.start(fn -> Sheetwork.Pdf.render_hello() end)
 
     {:ok, nil}
   end
 
   @impl true
-  def handle_call({:render, category, name, doc}, _from, state) do
+  def handle_call({:render, "weekly", user_id, name, doc}, _from, state) when is_integer(user_id) do
+    ets_key = {"weekly", user_id, name}
     result =
-      case :ets.lookup(@table, {category, name}) do
+      case :ets.lookup(@table, ets_key) do
         [{_, pdf, etag}] ->
           {pdf, etag}
 
         [] ->
           pdf = Sheetwork.Pdf.render(doc)
           if is_binary(pdf) do
-            etag = persist_to_db(category, name, pdf)
-            :ets.insert(@table, {{category, name}, pdf, etag})
+            etag = persist_to_db("weekly", user_id, name, pdf)
+            :ets.insert(@table, {ets_key, pdf, etag})
             {pdf, etag}
           else
             Logger.error("[PdfWorker] render failed: #{inspect(pdf)}")
@@ -149,26 +156,48 @@ defmodule Sheetwork.PdfWorker do
   end
 
   @impl true
-  def handle_cast(:rerender_and_notify, state) do
-    # Capture which weeks are currently cached before clearing.
+  def handle_call({:render, category, nil, name, doc}, _from, state) do
+    ets_key = {category, name}
+    result =
+      case :ets.lookup(@table, ets_key) do
+        [{_, pdf, etag}] ->
+          {pdf, etag}
+
+        [] ->
+          pdf = Sheetwork.Pdf.render(doc)
+          if is_binary(pdf) do
+            etag = nil
+            :ets.insert(@table, {ets_key, pdf, etag})
+            {pdf, etag}
+          else
+            Logger.error("[PdfWorker] render failed: #{inspect(pdf)}")
+            {pdf, nil}
+          end
+      end
+
+    {:reply, result, state}
+  end
+
+  @impl true
+  def handle_cast({:rerender_and_notify, user_id}, state) do
     cached_names =
-      :ets.match(@table, {{"weekly", :"$1"}, :_, :_})
+      :ets.match(@table, {{"weekly", user_id, :"$1"}, :_, :_})
       |> List.flatten()
 
-    :ets.match_delete(@table, {{"weekly", :_}, :_, :_})
-    Repo.update_all(Week, set: [pdf_bytes: nil, pdf_cached_at: nil])
+    :ets.match_delete(@table, {{"weekly", user_id, :_}, :_, :_})
+    Repo.update_all(from(w in Week, where: w.user_id == ^user_id), set: [pdf_bytes: nil, pdf_cached_at: nil])
 
-    # Re-render each previously-cached week so clients get an ETS hit on refresh.
     for name <- cached_names do
       with [_, date_str] <- Regex.run(~r/week-(\d{4}-\d{2}-\d{2})/, name),
            {:ok, date} <- Date.from_iso8601(date_str),
-           %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date) do
-        doc = week_id |> WeekSerializer.load_week_by_id() |> Sheetwork.Doc.Builder.from_week()
+           %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date and w.user_id == ^user_id) do
+        week = WeekSerializer.load_week_by_id(week_id)
+        doc = Sheetwork.Doc.Builder.from_week(week)
         pdf = Sheetwork.Pdf.render(doc)
 
         if is_binary(pdf) do
-          etag = persist_to_db("weekly", name, pdf)
-          :ets.insert(@table, {{"weekly", name}, pdf, etag})
+          etag = persist_to_db("weekly", user_id, name, pdf)
+          :ets.insert(@table, {{"weekly", user_id, name}, pdf, etag})
         end
       end
     end
@@ -180,8 +209,6 @@ defmodule Sheetwork.PdfWorker do
   @impl true
   def handle_info(%{path: path}, state) do
     :ets.delete_all_objects(@table)
-    # For .yml changes, ImportWatcher owns the "pdf:invalidated" broadcast
-    # (after re-importing DB data). For other files (.typ, .ex), notify immediately.
     unless String.ends_with?(path, ".yml") do
       Phoenix.PubSub.broadcast(Sheetwork.PubSub, "pdf:invalidated", %{path: path})
     end
@@ -190,13 +217,13 @@ defmodule Sheetwork.PdfWorker do
 
   # ── Postgres helpers ──────────────────────────────────────────────────────────
 
-  defp persist_to_db("weekly", name, pdf) do
+  defp persist_to_db("weekly", user_id, name, pdf) when is_integer(user_id) do
     with [_, date_str] <- Regex.run(~r/week-(\d{4}-\d{2}-\d{2})/, name),
          {:ok, date} <- Date.from_iso8601(date_str) do
       now = DateTime.utc_now() |> DateTime.truncate(:second)
 
       Repo.update_all(
-        from(w in Week, where: w.start_date == ^date),
+        from(w in Week, where: w.start_date == ^date and w.user_id == ^user_id),
         set: [pdf_bytes: pdf, pdf_cached_at: now, updated_at: now]
       )
 
@@ -206,17 +233,7 @@ defmodule Sheetwork.PdfWorker do
     end
   end
 
-  defp persist_to_db(_, _, _), do: nil
-
-  # Returns true if the file hasn't been modified since the PDF was cached.
-  defp file_cached?(path, %DateTime{} = cached_at) do
-    case File.stat(path, time: :posix) do
-      {:ok, %{mtime: mtime}} -> mtime <= DateTime.to_unix(cached_at)
-      {:error, _} -> true  # no file means nothing can invalidate the cache
-    end
-  end
-
-  defp file_cached?(_, _), do: false
+  defp persist_to_db(_, _, _, _), do: nil
 
   defp make_etag(nil), do: nil
   defp make_etag(%DateTime{} = dt), do: "\"#{DateTime.to_unix(dt)}\""
