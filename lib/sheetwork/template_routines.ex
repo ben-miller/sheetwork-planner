@@ -1,62 +1,60 @@
 defmodule Sheetwork.TemplateRoutines do
   @moduledoc """
-  Loads the global routine template from the DB and adapts the routine-tasks
+  Loads the per-user routine template from the DB and adapts the routine-tasks
   into %Routine{} structs for use by Scheduling.
 
-  Both Doc.Builder and WeekSerializer call `load/0` when normalizing a week.
+  Both Doc.Builder and WeekSerializer call `load/1` when normalizing a week.
   Days that have no DailySchedule routines receive these template routines instead.
   """
 
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.{RoutineTemplate, Routine, SlotTrack, Task}
+  alias Sheetwork.Schema.{RoutineTemplate, Routine, SlotTrack, Task, Container}
   alias Sheetwork.TemplateRoutines.Snapshots
 
   @doc """
-  Load the template and return a sorted list of `%Routine{}` structs.
-  Returns `[]` if no template has been seeded yet.
+  Load the template for `user_id` and return a sorted list of `%Routine{}` structs.
+  Creates an empty template lazily if none exists yet.
+  Returns `[]` if the template container has no routines.
   """
-  def load do
-    case Repo.one(RoutineTemplate) do
-      nil ->
-        []
+  def load(user_id) do
+    template = get_or_create_template(user_id)
+    template = Repo.preload(template, container: [tasks: [children: [:slot_track, children: :slot_track]]])
 
-      template ->
-        template = Repo.preload(template, container: [tasks: [children: [:slot_track, children: :slot_track]]])
-
-        template.container.tasks
-        |> Enum.filter(&is_nil(&1.parent_id))
-        |> Enum.sort_by(& &1.order_key)
-        |> Enum.with_index()
-        |> Enum.map(fn {task, i} -> adapt(task, i) end)
-    end
+    template.container.tasks
+    |> Enum.filter(&is_nil(&1.parent_id))
+    |> Enum.sort_by(& &1.order_key)
+    |> Enum.with_index()
+    |> Enum.map(fn {task, i} -> adapt(task, i) end)
   end
 
   @doc """
-  Load the routine template effective on `date`.
+  Load the routine template effective on `date` for `user_id`.
 
   Past dates use the most recent snapshot whose `valid_from <= date`.
-  If no snapshot exists for a past date, falls back to `load/0` (backward compat).
+  If no snapshot exists for a past date, falls back to `load/1` (backward compat).
   Today and future dates always use the live template.
   """
-  def load_for_date(%Date{} = date) do
+  def load_for_date(user_id, %Date{} = date) do
     if Date.compare(date, Date.utc_today()) == :lt do
-      case Snapshots.load_for_date(date) do
-        nil -> load()
+      case Snapshots.load_for_date(user_id, date) do
+        nil -> load(user_id)
         routines -> routines
       end
     else
-      load()
+      load(user_id)
     end
   end
 
   @doc """
   Return all `%SlotTrack{}` records referenced by `:slot` tasks within the
-  template routines.
+  user's template routines.
   """
-  def slot_tracks do
-    case Repo.one(RoutineTemplate) do
+  def slot_tracks(user_id) do
+    template = Repo.get_by(RoutineTemplate, user_id: user_id)
+
+    case template do
       nil ->
         []
 
@@ -79,10 +77,25 @@ defmodule Sheetwork.TemplateRoutines do
   end
 
   @doc """
-  Legacy: return slot names as strings. Used by older code paths.
+  Legacy: return slot names as strings.
   """
-  def slot_names do
-    slot_tracks() |> Enum.map(& &1.name)
+  def slot_names(user_id) do
+    slot_tracks(user_id) |> Enum.map(& &1.name)
+  end
+
+  # ── Template bootstrap ────────────────────────────────────────────────────────
+
+  @doc "Return the RoutineTemplate for user_id, creating an empty one lazily if it doesn't exist yet."
+  def get_or_create_template(user_id) do
+    case Repo.get_by(RoutineTemplate, user_id: user_id) do
+      nil ->
+        {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
+        {:ok, template} = Repo.insert(%RoutineTemplate{container_id: container.id, user_id: user_id})
+        template
+
+      template ->
+        template
+    end
   end
 
   # Adapt a Task (kind: :routine | :hint_block) into a %Routine{} struct so
@@ -250,9 +263,9 @@ defmodule Sheetwork.TemplateRoutines do
               only_tags: List.wrap(item["only"]), except_tags: List.wrap(item["except"]), children: []}
 
   @doc "Recursively insert a list of tasks into the database under the given container and optional parent."
-  def persist_tasks(tasks, container_id, parent_id) do
+  def persist_tasks(tasks, container_id, parent_id, user_id) do
     Enum.map(tasks, fn task ->
-      slot_track_id = resolve_slot_track_id(task)
+      slot_track_id = resolve_slot_track_id(task, user_id)
 
       {:ok, saved} =
         Repo.insert(%Task{
@@ -280,16 +293,16 @@ defmodule Sheetwork.TemplateRoutines do
         list when is_list(list) -> list
         _ -> []
       end
-      children = persist_tasks(raw_children, container_id, saved.id)
+      children = persist_tasks(raw_children, container_id, saved.id, user_id)
       %{saved | children: children}
     end)
   end
 
-  defp resolve_slot_track_id(%Task{kind: :slot, slot_name: name}) when is_binary(name) do
-    Repo.one(from st in SlotTrack, where: st.name == ^name, select: st.id)
+  defp resolve_slot_track_id(%Task{kind: :slot, slot_name: name}, user_id) when is_binary(name) do
+    Repo.one(from st in SlotTrack, where: st.name == ^name and st.user_id == ^user_id, select: st.id)
   end
-  defp resolve_slot_track_id(%Task{kind: :slot, slot_track_id: id}) when not is_nil(id), do: id
-  defp resolve_slot_track_id(_task), do: nil
+  defp resolve_slot_track_id(%Task{kind: :slot, slot_track_id: id}, _user_id) when not is_nil(id), do: id
+  defp resolve_slot_track_id(_task, _user_id), do: nil
 
   defp normalize_requires(nil), do: nil
   defp normalize_requires([]), do: nil

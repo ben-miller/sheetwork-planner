@@ -1,6 +1,6 @@
 defmodule SheetworkWeb.WeekSerializerTest do
   @moduledoc """
-  Tests for WeekSerializer.week_json/1 — specifically slot_registry shape and
+  Tests for WeekSerializer.week_json/2 — specifically slot_registry shape and
   compute_scheduled_data (task matching via slot_track.tags).
   """
   use Sheetwork.DataCase, async: false
@@ -10,25 +10,31 @@ defmodule SheetworkWeb.WeekSerializerTest do
   alias Sheetwork.{Repo, WeekFactory}
   alias Sheetwork.Schema.{SlotTrack, SchedulingTarget, Container, Task}
   alias SheetworkWeb.WeekSerializer
+  alias Sheetwork.AccountsFixtures
 
-  defp insert_track!(attrs) do
-    Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", offers: []}, attrs)))
+  setup do
+    user = AccountsFixtures.user_fixture()
+    %{user: user}
   end
 
-  defp load_week(saved) do
-    WeekSerializer.load_week_by_id(saved.id)
+  defp insert_track!(attrs, user_id) do
+    Repo.insert!(struct(SlotTrack, Map.merge(%{scope: "day", offers: [], user_id: user_id}, attrs)))
+  end
+
+  defp load_week(user_id, saved) do
+    WeekSerializer.week_json(user_id, WeekSerializer.load_week_by_id(saved.id))
   end
 
   # ── slot_registry in week_json ─────────────────────────────────────────────
 
-  describe "week_json/1 slot_registry" do
-    test "includes label, scope, and offers for each slot_track" do
+  describe "week_json/2 slot_registry" do
+    test "includes label, scope, and offers for each slot_track", %{user: user} do
       Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "shibuya_am", display_name: "Shibuya AM", scope: "day", offers: ["in-shibuya", "morning"]})
-      insert_track!(%{name: "errands", display_name: "Errands", scope: "week", offers: []})
+      insert_track!(%{name: "shibuya_am", display_name: "Shibuya AM", scope: "day", offers: ["in-shibuya", "morning"]}, user.id)
+      insert_track!(%{name: "errands", display_name: "Errands", scope: "week", offers: []}, user.id)
 
-      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
-      week_data = load_week(saved) |> WeekSerializer.week_json()
+      {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
+      week_data = load_week(user.id, saved)
 
       reg = week_data.slot_registry
       assert reg["shibuya_am"][:label] == "Shibuya AM"
@@ -39,12 +45,12 @@ defmodule SheetworkWeb.WeekSerializerTest do
       assert reg["errands"][:offers] == []
     end
 
-    test "falls back to slot name when display_name is nil" do
+    test "falls back to slot name when display_name is nil", %{user: user} do
       Repo.delete_all(SlotTrack)
-      insert_track!(%{name: "lunch", scope: "day"})
+      insert_track!(%{name: "lunch", scope: "day"}, user.id)
 
-      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
-      week_data = load_week(saved) |> WeekSerializer.week_json()
+      {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
+      week_data = load_week(user.id, saved)
 
       assert week_data.slot_registry["lunch"][:label] == "lunch"
     end
@@ -52,16 +58,14 @@ defmodule SheetworkWeb.WeekSerializerTest do
 
   # ── compute_scheduled_data via scheduling_target name ────────────────────────
 
-  describe "week_json/1 scheduled_counts" do
-    setup do
+  describe "week_json/2 scheduled_counts" do
+    setup %{user: user} do
       Repo.delete_all(SchedulingTarget)
       Repo.insert!(%SchedulingTarget{name: "errands"})
 
-      # Create the slot_track before importing so the importer creates its insertion containers
-      {:ok, test_track} = Repo.insert(%SlotTrack{name: "test_slot", display_name: "Test Slot", scope: "day", offers: []})
-      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+      {:ok, test_track} = Repo.insert(%SlotTrack{name: "test_slot", display_name: "Test Slot", scope: "day", offers: [], user_id: user.id})
+      {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
 
-      # Find the insertion container the importer created for test_slot on Monday
       week = Repo.preload(saved, days: [])
       monday = Enum.find(week.days, &(&1.day_of_week == 1))
       ins = Repo.get_by!(Container, kind: "insertion", slot_track_id: test_track.id, day_id: monday.id)
@@ -69,52 +73,50 @@ defmodule SheetworkWeb.WeekSerializerTest do
       {:ok, saved: saved, ins: ins}
     end
 
-    test "counts insertion tasks whose satisfies matches scheduling_target name", %{saved: saved, ins: ins} do
-
-      # Insert a task that satisfies "errands"
+    test "counts insertion tasks whose satisfies matches scheduling_target name", %{saved: saved, ins: ins, user: user} do
       Repo.insert!(%Task{
         text: "Post office", kind: :item, order_key: "000001",
         container_id: ins.id, only_tags: [], except_tags: [],
         satisfies: ["errands"]
       })
 
-      week_data = load_week(saved) |> WeekSerializer.week_json()
+      week_data = load_week(user.id, saved)
 
       assert week_data.scheduled_counts["errands"] == 1
     end
 
-    test "does not count tasks with non-matching satisfies", %{saved: saved, ins: ins} do
+    test "does not count tasks with non-matching satisfies", %{saved: saved, ins: ins, user: user} do
       Repo.insert!(%Task{
         text: "Grocery run", kind: :item, order_key: "000001",
         container_id: ins.id, only_tags: [], except_tags: [],
-        satisfies: ["chores"]  # wrong tag
+        satisfies: ["chores"]
       })
 
-      week_data = load_week(saved) |> WeekSerializer.week_json()
+      week_data = load_week(user.id, saved)
 
       assert week_data.scheduled_counts["errands"] == 0
     end
 
-    test "tasks with no satisfies appear in untagged_items", %{saved: saved, ins: ins} do
+    test "tasks with no satisfies appear in untagged_items", %{saved: saved, ins: ins, user: user} do
       Repo.insert!(%Task{
         text: "Random thing", kind: :item, order_key: "000001",
         container_id: ins.id, only_tags: [], except_tags: [],
         satisfies: []
       })
 
-      week_data = load_week(saved) |> WeekSerializer.week_json()
+      week_data = load_week(user.id, saved)
 
       assert Enum.any?(week_data.untagged_items, &(&1.text == "Random thing"))
     end
 
-    test "appointment tasks do not appear in untagged_items", %{saved: saved, ins: ins} do
+    test "appointment tasks do not appear in untagged_items", %{saved: saved, ins: ins, user: user} do
       Repo.insert!(%Task{
         text: "Dentist", kind: :item, order_key: "000001",
         container_id: ins.id, only_tags: [], except_tags: [],
         satisfies: [], appointment: true
       })
 
-      week_data = load_week(saved) |> WeekSerializer.week_json()
+      week_data = load_week(user.id, saved)
 
       refute Enum.any?(week_data.untagged_items, &(&1.text == "Dentist"))
     end
@@ -122,25 +124,24 @@ defmodule SheetworkWeb.WeekSerializerTest do
 
   # ── day_json field contract ────────────────────────────────────────────────
 
-  describe "week_json/1 day fields" do
-    test "days include layout and exclude_agenda fields" do
-      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
+  describe "week_json/2 day fields" do
+    test "days include layout and exclude_agenda fields", %{user: user} do
+      {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
 
-      # Set layout on Monday
       week = Repo.preload(saved, :days)
       monday = Enum.find(week.days, &(&1.day_of_week == 1))
       Repo.update!(Ecto.Changeset.change(monday, layout: "pinned", exclude_agenda: true))
 
-      week_data = load_week(saved) |> WeekSerializer.week_json()
+      week_data = load_week(user.id, saved)
       day = Enum.find(week_data.days, &(&1.day_of_week == 1))
 
       assert day.layout == "pinned"
       assert day.exclude_agenda == true
     end
 
-    test "day with no behavioral flags has layout nil and exclude_agenda false" do
-      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
-      week_data = load_week(saved) |> WeekSerializer.week_json()
+    test "day with no behavioral flags has layout nil and exclude_agenda false", %{user: user} do
+      {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
+      week_data = load_week(user.id, saved)
       day = hd(week_data.days)
 
       assert day.layout == nil
@@ -150,13 +151,13 @@ defmodule SheetworkWeb.WeekSerializerTest do
 
   # ── slot_targets in week_json ──────────────────────────────────────────────
 
-  describe "week_json/1 slot_targets" do
-    test "builds slot_targets from scheduling_targets with target value" do
+  describe "week_json/2 slot_targets" do
+    test "builds slot_targets from scheduling_targets with target value", %{user: user} do
       Repo.delete_all(SchedulingTarget)
       Repo.insert!(%SchedulingTarget{name: "chores", display_name: "Chores", target: "2-8"})
 
-      {:ok, saved} = WeekFactory.create(~D[2026-01-05])
-      week_data = load_week(saved) |> WeekSerializer.week_json()
+      {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
+      week_data = load_week(user.id, saved)
 
       assert week_data.slot_targets["chores"]["target"] == "2-8"
     end

@@ -15,19 +15,20 @@ defmodule SheetworkWeb.PdfController do
   end
 
   def show(conn, %{"category" => "weekly", "name" => name}) do
+    user_id = conn.assigns.current_scope.user.id
     client_etag = List.first(get_req_header(conn, "if-none-match"))
 
     {pdf, etag} =
-      case Sheetwork.PdfWorker.cached("weekly", name) do
+      case Sheetwork.PdfWorker.cached("weekly", user_id, name) do
         {pdf, etag} ->
           {pdf, etag}
 
         nil ->
           with [_, date_str] <- Regex.run(~r/week-(\d{4}-\d{2}-\d{2})/, name),
                {:ok, date} <- Date.from_iso8601(date_str),
-               %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date) do
+               %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date and w.user_id == ^user_id) do
             week = WeekSerializer.load_week_by_id(week_id)
-            Sheetwork.PdfWorker.render("weekly", name, Sheetwork.Doc.Builder.from_week(week))
+            Sheetwork.PdfWorker.render("weekly", user_id, name, Sheetwork.Doc.Builder.from_week(week))
           else
             _ -> {nil, nil}
           end
@@ -78,6 +79,7 @@ defmodule SheetworkWeb.PdfController do
   end
 
   def range(conn, %{"from" => from_str, "to" => to_str}) do
+    user_id = conn.assigns.current_scope.user.id
     with {:ok, from_date} <- Date.from_iso8601(from_str),
          {:ok, to_date} <- Date.from_iso8601(to_str) do
       name = "#{from_str}_#{to_str}"
@@ -86,7 +88,7 @@ defmodule SheetworkWeb.PdfController do
       {pdf, etag} =
         case Sheetwork.PdfWorker.cached("range", name) do
           {pdf, etag} -> {pdf, etag}
-          nil -> Sheetwork.PdfWorker.render("range", name, Sheetwork.Doc.Builder.from_date_range(from_date, to_date))
+          nil -> Sheetwork.PdfWorker.render("range", name, Sheetwork.Doc.Builder.from_date_range(from_date, to_date, user_id))
         end
 
       if is_binary(pdf) do

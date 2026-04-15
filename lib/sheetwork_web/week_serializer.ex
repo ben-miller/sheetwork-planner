@@ -11,12 +11,12 @@ defmodule SheetworkWeb.WeekSerializer do
 
   # ── Data loading ─────────────────────────────────────────────────────────────
 
-  def load_week(start_date) when is_binary(start_date) do
-    load_week(Date.from_iso8601!(start_date))
+  def load_week(user_id, start_date) when is_binary(start_date) do
+    load_week(user_id, Date.from_iso8601!(start_date))
   end
 
-  def load_week(%Date{} = start_date) do
-    Repo.get_by!(Week, start_date: start_date)
+  def load_week(user_id, %Date{} = start_date) do
+    Repo.get_by!(Week, start_date: start_date, user_id: user_id)
     |> Repo.preload([
       week_slot_containers: [:slot_track, tasks: :children],
       days: [
@@ -43,16 +43,15 @@ defmodule SheetworkWeb.WeekSerializer do
 
   # ── Serialization ─────────────────────────────────────────────────────────────
 
-  def week_json(week) do
-    resolved_week = week |> fill_virtual_days() |> normalize_week_with_dates() |> Scheduling.resolve_week()
+  def week_json(user_id, week) do
+    resolved_week = week |> fill_virtual_days() |> normalize_week_with_dates(user_id) |> Scheduling.resolve_week()
     days = Enum.map(resolved_week.days, & &1.day)
-    default_layout = case Repo.get_by(AppSetting, key: "default_layout") do
+    default_layout = case Repo.get_by(AppSetting, key: "default_layout", user_id: user_id) do
       %AppSetting{value: v} when v in ["pinned", "crammed"] -> v
       _ -> nil
     end
 
-    # slot_tracks from DB replace the old slot_registry + default_slot_targets JSON blobs.
-    slot_tracks = Repo.all(from st in SlotTrack, order_by: st.name)
+    slot_tracks = Repo.all(from st in SlotTrack, where: st.user_id == ^user_id, order_by: st.name)
     slot_registry = Map.new(slot_tracks, fn st ->
       {st.name, %{label: st.display_name || st.name, scope: st.scope, offers: st.offers || []}}
     end)
@@ -114,7 +113,6 @@ defmodule SheetworkWeb.WeekSerializer do
     }
   end
 
-  # A container with kind="insertion" and a preloaded slot_track.
   def insertion_json(container) do
     %{
       id: container.id,
@@ -145,7 +143,6 @@ defmodule SheetworkWeb.WeekSerializer do
     }
   end
 
-  # A container with kind="week_slot" and a preloaded slot_track.
   def week_slot_json(container) do
     %{
       id: container.id,
@@ -187,13 +184,11 @@ defmodule SheetworkWeb.WeekSerializer do
 
   # ── Normalization (Ecto boundary) ─────────────────────────────────────────────
 
-  # Fill in virtual (non-persisted) Day structs for any dates in the week
-  # that don't have a DB row. This ensures all 7 days always render.
   defdelegate fill_virtual_days(week), to: Sheetwork.Doc.Builder
 
-  defp normalize_week_with_dates(week) do
+  defp normalize_week_with_dates(week, user_id) do
     {days, _cache} = Enum.map_reduce(week.days, %{}, fn day, cache ->
-      {template, new_cache} = cached_load_for_date(day.date, cache)
+      {template, new_cache} = cached_load_for_date(user_id, day.date, cache)
       insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
       day_tags_container = with_root_tasks(day.day_tags_container)
       day_inbox_container = with_root_tasks(day.day_inbox_container)
@@ -206,11 +201,11 @@ defmodule SheetworkWeb.WeekSerializer do
     %{week | days: days, week_slot_containers: week_slot_containers}
   end
 
-  defp cached_load_for_date(date, cache) do
+  defp cached_load_for_date(user_id, date, cache) do
     case Map.fetch(cache, date) do
       {:ok, routines} -> {routines, cache}
       :error ->
-        routines = TemplateRoutines.load_for_date(date)
+        routines = TemplateRoutines.load_for_date(user_id, date)
         {routines, Map.put(cache, date, routines)}
     end
   end
@@ -243,8 +238,6 @@ defmodule SheetworkWeb.WeekSerializer do
     end)
   end
 
-  # Compute scheduled counts/items for the planner sidebar.
-  # slot_targets: {name => cfg} — tasks whose satisfies list contains `name` are counted for that target.
   defp compute_scheduled_data(days, slot_targets) do
     all_tasks =
       Enum.flat_map(days, fn day ->

@@ -10,61 +10,80 @@ defmodule Sheetwork.TemplateRoutines.Snapshots do
   import Ecto.Query
 
   alias Sheetwork.Repo
-  alias Sheetwork.Schema.RoutineTemplateSnapshot
+  alias Sheetwork.Schema.{RoutineTemplate, RoutineTemplateSnapshot}
   alias Sheetwork.Schema.{Routine, Task}
   alias Sheetwork.TemplateRoutines
 
   @doc """
-  Upsert today's template as a snapshot. If a snapshot for today already exists,
+  Upsert today's template as a snapshot for `user_id`. If a snapshot for today already exists,
   replace it. Called after every template mutation.
   """
-  def upsert_today_snapshot do
-    upsert_snapshot_for_date(Date.utc_today() |> Date.add(1))
+  def upsert_today_snapshot(user_id) do
+    upsert_snapshot_for_date(user_id, Date.utc_today() |> Date.add(1))
   end
 
   @doc """
   Upsert the current live template as a snapshot for the given date.
   Used for backfilling / seeding baseline snapshots.
   """
-  def upsert_snapshot_for_date(%Date{} = date) do
-    routines_json = TemplateRoutines.load() |> serialize_for_snapshot()
+  def upsert_snapshot_for_date(user_id, %Date{} = date) do
+    template = Repo.get_by!(RoutineTemplate, user_id: user_id)
+    routines_json = TemplateRoutines.load(user_id) |> serialize_for_snapshot()
     now = DateTime.utc_now() |> DateTime.truncate(:second)
 
     %RoutineTemplateSnapshot{}
-    |> RoutineTemplateSnapshot.changeset(%{valid_from: date, snapshot: routines_json})
+    |> RoutineTemplateSnapshot.changeset(%{
+      routine_template_id: template.id,
+      valid_from: date,
+      snapshot: routines_json
+    })
     |> Repo.insert(
       on_conflict: [set: [snapshot: routines_json, updated_at: now]],
-      conflict_target: :valid_from
+      conflict_target: [:routine_template_id, :valid_from]
     )
   end
 
   @doc """
   Seed a baseline snapshot at `valid_from = ~D[2020-01-01]` using the current
-  live template, only if no snapshot already covers that date. Run from migrations
-  to ensure past days always have an applicable snapshot.
+  live template, only if no snapshot already covers that date.
   """
-  def seed_baseline do
-    baseline_date = ~D[2020-01-01]
-    existing = from(s in RoutineTemplateSnapshot, where: s.valid_from <= ^baseline_date) |> Repo.one()
-    if is_nil(existing), do: upsert_snapshot_for_date(baseline_date), else: :already_seeded
+  def seed_baseline(user_id) do
+    template = Repo.get_by(RoutineTemplate, user_id: user_id)
+    if is_nil(template) do
+      :no_template
+    else
+      baseline_date = ~D[2020-01-01]
+      existing =
+        from(s in RoutineTemplateSnapshot,
+          where: s.routine_template_id == ^template.id and s.valid_from <= ^baseline_date
+        )
+        |> Repo.one()
+      if is_nil(existing), do: upsert_snapshot_for_date(user_id, baseline_date), else: :already_seeded
+    end
   end
 
   @doc """
-  Load the snapshot effective on `date` (most recent `valid_from <= date`).
+  Load the snapshot effective on `date` for `user_id` (most recent `valid_from <= date`).
   Returns a list of `%Routine{}` structs, or `nil` if no snapshot exists.
   """
-  def load_for_date(%Date{} = date) do
-    row =
-      from(s in RoutineTemplateSnapshot,
-        where: s.valid_from <= ^date,
-        order_by: [desc: s.valid_from],
-        limit: 1
-      )
-      |> Repo.one()
+  def load_for_date(user_id, %Date{} = date) do
+    template = Repo.get_by(RoutineTemplate, user_id: user_id)
 
-    case row do
-      nil -> nil
-      snap -> deserialize_snapshot(snap.snapshot)
+    if is_nil(template) do
+      nil
+    else
+      row =
+        from(s in RoutineTemplateSnapshot,
+          where: s.routine_template_id == ^template.id and s.valid_from <= ^date,
+          order_by: [desc: s.valid_from],
+          limit: 1
+        )
+        |> Repo.one()
+
+      case row do
+        nil -> nil
+        snap -> deserialize_snapshot(snap.snapshot)
+      end
     end
   end
 

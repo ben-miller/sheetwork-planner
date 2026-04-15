@@ -13,17 +13,21 @@ defmodule SheetworkWeb.PlannerChannel do
   @doc "Join the planner channel for a given week start date, subscribing to worksheet change events."
   @impl true
   def join("planner:" <> start_date, _params, socket) do
-    debug_level = load_debug_level()
-    Phoenix.PubSub.subscribe(Sheetwork.PubSub, "worksheets:changed")
-    {:ok, %{debug_level: debug_level}, socket |> assign(:start_date, start_date) |> assign(:debug_level, debug_level)}
+    unless Map.has_key?(socket.assigns, :current_user_id) do
+      {:error, %{reason: "unauthorized"}}
+    else
+      debug_level = load_debug_level(socket.assigns.current_user_id)
+      Phoenix.PubSub.subscribe(Sheetwork.PubSub, "worksheets:changed")
+      {:ok, %{debug_level: debug_level}, socket |> assign(:start_date, start_date) |> assign(:debug_level, debug_level)}
+    end
   end
 
-  # Push updated week data when the template or this week changes externally
   @impl true
   def handle_info(%{path: path}, socket) when is_binary(path) do
     if path == socket.assigns.start_date or path == "template" or path == "config" do
-      week = WeekSerializer.load_week(socket.assigns.start_date)
-      push(socket, "week_updated", %{week: WeekSerializer.week_json(week)})
+      user_id = socket.assigns.current_user_id
+      week = WeekSerializer.load_week(user_id, socket.assigns.start_date)
+      push(socket, "week_updated", %{week: WeekSerializer.week_json(user_id, week)})
     end
     {:noreply, socket}
   end
@@ -31,9 +35,7 @@ defmodule SheetworkWeb.PlannerChannel do
   def handle_info(_msg, socket), do: {:noreply, socket}
 
   # ── move_task ─────────────────────────────────────────────────────────────────
-  # Payload: %{"task_id" => id, "dst_container_id" => id, "position" => int}
 
-  @doc "Move a task to a new container at the specified position and broadcast the updated week to all clients."
   @impl true
   def handle_in("move_task", %{"task_id" => task_id, "dst_container_id" => dst_container_id, "position" => position}, socket)
       when is_integer(dst_container_id) and dst_container_id > 0 do
@@ -50,15 +52,16 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── update_day_tags ───────────────────────────────────────────────────────────
-  # Payload: %{"day_id" => id, "tags" => ["class", "night-out"], "layout" => "pinned" | "crammed" | null}
 
   def handle_in("update_day_tags", %{"tags" => tag_names} = payload, socket) do
+    user_id = socket.assigns.current_user_id
+
     Repo.transaction(fn ->
       now = DateTime.utc_now() |> DateTime.truncate(:second)
 
       day = case payload do
         %{"day_id" => id} -> Repo.get!(Day, id)
-        %{"date" => date_str} -> materialize_day(Date.from_iso8601!(date_str), socket.assigns.start_date)
+        %{"date" => date_str} -> materialize_day(user_id, Date.from_iso8601!(date_str), socket.assigns.start_date)
       end
 
       if tag_names != [] do
@@ -85,7 +88,6 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── reset_day_tags ────────────────────────────────────────────────────────────
-  # Payload: %{"day_id" => id}
 
   def handle_in("reset_day_tags", %{"day_id" => day_id}, socket) do
     Repo.transaction(fn ->
@@ -113,11 +115,11 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── update_quote ──────────────────────────────────────────────────────────────
-  # Payload: %{"text" => string, "author" => string | nil}
 
   def handle_in("update_quote", %{"text" => text} = payload, socket) do
     author = Map.get(payload, "author")
-    week = Repo.get_by!(Week, start_date: Date.from_iso8601!(socket.assigns.start_date))
+    user_id = socket.assigns.current_user_id
+    week = Repo.get_by!(Week, start_date: Date.from_iso8601!(socket.assigns.start_date), user_id: user_id)
 
     new_meta =
       if text && text != "" do
@@ -152,13 +154,13 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── move_task_to_date ─────────────────────────────────────────────────────────
-  # Payload: %{"task_id" => id, "date" => "YYYY-MM-DD", "slot_name" => string, "position" => int}
-  # Used when dropping into a virtual (un-persisted) day — materializes the day first.
 
   def handle_in("move_task_to_date", %{"task_id" => task_id, "date" => date_str, "slot_name" => slot_name, "position" => position}, socket) do
+    user_id = socket.assigns.current_user_id
+
     with {:ok, task} <- fetch_task(task_id),
          {:ok, date} <- Date.from_iso8601(date_str) do
-      day = materialize_day(date, socket.assigns.start_date)
+      day = materialize_day(user_id, date, socket.assigns.start_date)
       container_id = resolve_container(day, slot_name)
       with {:ok, _} <- TaskMover.move_and_reorder(task, container_id, position) do
         broadcast_and_reply(socket)
@@ -171,7 +173,6 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── delete_task ───────────────────────────────────────────────────────────────
-  # Payload: %{"task_id" => id}
 
   def handle_in("delete_task", %{"task_id" => task_id}, socket) do
     with {:ok, task} <- fetch_task(task_id),
@@ -183,7 +184,6 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── add_task ──────────────────────────────────────────────────────────────────
-  # Payload: %{"container_id" => id, "text" => string}
 
   def handle_in("add_task", %{"container_id" => container_id, "text" => text} = params, socket) do
     requires = Map.get(params, "requires", nil)
@@ -209,7 +209,6 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   # ── update_task ───────────────────────────────────────────────────────────────
-  # Payload: %{"task_id" => id, "text" => _, "tags" => _, "requires" => _}
 
   def handle_in("update_task", %{"task_id" => task_id} = payload, socket) do
     case fetch_task(task_id) do
@@ -239,8 +238,8 @@ defmodule SheetworkWeb.PlannerChannel do
     Repo.all(from d in DefaultDayTag, where: d.day_of_week == ^dow, select: d.tag_name)
   end
 
-  defp load_debug_level do
-    case Repo.get_by(AppSetting, key: "fe_debug_level") do
+  defp load_debug_level(user_id) do
+    case Repo.get_by(AppSetting, key: "fe_debug_level", user_id: user_id) do
       %AppSetting{value: v} when v in ["normal", "verbose"] -> v
       _ -> "off"
     end
@@ -266,13 +265,13 @@ defmodule SheetworkWeb.PlannerChannel do
     end
   end
 
-  # Create a real DB day for a previously virtual day. Idempotent.
-  defp materialize_day(%Date{} = date, start_date_str) do
-    case Repo.get_by(Day, date: date) do
+  defp materialize_day(user_id, %Date{} = date, start_date_str) do
+    week = Repo.get_by!(Week, start_date: Date.from_iso8601!(start_date_str), user_id: user_id)
+
+    case Repo.get_by(Day, date: date, week_id: week.id) do
       %Day{} = day -> day
       nil ->
-        week = Repo.get_by!(Week, start_date: Date.from_iso8601!(start_date_str))
-        default_layout = case Repo.get_by(AppSetting, key: "default_layout") do
+        default_layout = case Repo.get_by(AppSetting, key: "default_layout", user_id: user_id) do
           %AppSetting{value: v} when v in ["pinned", "crammed"] -> v
           _ -> nil
         end
@@ -287,7 +286,7 @@ defmodule SheetworkWeb.PlannerChannel do
              layout: default_layout, tags_customized: false,
              inserted_at: now, updated_at: now}],
           returning: true)
-        day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day")
+        day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day" and st.user_id == ^user_id)
         Enum.each(day_tracks, fn track ->
           Repo.insert!(%Container{kind: "insertion", slot_track_id: track.id, day_id: day.id})
         end)
@@ -309,11 +308,11 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   defp broadcast_and_reply(socket) do
-    week = WeekSerializer.load_week(socket.assigns.start_date)
-    payload = %{week: WeekSerializer.week_json(week)}
-    broadcast!(socket, "week_updated", payload)
+    user_id = socket.assigns.current_user_id
+    week = WeekSerializer.load_week(user_id, socket.assigns.start_date)
+    payload = %{week: WeekSerializer.week_json(user_id, week)}
+    push(socket, "week_updated", payload)
     Phoenix.PubSub.broadcast(Sheetwork.PubSub, "worksheets:changed", %{path: socket.assigns.start_date})
     {:reply, {:ok, payload}, socket}
   end
-
 end

@@ -7,13 +7,14 @@ defmodule SheetworkWeb.PdfControllerTest do
   setup do
     prev = Application.get_env(:sheetwork, :worksheets_path)
     Application.put_env(:sheetwork, :worksheets_path, @fixture_dir)
-    on_exit(fn -> Application.put_env(:sheetwork, :worksheets_path, prev) end)
-
-    # Ensure our fixture key is removed after each test
-    on_exit(fn -> :ets.delete(@table, {"weekly", "week-test"}) end)
-
+    on_exit(fn ->
+      Application.put_env(:sheetwork, :worksheets_path, prev)
+      :ets.match_delete(@table, {{"weekly", :_, :_}, :_, :_})
+    end)
     :ok
   end
+
+  setup :register_and_log_in_user
 
   describe "GET /worksheets/:category/:name" do
     test "returns 404 for non-existent worksheet", %{conn: conn} do
@@ -21,8 +22,8 @@ defmodule SheetworkWeb.PdfControllerTest do
       assert conn.status == 404
     end
 
-    test "returns 200 with PDF bytes and correct content-type for cached worksheet", %{conn: conn} do
-      :ets.insert(@table, {{"weekly", "week-test"}, "FAKEPDF", nil})
+    test "returns 200 with PDF bytes and correct content-type for cached worksheet", %{conn: conn, user: user} do
+      :ets.insert(@table, {{"weekly", user.id, "week-test"}, "FAKEPDF", nil})
 
       conn = get(conn, "/worksheets/weekly/week-test")
 
@@ -31,8 +32,8 @@ defmodule SheetworkWeb.PdfControllerTest do
       assert conn.resp_body == "FAKEPDF"
     end
 
-    test "returns 304 when client ETag matches cached ETag", %{conn: conn} do
-      :ets.insert(@table, {{"weekly", "week-test"}, "FAKEPDF", ~s("etag-abc")})
+    test "returns 304 when client ETag matches cached ETag", %{conn: conn, user: user} do
+      :ets.insert(@table, {{"weekly", user.id, "week-test"}, "FAKEPDF", ~s("etag-abc")})
 
       conn =
         conn
@@ -43,8 +44,8 @@ defmodule SheetworkWeb.PdfControllerTest do
       assert conn.resp_body == ""
     end
 
-    test "returns 200 (not 304) when client ETag does not match", %{conn: conn} do
-      :ets.insert(@table, {{"weekly", "week-test"}, "FAKEPDF", ~s("etag-new")})
+    test "returns 200 (not 304) when client ETag does not match", %{conn: conn, user: user} do
+      :ets.insert(@table, {{"weekly", user.id, "week-test"}, "FAKEPDF", ~s("etag-new")})
 
       conn =
         conn
@@ -54,16 +55,16 @@ defmodule SheetworkWeb.PdfControllerTest do
       assert conn.status == 200
     end
 
-    test "sets ETag response header when etag is present", %{conn: conn} do
-      :ets.insert(@table, {{"weekly", "week-test"}, "FAKEPDF", ~s("etag-123")})
+    test "sets ETag response header when etag is present", %{conn: conn, user: user} do
+      :ets.insert(@table, {{"weekly", user.id, "week-test"}, "FAKEPDF", ~s("etag-123")})
 
       conn = get(conn, "/worksheets/weekly/week-test")
 
       assert get_resp_header(conn, "etag") == [~s("etag-123")]
     end
 
-    test "omits ETag response header when etag is nil", %{conn: conn} do
-      :ets.insert(@table, {{"weekly", "week-test"}, "FAKEPDF", nil})
+    test "omits ETag response header when etag is nil", %{conn: conn, user: user} do
+      :ets.insert(@table, {{"weekly", user.id, "week-test"}, "FAKEPDF", nil})
 
       conn = get(conn, "/worksheets/weekly/week-test")
 
