@@ -84,18 +84,31 @@ week_slots       ──owns──►     "    ◄──── tasks  (movies, al
 container type. Each container is owned by exactly one source entity.
 
 **`tasks`** — unified table for all item types. Fields:
-- `kind`: `:item`, `:hint`, `:separator`, `:slot`, `:routine`
+- `kind`: `:item`, `:hint`, `:separator`, `:slot`, `:routine`, `:hint_block`, `:spacer`, `:delimiter`, `:core_habits`
 - `order_key`: zero-padded decimal string for lexicographic ordering
 - `parent_id`: nullable self-reference for nested items
 - `slot_name`: for `:slot` tasks — names the insertion to expand at render time
 - `only_tags` / `except_tags`: day-tag filtering constraints
 - `only_insert`: show only when the named insertion slot is non-empty
-- Flags: `important`, `appointment`, `core_task`, `highlight`
+- Flags: `important`, `appointment`, `core_task`, `highlight`, `hide_when_empty`
 
 **`routine_template`** — a single global record whose container holds root `Task`
 rows (each is a routine, `kind: :routine` or `:hint_block`) with nested children
 (the checklist items). Edited via the template tab in the web UI (YAML editor
 per routine). Reordered via drag-and-drop (`TaskMover`).
+
+**Routine kinds and valid children:**
+
+| Root kind | YAML key | Valid children |
+|-----------|----------|----------------|
+| `:routine` | `routine:` | `:item`, `:slot`, `:separator`, `:spacer` |
+| `:hint_block` | `hint_block:` | `:hint`, `:separator` (one, as the divider) |
+| `:core_habits` | `core_habits:` | `:item` |
+
+`:hint` tasks are **only valid inside a `hint_block`**. Placing a `:hint` child
+inside a regular `:routine` is a data error — `YamlCodec.serialize` will render
+it as a plain text item (graceful fallback) but it should not be created that way
+in seeds or migrations.
 
 **`routine_template_snapshots`** — one row per date (`valid_from`). On every
 template mutation, a snapshot is upserted for **tomorrow** (not today). This means:
