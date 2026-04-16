@@ -745,7 +745,7 @@ export default function AdminPage() {
                 <label className="flex items-center gap-3 cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    checked={appSettings["show_dense_tab"] === "true"}
+                    checked={appSettings["show_dense_tab"] !== "false"}
                     onChange={async (e) => {
                       const val = e.target.checked ? "true" : "false";
                       await saveAppSettings({ show_dense_tab: val });
