@@ -4,10 +4,14 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import AdminPage from "./pages/AdminPage";
 import AgendaPage from "./pages/AgendaPage";
+import LandingPage from "./pages/LandingPage";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
 import TemplatePage from "./pages/TemplatePage";
 import WeekColumnsPage from "./pages/WeekColumnsPage";
 import WeekWorksheetPage from "./pages/WeekWorksheetPage";
 import { fetchAppSettings } from "./api/config";
+import { fetchCurrentUser } from "./api/auth";
 import { isoFromYMD, logicalTodayIso, VIEW_SEGMENT_TO_ID, ymdFromIso } from "./lib/dateNav";
 
 function TodayRedirect() {
@@ -15,6 +19,12 @@ function TodayRedirect() {
   const cutoffHour = parseInt(appSettings["day_cutoff_hour"] ?? "3", 10);
   const today = logicalTodayIso(cutoffHour);
   return <Navigate to={`/planner/dense/${ymdFromIso(today)}`} replace />;
+}
+
+function RootRoute() {
+  const { data: user, isLoading } = useQuery({ queryKey: ["me"], queryFn: fetchCurrentUser });
+  if (isLoading) return null;
+  return user ? <TodayRedirect /> : <LandingPage />;
 }
 
 function PlannerRoute() {
@@ -55,7 +65,11 @@ export default function App() {
     <BrowserRouter>
       <ErrorBoundary>
         <Routes>
-          <Route path="/" element={<TodayRedirect />} />
+          <Route path="/" element={<RootRoute />} />
+          {/* Auth pages */}
+          <Route path="/users/log-in" element={<LoginPage />} />
+          <Route path="/users/log-in/:token" element={<LoginPage />} />
+          <Route path="/users/register" element={<RegisterPage />} />
           {/* Rolling window views */}
           <Route path="/planner/dense/:year/:month/:day" element={<PlannerRoute />} />
           <Route path="/planner/7days/:year/:month/:day" element={<PlannerRoute />} />
