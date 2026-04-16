@@ -95,11 +95,11 @@ defmodule Sheetwork.Doc.Builder do
   No title page is rendered (show_title_page: false).
   Loads all weeks that overlap the range from the DB, scoped to user_id.
   """
-  def from_date_range(%Date{} = start_date, %Date{} = end_date, user_id \\ nil) do
+  def from_date_range(%Date{} = start_date, %Date{} = end_date, user_id) do
     import Ecto.Query
 
-    base_query = from w in Week, where: w.start_date <= ^end_date and w.end_date >= ^start_date
-    range_query = if user_id, do: where(base_query, [w], w.user_id == ^user_id), else: base_query
+    range_query = from w in Week,
+      where: w.start_date <= ^end_date and w.end_date >= ^start_date and w.user_id == ^user_id
 
     weeks =
       Repo.all(range_query)

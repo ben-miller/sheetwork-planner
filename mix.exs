@@ -70,7 +70,8 @@ defmodule Sheetwork.MixProject do
       {:postgrex, ">= 0.0.0"},
       {:backpex, "~> 0.17.1"},
       {:ecto_erd, "~> 0.6", only: :dev, runtime: false},
-      {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:ex_machina, "~> 2.8", only: :test}
     ]
   end
 

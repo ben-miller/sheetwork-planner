@@ -4,6 +4,7 @@ defmodule Sheetwork.DataCase do
   using do
     quote do
       import Sheetwork.DataCase
+      import Sheetwork.Factory
     end
   end
 

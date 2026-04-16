@@ -518,6 +518,15 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       doc = Builder.from_date_range(~D[2025-01-01], ~D[2025-01-07], user.id)
       assert doc.data["days"] == []
     end
+
+    test "does not return weeks belonging to another user", %{user: user} do
+      other_user = AccountsFixtures.user_fixture()
+      seed_template(other_user.id, [{:routine, "Morning", [{:item, %{text: "Wake up"}}], []}])
+      {:ok, _} = WeekFactory.create(other_user.id, ~D[2026-01-05])
+
+      doc = Builder.from_date_range(~D[2026-01-05], ~D[2026-01-11], user.id)
+      assert doc.data["days"] == []
+    end
   end
 
   describe "virtual days (missing DB rows)" do

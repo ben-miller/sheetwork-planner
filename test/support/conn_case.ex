@@ -28,6 +28,7 @@ defmodule SheetworkWeb.ConnCase do
       import Plug.Conn
       import Phoenix.ConnTest
       import SheetworkWeb.ConnCase
+      import Sheetwork.Factory
     end
   end
 

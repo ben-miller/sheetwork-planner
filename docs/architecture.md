@@ -123,7 +123,7 @@ template mutation, a snapshot is upserted for **tomorrow** (not today). This mea
 - Today's column uses the most recent snapshot with `valid_from <= today`, which
   reflects the template state before any of today's changes (frozen).
 - Template mutations take effect starting tomorrow.
-- `Snapshots.load_for_date/1` finds the most recent applicable snapshot.
+- `Snapshots.load_for_date/2` (`user_id, date`) finds the most recent applicable snapshot.
 
 **`week_slots`** — `slot_type`, `position`; tasks are the slot's items (movies, albums, etc.).
 
@@ -196,7 +196,7 @@ Evaluated in three places:
 
 ```
 slot_tracks table (DB)
-  └─ WeekSerializer.week_json/1         (lib/sheetwork_web/week_serializer.ex)
+  └─ WeekSerializer.week_json/2         (lib/sheetwork_web/week_serializer.ex)
        SELECT * FROM slot_tracks
        → slot_registry = %{name => %{label, scope, offers}}
        → embedded in week JSON as week.slot_registry

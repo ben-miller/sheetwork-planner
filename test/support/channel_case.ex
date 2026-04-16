@@ -4,6 +4,7 @@ defmodule SheetworkWeb.ChannelCase do
   using do
     quote do
       import Phoenix.ChannelTest
+      import Sheetwork.Factory
 
       @endpoint SheetworkWeb.Endpoint
     end
