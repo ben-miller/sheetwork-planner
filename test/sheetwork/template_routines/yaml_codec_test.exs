@@ -75,6 +75,13 @@ defmodule Sheetwork.TemplateRoutines.YamlCodecTest do
       yaml = YamlCodec.serialize(task)
       assert yaml =~ "---"
     end
+
+    test "routine with :hint child serializes as plain item (legacy hint inside routine)" do
+      child = %Task{kind: :hint, text: "Stay focused", order_key: "000001", only_tags: [], except_tags: [], children: []}
+      task = %Task{kind: :routine, text: "Morning", only_tags: [], except_tags: [], children: [child]}
+      yaml = YamlCodec.serialize(task)
+      assert yaml =~ "- Stay focused"
+    end
   end
 
   describe "serialize/1 — hint_block" do
