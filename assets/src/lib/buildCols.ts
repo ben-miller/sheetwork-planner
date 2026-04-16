@@ -25,6 +25,7 @@ export type SlotItem = {
   satisfies: string[];
   applies: string[];
   requires: string | null;
+  onlyTags: string[];
 };
 
 export type Slot = {
@@ -76,6 +77,7 @@ export function sortedItems(
     satisfies?: string[];
     applies?: string[];
     requires?: string | null;
+    only_tags?: string[];
   }[],
   prefix: SlotId,
 ): SlotItem[] {

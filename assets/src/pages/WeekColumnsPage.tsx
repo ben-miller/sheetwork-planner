@@ -498,6 +498,7 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
             satisfies: [],
             applies: [],
             requires,
+            onlyTags: [],
           };
           return { ...s, items: [...s.items, newItem] };
         }),
