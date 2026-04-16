@@ -9,9 +9,13 @@ defmodule SheetworkWeb.PageController do
     index_path = Application.app_dir(:sheetwork, "priv/static/app/index.html")
 
     if File.exists?(index_path) do
+      csrf_token = Plug.CSRFProtection.get_csrf_token()
+      html = File.read!(index_path)
+             |> String.replace("<head>", ~s(<head><meta name="csrf-token" content="#{csrf_token}">), global: false)
+
       conn
       |> put_resp_header("content-type", "text/html; charset=utf-8")
-      |> send_resp(200, File.read!(index_path))
+      |> send_resp(200, html)
     else
       conn
       |> put_status(200)

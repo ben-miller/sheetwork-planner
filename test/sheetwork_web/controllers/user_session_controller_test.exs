@@ -8,71 +8,6 @@ defmodule SheetworkWeb.UserSessionControllerTest do
     %{unconfirmed_user: unconfirmed_user_fixture(), user: user_fixture()}
   end
 
-  describe "GET /users/log-in" do
-    test "renders login page", %{conn: conn} do
-      conn = get(conn, ~p"/users/log-in")
-      response = html_response(conn, 200)
-      assert response =~ "Log in"
-      assert response =~ ~p"/users/register"
-      assert response =~ "Log in with email"
-    end
-
-    test "renders login page with email filled in (sudo mode)", %{conn: conn, user: user} do
-      html =
-        conn
-        |> log_in_user(user)
-        |> get(~p"/users/log-in")
-        |> html_response(200)
-
-      assert html =~ "You need to reauthenticate"
-      refute html =~ "Register"
-      assert html =~ "Log in with email"
-
-      assert html =~
-               ~s(<input type="email" name="user[email]" id="login_form_magic_email" value="#{user.email}")
-    end
-
-    test "renders login page (email + password)", %{conn: conn} do
-      conn = get(conn, ~p"/users/log-in?mode=password")
-      response = html_response(conn, 200)
-      assert response =~ "Log in"
-      assert response =~ ~p"/users/register"
-      assert response =~ "Log in with email"
-    end
-  end
-
-  describe "GET /users/log-in/:token" do
-    test "renders confirmation page for unconfirmed user", %{conn: conn, unconfirmed_user: user} do
-      token =
-        extract_user_token(fn url ->
-          Accounts.deliver_login_instructions(user, url)
-        end)
-
-      conn = get(conn, ~p"/users/log-in/#{token}")
-      assert html_response(conn, 200) =~ "Confirm and stay logged in"
-    end
-
-    test "renders login page for confirmed user", %{conn: conn, user: user} do
-      token =
-        extract_user_token(fn url ->
-          Accounts.deliver_login_instructions(user, url)
-        end)
-
-      conn = get(conn, ~p"/users/log-in/#{token}")
-      html = html_response(conn, 200)
-      refute html =~ "Confirm my account"
-      assert html =~ "Log in"
-    end
-
-    test "raises error for invalid token", %{conn: conn} do
-      conn = get(conn, ~p"/users/log-in/invalid-token")
-      assert redirected_to(conn) == ~p"/users/log-in"
-
-      assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
-               "Magic link is invalid or it has expired."
-    end
-  end
-
   describe "POST /users/log-in - email and password" do
     test "logs the user in", %{conn: conn, user: user} do
       user = set_password(user)
@@ -120,18 +55,15 @@ defmodule SheetworkWeb.UserSessionControllerTest do
         })
 
       assert redirected_to(conn) == "/foo/bar"
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Welcome back!"
     end
 
-    test "emits error message with invalid credentials", %{conn: conn, user: user} do
+    test "redirects with error query param on invalid credentials", %{conn: conn, user: user} do
       conn =
-        post(conn, ~p"/users/log-in?mode=password", %{
+        post(conn, ~p"/users/log-in", %{
           "user" => %{"email" => user.email, "password" => "invalid_password"}
         })
 
-      response = html_response(conn, 200)
-      assert response =~ "Log in"
-      assert response =~ "Invalid email or password"
+      assert redirected_to(conn) == ~p"/users/log-in?error=invalid"
     end
   end
 
@@ -142,8 +74,17 @@ defmodule SheetworkWeb.UserSessionControllerTest do
           "user" => %{"email" => user.email}
         })
 
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "If your email is in our system"
+      assert redirected_to(conn) == ~p"/users/log-in?sent=1"
       assert Sheetwork.Repo.get_by!(Accounts.UserToken, user_id: user.id).context == "login"
+    end
+
+    test "redirects to sent page even when user does not exist", %{conn: conn} do
+      conn =
+        post(conn, ~p"/users/log-in", %{
+          "user" => %{"email" => "unknown@example.com"}
+        })
+
+      assert redirected_to(conn) == ~p"/users/log-in?sent=1"
     end
 
     test "logs the user in", %{conn: conn, user: user} do
@@ -168,14 +109,11 @@ defmodule SheetworkWeb.UserSessionControllerTest do
 
       conn =
         post(conn, ~p"/users/log-in", %{
-          "user" => %{"token" => token},
-          "_action" => "confirmed"
+          "user" => %{"token" => token}
         })
 
       assert get_session(conn, :user_token)
       assert redirected_to(conn) == ~p"/"
-      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "User confirmed successfully."
-
       assert Accounts.get_user!(user.id).confirmed_at
 
       # SPA: the "/" route serves the React shell, not server-rendered content
@@ -183,13 +121,13 @@ defmodule SheetworkWeb.UserSessionControllerTest do
       assert html_response(conn, 200) =~ "<div id=\"root\">"
     end
 
-    test "emits error message when magic link is invalid", %{conn: conn} do
+    test "redirects with expired query param when magic link is invalid", %{conn: conn} do
       conn =
         post(conn, ~p"/users/log-in", %{
           "user" => %{"token" => "invalid"}
         })
 
-      assert html_response(conn, 200) =~ "The link is invalid or it has expired."
+      assert redirected_to(conn) == ~p"/users/log-in?expired=1"
     end
   end
 

@@ -106,3 +106,5 @@ config :sheetwork, Sheetwork.Repo,
   pool_size: 10
 
 config :sheetwork, dnd_debug: true
+
+config :sheetwork, :min_password_length, 4

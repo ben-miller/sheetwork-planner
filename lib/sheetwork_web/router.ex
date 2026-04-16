@@ -19,6 +19,13 @@ defmodule SheetworkWeb.Router do
     plug :accepts, ["json"]
   end
 
+  # Session-aware API pipeline without auth requirement — for /api/me.
+  pipeline :session_api do
+    plug :accepts, ["json"]
+    plug :fetch_session
+    plug :fetch_current_scope_for_user
+  end
+
   # API pipeline with session-based authentication.
   # The React SPA shares the browser session cookie, so this works out of the box.
   pipeline :authenticated_api do
@@ -35,15 +42,12 @@ defmodule SheetworkWeb.Router do
   scope "/", SheetworkWeb do
     pipe_through [:browser, :redirect_if_user_is_authenticated]
 
-    get "/users/register", UserRegistrationController, :new
     post "/users/register", UserRegistrationController, :create
   end
 
   scope "/", SheetworkWeb do
     pipe_through [:browser]
 
-    get "/users/log-in", UserSessionController, :new
-    get "/users/log-in/:token", UserSessionController, :confirm
     post "/users/log-in", UserSessionController, :create
     get "/users/log-out", UserSessionController, :delete
     delete "/users/log-out", UserSessionController, :delete
@@ -55,6 +59,14 @@ defmodule SheetworkWeb.Router do
     get "/users/settings", UserSettingsController, :edit
     put "/users/settings", UserSettingsController, :update
     get "/users/settings/confirm-email/:token", UserSettingsController, :confirm_email
+  end
+
+  ## Public API routes (no auth required)
+
+  scope "/api", SheetworkWeb.Api do
+    pipe_through :session_api
+
+    get "/me", UserController, :me
   end
 
   ## API routes (require authentication)
@@ -127,16 +139,11 @@ defmodule SheetworkWeb.Router do
     end
   end
 
-  # Public landing page — unauthenticated visitors see the landing;
-  # authenticated users are handed to the SPA. Must come before the catch-all.
+  # SPA catch-all — serves the React app for all routes, authenticated or not.
+  # React handles the landing page and auth-gating internally.
   scope "/", SheetworkWeb do
     pipe_through :browser
-    get "/", PageController, :index
-  end
-
-  # SPA catch-all — must be declared last so it doesn't shadow any real routes.
-  scope "/", SheetworkWeb do
-    pipe_through [:browser, :require_authenticated_user]
+    get "/", PageController, :spa
     get "/*path", PageController, :spa
   end
 end

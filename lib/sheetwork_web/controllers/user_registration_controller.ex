@@ -2,12 +2,6 @@ defmodule SheetworkWeb.UserRegistrationController do
   use SheetworkWeb, :controller
 
   alias Sheetwork.Accounts
-  alias Sheetwork.Accounts.User
-
-  def new(conn, _params) do
-    changeset = Accounts.change_user_email(%User{})
-    render(conn, :new, changeset: changeset)
-  end
 
   def create(conn, %{"user" => user_params}) do
     case Accounts.register_user(user_params) do
@@ -19,14 +13,11 @@ defmodule SheetworkWeb.UserRegistrationController do
           )
 
         conn
-        |> put_flash(
-          :info,
-          "An email was sent to #{user.email}, please access it to confirm your account."
-        )
-        |> redirect(to: ~p"/users/log-in")
+        |> redirect(to: ~p"/users/log-in?sent=1")
 
-      {:error, %Ecto.Changeset{} = changeset} ->
-        render(conn, :new, changeset: changeset)
+      {:error, _changeset} ->
+        conn
+        |> redirect(to: ~p"/users/register?error=1")
     end
   end
 end
