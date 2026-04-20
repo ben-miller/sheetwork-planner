@@ -21,6 +21,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { fetchAllTags, fetchAppSettings } from "../api/config";
+import { fetchCurrentUser } from "../api/auth";
 import {
   dndDebug,
   dndVerbose,
@@ -335,6 +336,9 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
   const activeView = PLANNER_VIEWS.find((v) => v.id === viewId) ?? PLANNER_VIEWS[0];
   const layoutProps = activeView.getLayoutProps?.(windowStart) ?? {};
 
+  const { data: me } = useQuery({ queryKey: ["me"], queryFn: fetchCurrentUser });
+  const socketToken = me?.socket_token ?? undefined;
+
   const { data: appSettings = {} } = useQuery({
     queryKey: ["app-settings"],
     queryFn: fetchAppSettings,
@@ -390,13 +394,13 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
       qc.setQueryData(["weeks", dbWeekStart], week);
       if (nextStartDateRef.current)
         qc.invalidateQueries({ queryKey: ["weeks", nextStartDateRef.current] });
-    });
+    }, socketToken);
     pushRef.current = push;
     return () => {
       leave();
       pushRef.current = null;
     };
-  }, [dbWeekStart]);
+  }, [dbWeekStart, socketToken]);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => { pointerXRef.current = e.clientX; pointerYRef.current = e.clientY; };

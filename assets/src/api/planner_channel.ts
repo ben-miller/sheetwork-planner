@@ -103,8 +103,9 @@ function deactivateRelay(push: PlannerPush) {
 export function joinPlannerChannel(
   startDate: string,
   onWeekUpdated?: (week: Week) => void,
+  socketToken?: string,
 ): { push: PlannerPush; leave: () => void } {
-  const socket = new Socket("/socket");
+  const socket = new Socket("/socket", { params: socketToken ? { token: socketToken } : {} });
   socket.connect();
   const channel: Channel = socket.channel(`planner:${startDate}`, {});
   channel

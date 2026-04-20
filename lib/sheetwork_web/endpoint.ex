@@ -19,7 +19,7 @@ defmodule SheetworkWeb.Endpoint do
     longpoll: [connect_info: [session: @session_options]]
 
   socket "/socket", SheetworkWeb.UserSocket,
-    websocket: [connect_info: [session: @session_options]],
+    websocket: true,
     longpoll: false
 
   # Serve at "/" the static files from "priv/static" directory.

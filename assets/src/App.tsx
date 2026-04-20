@@ -22,9 +22,9 @@ function TodayRedirect() {
 }
 
 function RootRoute() {
-  const { data: user, isLoading } = useQuery({ queryKey: ["me"], queryFn: fetchCurrentUser });
+  const { data: me, isLoading } = useQuery({ queryKey: ["me"], queryFn: fetchCurrentUser });
   if (isLoading) return null;
-  return user ? <TodayRedirect /> : <LandingPage />;
+  return me?.user ? <TodayRedirect /> : <LandingPage />;
 }
 
 function PlannerRoute() {

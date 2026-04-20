@@ -231,6 +231,15 @@ Topic: `"worksheets:changed"`. `PlannerChannel` subscribes on join
 (`lib/sheetwork_web/channels/planner_channel.ex`). On receiving a message it checks
 the `path` and, if relevant, pushes a fresh `week_updated` to the client.
 
+### WebSocket authentication
+
+`UserSocket` authenticates via a short-lived `Phoenix.Token` (24h), **not** the
+session cookie. The token is signed server-side and returned by `GET /api/me` as
+`socket_token`. The React app passes it as `{ params: { token } }` when constructing
+the Phoenix `Socket`. This avoids the session-cookie-for-WebSocket pitfall where the
+browser session can be valid for HTTP but the cookie isn't readable by the socket
+upgrade handler.
+
 | path value         | trigger                                                |
 |--------------------|--------------------------------------------------------|
 | ISO date string    | any planner mutation for that week                     |
