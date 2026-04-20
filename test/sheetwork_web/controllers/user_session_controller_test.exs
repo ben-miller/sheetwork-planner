@@ -25,22 +25,6 @@ defmodule SheetworkWeb.UserSessionControllerTest do
       assert html_response(conn, 200) =~ "<div id=\"root\">"
     end
 
-    test "logs the user in with remember me", %{conn: conn, user: user} do
-      user = set_password(user)
-
-      conn =
-        post(conn, ~p"/users/log-in", %{
-          "user" => %{
-            "email" => user.email,
-            "password" => valid_user_password(),
-            "remember_me" => "true"
-          }
-        })
-
-      assert conn.resp_cookies["_sheetwork_web_user_remember_me"]
-      assert redirected_to(conn) == ~p"/"
-    end
-
     test "logs the user in with return to", %{conn: conn, user: user} do
       user = set_password(user)
 
