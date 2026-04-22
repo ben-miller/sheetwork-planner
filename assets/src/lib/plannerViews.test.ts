@@ -113,6 +113,27 @@ describe("seven-days view column ordering", () => {
   });
 });
 
+// ── fullHeight flag ───────────────────────────────────────────────────────────
+
+describe("PlannerView fullHeight flag", () => {
+  it("dense view has fullHeight: true", () => {
+    const dense = PLANNER_VIEWS.find((v) => v.id === "dense")!;
+    expect(dense.fullHeight).toBe(true);
+  });
+
+  it("dense-legacy view has fullHeight: true", () => {
+    const legacy = PLANNER_VIEWS.find((v) => v.id === "dense-legacy")!;
+    expect(legacy.fullHeight).toBe(true);
+  });
+
+  it("classic, seven-days, and five-days views do not have fullHeight set", () => {
+    for (const id of ["classic", "seven-days", "five-days"]) {
+      const view = PLANNER_VIEWS.find((v) => v.id === id)!;
+      expect(view.fullHeight).toBeFalsy();
+    }
+  });
+});
+
 describe("five-days view column ordering", () => {
   const windowStart = "2026-04-12"; // Sunday
   const inboxCol = makeCol({ id: "inbox" });

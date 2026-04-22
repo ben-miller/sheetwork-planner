@@ -344,7 +344,7 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
     : `/worksheets/weekly/week-${dbWeekStart}?t=${pdfTimestamp}`;
   const pdfSrc = rawPdfUrl && pdfTomorrowOnly
     ? (() => {
-        const bg = getComputedStyle(document.documentElement).getPropertyValue("--color-base-100").trim();
+        const bg = getComputedStyle(document.documentElement).getPropertyValue("--sw-app-bg").trim();
         return `/pdfjs/viewer?file=${encodeURIComponent(rawPdfUrl)}&bg=${encodeURIComponent(bg)}`;
       })()
     : rawPdfUrl;
@@ -760,7 +760,7 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
   const inner = (
     <>
       <WeekLayout overrideTitle={layoutProps.overrideTitle} disableNav={layoutProps.disableNav}>
-        <div className="relative flex h-full overflow-hidden gap-2 p-4">
+        <div className={`relative flex gap-2 p-4 ${activeView.fullHeight ? "h-full overflow-hidden" : "items-start"}`}>
           {isError && (
             <div className="text-error text-sm">Failed to load week.</div>
           )}

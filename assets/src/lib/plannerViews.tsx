@@ -11,6 +11,8 @@ export type PlannerViewLayoutProps = {
 export type PlannerView = {
   id: string;
   label: string;
+  /** When true, columns fill the viewport height (dense layout). When false/absent, columns size to content. */
+  fullHeight?: boolean;
   getLayoutProps?: (windowStart: string) => PlannerViewLayoutProps;
   /** Returns the visible date range for PDF rendering, or null to use the full-week PDF. */
   getDateRange?: (windowStart: string) => { from: string; to: string } | null;
@@ -213,6 +215,7 @@ export const PLANNER_VIEWS: PlannerView[] = [
   {
     id: "dense",
     label: "Planner",
+    fullHeight: true,
     getLayoutProps: (windowStart) => {
       const end = windowEnd(windowStart, 7);
       return {
@@ -229,6 +232,7 @@ export const PLANNER_VIEWS: PlannerView[] = [
   {
     id: "dense-legacy",
     label: "Dense (Legacy)",
+    fullHeight: true,
     render: ({ cols, pdfSrc, renderCol }) => {
       const byDow = (dow: number) => cols.find((c) => c.dayOfWeek === dow) ?? null;
       const inboxCol = cols.find((c) => c.id === "inbox") ?? null;

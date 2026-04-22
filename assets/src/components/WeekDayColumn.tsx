@@ -46,8 +46,7 @@ export function WeekDayColumn({
   return (
     <div
       className={`group relative flex flex-col flex-1 min-w-0 min-h-0 sw-day-col
-        ${isToday ? "sw-day-col-today" : ""}
-        ${(dimmed ?? isPast) ? "opacity-40" : ""}`}
+        ${isToday ? "sw-day-col-today" : ""}`}
     >
       {/* biome-ignore lint/a11y/useSemanticElements: dnd-kit requires a div as the droppable container; role="button" provides equivalent accessibility */}
       <div
@@ -55,7 +54,8 @@ export function WeekDayColumn({
         tabIndex={0}
         className={`shrink-0 sw-day-col-header
           ${isToday ? "sw-day-col-header-today" : ""}
-          ${onLabelClick ? "cursor-pointer hover:bg-base-200/40" : ""}`}
+          ${onLabelClick ? "cursor-pointer hover:bg-base-200/40" : ""}
+          ${(dimmed ?? isPast) ? "opacity-60" : ""}`}
         onClick={onLabelClick}
         onKeyDown={(e) => {
           if ((e.key === "Enter" || e.key === " ") && onLabelClick)

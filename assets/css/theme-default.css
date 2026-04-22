@@ -14,12 +14,18 @@
 
 :root {
   --sw-font-size-base: 13px;
-  --sw-card-border-color: oklch(82% 0.004 286.32);
+  --sw-app-bg: rgb(221, 233, 254);
+  --sw-col-bg: rgb(241, 242, 244);
+  --sw-col-bg-today: rgb(248, 249, 251);
+  --sw-col-border-color: oklch(78% 0.004 286.32);
+  --sw-col-border-color-today: oklch(68% 0.004 286.32);
+  --sw-card-bg: rgb(255, 255, 255);
 }
 
 body {
   font-family: "Geist Sans", sans-serif;
   font-size: var(--sw-font-size-base);
+  background-color: var(--sw-app-bg);
 }
 
 /* ── Slot container ─────────────────────────────────────────────────────── */
@@ -31,8 +37,9 @@ body {
 /* ── Task card ──────────────────────────────────────────────────────────── */
 
 .sw-card {
-  @apply rounded-lg bg-base-100;
-  border: 1px solid var(--sw-card-border-color);
+  @apply rounded-lg;
+  background-color: rgb(255, 255, 255);
+  box-shadow: 0 1px 0 rgba(9, 30, 66, 0.25);
   padding: var(--sw-card-py) var(--sw-card-px);
 }
 
@@ -62,11 +69,14 @@ body {
 /* ── Day column ─────────────────────────────────────────────────────────── */
 
 .sw-day-col {
-  @apply rounded-lg border border-base-300;
+  @apply rounded-lg;
+  border: 1px solid var(--sw-col-border-color);
+  background-color: var(--sw-col-bg);
 }
 
 .sw-day-col-today {
-  @apply border-base-content/40;
+  background-color: var(--sw-col-bg-today);
+  border-color: var(--sw-col-border-color-today);
 }
 
 .sw-day-col-header {

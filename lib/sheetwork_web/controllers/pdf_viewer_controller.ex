@@ -22,7 +22,7 @@ defmodule SheetworkWeb.PdfViewerController do
         html, body { width: 100%; height: 100%; }
         body { overflow-y: auto; }
         #pages { display: flex; flex-direction: column; align-items: center; padding: 0 8px 24px; gap: 8px; }
-        canvas { display: block; box-shadow: 0 1px 4px rgba(0,0,0,0.2); background: white; }
+        canvas { display: block; background: white; border: 1px solid rgba(0,0,0,0.35); }
         #status { color: #888; font-family: sans-serif; font-size: 13px; padding: 1rem; text-align: center; }
         #status.error { color: #c00; font-family: monospace; }
         #print-btn { position: fixed; top: 4px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: none; border: none; cursor: pointer; color: rgba(0,0,0,0.3); }

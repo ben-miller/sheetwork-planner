@@ -113,7 +113,7 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
 
   return (
     <div className="h-screen flex flex-col">
-      <header className="border-b border-base-300 bg-base-200 px-4 py-2 flex items-center shrink-0 relative">
+      <header className="bg-white/40 backdrop-blur-md px-4 py-2 flex items-center shrink-0 relative">
         <span className="text-2xl font-libertinus-sans">
           <span className="text-base-content font-bold">Sheetwork</span>
           <span className="text-base-content/30 mx-1.5">|</span>
@@ -188,7 +188,7 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 overflow-hidden">{children}</main>
+      <main className="flex-1 min-h-0 overflow-y-auto">{children}</main>
     </div>
   );
 }
