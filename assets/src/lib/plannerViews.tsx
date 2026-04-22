@@ -88,7 +88,7 @@ function DenseViewLayout({ cols, nextCols, weekStartDate: windowStart, pdfSrc, r
   const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
   const currentDays = cols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
   const nextDays = nextCols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
-  const allCols = [...currentDays, ...nextDays];
+  const allCols = [...currentDays, ...(nextWeekInbox ? [nextWeekInbox] : []), ...nextDays];
 
   // Layout algorithm: 8 fractional units total.
   // PDF = 3 units, left col = 1 unit. Remaining units = full-width day columns.
@@ -105,7 +105,6 @@ function DenseViewLayout({ cols, nextCols, weekStartDate: windowStart, pdfSrc, r
     <div className="flex flex-1 h-full min-h-0 gap-2">
       <div className="flex-1 min-w-0 h-full flex flex-col gap-2 min-h-0 overflow-y-auto">
         {inboxCol && <div className="shrink-0">{renderCol(inboxCol)}</div>}
-        {nextWeekInbox && <div className="shrink-0">{renderCol(nextWeekInbox)}</div>}
       </div>
       {dayCols.map((col) => (
         <div key={col.id} className="flex-1 min-w-0 h-full min-h-0 flex flex-col gap-2">
