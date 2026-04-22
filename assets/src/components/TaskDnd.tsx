@@ -54,7 +54,7 @@ export function AddTaskInput({
 export function DropPlaceholder({ text }: { text: string }) {
   return (
     <div className="leading-tight sw-drop-placeholder select-none">
-      {text}
+      <span className="invisible">{text}</span>
     </div>
   );
 }
@@ -87,9 +87,7 @@ export function TaskCard({
     <div
       className={`leading-tight flex items-baseline gap-1.5 sw-card select-none transition-colors ${readOnly ? "" : ghost ? "shadow-xl opacity-90 cursor-pointer" : "cursor-pointer"} ${error ? "border-error" : borderClass}`}
     >
-      <span className={important || appointment ? "font-semibold" : ""}>
-        {text}
-      </span>
+      <span>{text}</span>
     </div>
   );
 }

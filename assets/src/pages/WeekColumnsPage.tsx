@@ -85,7 +85,6 @@ const collisionDetection: CollisionDetection = (args) => {
 
 function DroppableSlot({
   slot,
-  phantom,
   isHighlighted,
   isExcluded,
   onAddTask,
@@ -93,7 +92,6 @@ function DroppableSlot({
   onEditItem,
 }: {
   slot: Slot;
-  phantom: SlotItem | null;
   isHighlighted: boolean;
   isExcluded: boolean;
   onAddTask: (slotId: string, text: string) => void;
@@ -105,7 +103,7 @@ function DroppableSlot({
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const hasTasks = slot.items.length > 0;
-  const showFull = hasTasks || phantom != null;
+  const showFull = hasTasks;
   const glowClass = isHighlighted ? "sw-slot-glow" : "";
   const excludedClass = isExcluded ? "sw-slot-excluded pointer-events-none" : "";
   const add = (text: string) => onAddTask(slot.id, text);
@@ -147,7 +145,7 @@ function DroppableSlot({
                 />
               </button>
             ))}
-            {phantom && <DropPlaceholder text={phantom.text} />}
+
             {adding ? (
               <AddTaskInput
                 onAdd={add}
@@ -252,13 +250,7 @@ function DayColumn({
     >
       <div>
         {visibleSlots.map((slot, i) => {
-          const phantom =
-            activeItem &&
-            slot.id === dragSourceSlotId &&
-            !slot.items.some((it) => it.id === activeItem.id)
-              ? activeItem
-              : null;
-          const hasTasks = slot.items.length > 0 || phantom != null;
+          const hasTasks = slot.items.length > 0;
           const prevSlot = i > 0 ? visibleSlots[i - 1] : null;
           const prevHasTasks = prevSlot
             ? prevSlot.items.length > 0 || prevSlot.id === dragSourceSlotId
@@ -269,7 +261,6 @@ function DayColumn({
               : hasTasks || prevHasTasks
                 ? "mt-3"
                 : "mt-1";
-          const mb = "";
           const reqOk = tryEvaluateRequires(reqExpr, slot.offers);
           const isHighlighted = activeItem !== null && hasRequires && reqOk;
           const isExcluded =
@@ -278,10 +269,9 @@ function DayColumn({
             !reqOk &&
             slot.id !== dragSourceSlotId;
           return (
-            <div key={slot.id} className={[mt, mb].filter(Boolean).join(" ")}>
+            <div key={slot.id} className={mt}>
               <DroppableSlot
                 slot={slot}
-                phantom={phantom}
                 isHighlighted={isHighlighted}
                 isExcluded={isExcluded}
                 onAddTask={onAddTask}
@@ -316,6 +306,7 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
     dragSourceSlotIdRef.current = id;
     _setDragSourceSlotId(id);
   };
+
 
   const [editingItem, setEditingItem] = useState<SlotItem | null>(null);
   const [editingDayCol, setEditingDayCol] = useState<DayCol | null>(null);
