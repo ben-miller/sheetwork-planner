@@ -263,16 +263,13 @@ function DayColumn({
           const prevHasTasks = prevSlot
             ? prevSlot.items.length > 0 || prevSlot.id === dragSourceSlotId
             : false;
-          const isDayTags = slot.id.startsWith("day_tags:");
           const mt =
             i === 0
               ? ""
-              : isDayTags
-                ? ""
-                : hasTasks || prevHasTasks
-                  ? "mt-3"
-                  : "mt-1";
-          const mb = isDayTags ? "mb-1" : "";
+              : hasTasks || prevHasTasks
+                ? "mt-3"
+                : "mt-1";
+          const mb = "";
           const reqOk = tryEvaluateRequires(reqExpr, slot.offers);
           const isHighlighted = activeItem !== null && hasRequires && reqOk;
           const isExcluded =

@@ -26,7 +26,7 @@ export function AddTaskInput({
   }, []);
 
   return (
-    <div className="font-libertinus text-base leading-tight px-2 py-1 sw-card">
+    <div className="leading-tight sw-card">
       <input
         ref={ref}
         value={text}
@@ -53,7 +53,7 @@ export function AddTaskInput({
 
 export function DropPlaceholder({ text }: { text: string }) {
   return (
-    <div className="font-libertinus text-base leading-tight px-2 py-1 sw-drop-placeholder select-none">
+    <div className="leading-tight sw-drop-placeholder select-none">
       {text}
     </div>
   );
@@ -85,7 +85,7 @@ export function TaskCard({
         : "border-base-300 sw-card-hover";
   return (
     <div
-      className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 sw-card select-none transition-colors ${readOnly ? "" : ghost ? "shadow-xl opacity-90 cursor-pointer" : "cursor-pointer"} ${error ? "border-error" : borderClass}`}
+      className={`leading-tight flex items-baseline gap-1.5 sw-card select-none transition-colors ${readOnly ? "" : ghost ? "shadow-xl opacity-90 cursor-pointer" : "cursor-pointer"} ${error ? "border-error" : borderClass}`}
     >
       <span className={important || appointment ? "font-semibold" : ""}>
         {text}

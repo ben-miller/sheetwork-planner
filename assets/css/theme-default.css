@@ -10,6 +10,18 @@
  * apply data-sw-theme to the root element.
  * ────────────────────────────────────────────────────────────────────────── */
 
+/* ── Base font ──────────────────────────────────────────────────────────── */
+
+:root {
+  --sw-font-size-base: 13px;
+  --sw-card-border-color: oklch(82% 0.004 286.32);
+}
+
+body {
+  font-family: "Geist Sans", sans-serif;
+  font-size: var(--sw-font-size-base);
+}
+
 /* ── Slot container ─────────────────────────────────────────────────────── */
 
 .sw-slot {
@@ -19,7 +31,9 @@
 /* ── Task card ──────────────────────────────────────────────────────────── */
 
 .sw-card {
-  @apply rounded-lg border border-base-300 bg-base-100;
+  @apply rounded-lg bg-base-100;
+  border: 1px solid var(--sw-card-border-color);
+  padding: var(--sw-card-py) var(--sw-card-px);
 }
 
 .sw-card-hover {
@@ -30,6 +44,7 @@
 
 .sw-drop-placeholder {
   @apply rounded-lg border border-dashed border-base-300 bg-base-200/40;
+  padding: var(--sw-card-py) var(--sw-card-px);
 }
 
 /* ── Drag-over states ───────────────────────────────────────────────────── */

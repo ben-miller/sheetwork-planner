@@ -1,3 +1,4 @@
+import "@fontsource/geist-sans";
 import "@fontsource/libertinus-serif";
 import "@fontsource/libertinus-sans";
 import {
