@@ -74,7 +74,7 @@ export function WeekDayColumn({
         </div>
         {hasTags && (
           <div
-            className={`px-3 pb-2 border-t ${isToday ? "sw-day-col-header-today" : "sw-day-col-header"}`}
+            className={`px-3 pb-2 border-t ${isToday ? "border-base-content/40" : "border-base-300"}`}
           >
             <div className="flex flex-wrap items-start content-start gap-1 pt-2 min-h-[3.25rem]">
               {customTags.map((t) => (
