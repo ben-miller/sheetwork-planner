@@ -2,11 +2,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-const hoverRing =
-  "hover:border-orange-400/70 hover:shadow-[0_0_0_2px_rgba(251,146,60,0.25)]";
-
-export const INLAID_BOX =
-  "rounded-lg border border-base-300/70 bg-base-200/50 shadow-inner";
+export const INLAID_BOX = "sw-slot";
 export const INLAID_LABEL =
   "font-libertinus-sans small-caps text-[10px] font-normal text-base-content/35 text-center leading-none px-2";
 
@@ -30,7 +26,7 @@ export function AddTaskInput({
   }, []);
 
   return (
-    <div className="font-libertinus text-base leading-tight px-2 py-1 rounded-lg border border-base-300 bg-base-100">
+    <div className="font-libertinus text-base leading-tight px-2 py-1 sw-card">
       <input
         ref={ref}
         value={text}
@@ -57,7 +53,7 @@ export function AddTaskInput({
 
 export function DropPlaceholder({ text }: { text: string }) {
   return (
-    <div className="font-libertinus text-base leading-tight px-2 py-1 rounded-lg border border-dashed border-base-300 bg-base-200/40 text-transparent select-none">
+    <div className="font-libertinus text-base leading-tight px-2 py-1 sw-drop-placeholder select-none">
       {text}
     </div>
   );
@@ -85,11 +81,11 @@ export function TaskCard({
     : readOnly
       ? "border-transparent"
       : hideBorder
-        ? `border-transparent ${hoverRing}`
-        : `border-base-300 ${hoverRing}`;
+        ? "border-transparent sw-card-hover"
+        : "border-base-300 sw-card-hover";
   return (
     <div
-      className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 rounded-lg border bg-base-100 select-none transition-colors ${readOnly ? "" : ghost ? "shadow-xl opacity-90 cursor-pointer" : "cursor-pointer"} ${error ? "border-error" : borderClass}`}
+      className={`font-libertinus text-base leading-tight flex items-baseline gap-1.5 px-2 py-1 sw-card select-none transition-colors ${readOnly ? "" : ghost ? "shadow-xl opacity-90 cursor-pointer" : "cursor-pointer"} ${error ? "border-error" : borderClass}`}
     >
       <span className={important || appointment ? "font-semibold" : ""}>
         {text}
@@ -160,13 +156,10 @@ export function RoutineCard({
   onClick?: () => void;
   children?: ReactNode;
 }) {
-  const borderClass = draggable
-    ? `border-base-300 ${hoverRing} cursor-grab active:cursor-grabbing`
-    : "border-base-300";
   return (
     <button
       type="button"
-      className={`rounded-lg border bg-base-100 select-none transition-colors mb-1 w-full text-left ${borderClass} ${visible ? "" : "opacity-30"}`}
+      className={`sw-card select-none transition-colors mb-1 w-full text-left ${draggable ? "sw-card-hover cursor-grab active:cursor-grabbing" : ""} ${visible ? "" : "opacity-30"}`}
       onClick={onClick}
     >
       <div className="px-2 py-1">

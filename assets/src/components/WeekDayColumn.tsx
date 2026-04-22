@@ -45,16 +45,16 @@ export function WeekDayColumn({
 
   return (
     <div
-      className={`group relative flex flex-col border rounded-lg flex-1 min-w-0 min-h-0
-        ${isToday ? "border-base-content/40" : "border-base-300"}
+      className={`group relative flex flex-col flex-1 min-w-0 min-h-0 sw-day-col
+        ${isToday ? "sw-day-col-today" : ""}
         ${(dimmed ?? isPast) ? "opacity-40" : ""}`}
     >
       {/* biome-ignore lint/a11y/useSemanticElements: dnd-kit requires a div as the droppable container; role="button" provides equivalent accessibility */}
       <div
         role="button"
         tabIndex={0}
-        className={`border-b shrink-0
-          ${isToday ? "border-base-content/40" : "border-base-300"}
+        className={`shrink-0 sw-day-col-header
+          ${isToday ? "sw-day-col-header-today" : ""}
           ${onLabelClick ? "cursor-pointer hover:bg-base-200/40" : ""}`}
         onClick={onLabelClick}
         onKeyDown={(e) => {
@@ -74,13 +74,13 @@ export function WeekDayColumn({
         </div>
         {hasTags && (
           <div
-            className={`px-3 pb-2 border-t ${isToday ? "border-base-content/40" : "border-base-300"}`}
+            className={`px-3 pb-2 border-t ${isToday ? "sw-day-col-header-today" : "sw-day-col-header"}`}
           >
             <div className="flex flex-wrap items-start content-start gap-1 pt-2 min-h-[3.25rem]">
               {customTags.map((t) => (
                 <span
                   key={t}
-                  className={`inline-flex items-center px-1 py-px rounded border text-[10px] font-libertinus-sans whitespace-nowrap [hyphens:none] ${hiddenGatingSet.has(t) ? "bg-error/10 border-error/50 text-error" : "bg-base-200 border-base-300 text-base-content/50"}`}
+                  className={`inline-flex items-center px-1 py-px text-[10px] font-libertinus-sans whitespace-nowrap [hyphens:none] ${hiddenGatingSet.has(t) ? "sw-tag sw-tag-gating" : "sw-tag"}`}
                 >
                   {t}
                 </span>
@@ -88,13 +88,13 @@ export function WeekDayColumn({
               {derived.map((t) => (
                 <span
                   key={t}
-                  className="inline-flex items-center px-1 py-px rounded border border-dashed text-[10px] font-libertinus-sans border-base-300 text-base-content/35 whitespace-nowrap [hyphens:none]"
+                  className="inline-flex items-center px-1 py-px text-[10px] font-libertinus-sans whitespace-nowrap [hyphens:none] sw-tag-applied"
                 >
                   {t}
                 </span>
               ))}
               {layoutPinnedMismatch && (
-                <span className="inline-flex items-center px-1 py-px rounded border text-[10px] font-libertinus-sans bg-error/10 border-error/50 text-error whitespace-nowrap [hyphens:none]">
+                <span className="inline-flex items-center px-1 py-px text-[10px] font-libertinus-sans whitespace-nowrap [hyphens:none] sw-tag sw-tag-gating">
                   layout-pinned
                 </span>
               )}

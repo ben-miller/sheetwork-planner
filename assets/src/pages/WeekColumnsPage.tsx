@@ -106,10 +106,8 @@ function DroppableSlot({
   const [draft, setDraft] = useState("");
   const hasTasks = slot.items.length > 0;
   const showFull = hasTasks || phantom != null;
-  const glowClass = isHighlighted
-    ? "ring-2 ring-blue-400 shadow-[0_0_10px_2px_rgba(96,165,250,0.45)]"
-    : "";
-  const excludedClass = isExcluded ? "opacity-20 pointer-events-none" : "";
+  const glowClass = isHighlighted ? "sw-slot-glow" : "";
+  const excludedClass = isExcluded ? "sw-slot-excluded pointer-events-none" : "";
   const add = (text: string) => onAddTask(slot.id, text);
 
   const slotContent = (
@@ -199,7 +197,7 @@ function DroppableSlot({
       <button
         ref={setNodeRef}
         type="button"
-        className={`group rounded-lg transition-colors w-full text-left ${glowClass} ${excludedClass} border border-base-300/70 hover:bg-base-300/60 bg-base-200/50 shadow-inner cursor-pointer`}
+        className={`group sw-slot transition-colors w-full text-left ${glowClass} ${excludedClass} hover:bg-base-300/30 cursor-pointer`}
         onClick={() => setAdding(true)}
       >
         {slotContent}
@@ -210,7 +208,7 @@ function DroppableSlot({
   return (
     <div
       ref={setNodeRef}
-      className={`group rounded-lg transition-colors ${glowClass} ${excludedClass} ${showFull ? "bg-base-100" : "bg-base-100 border border-base-300/70"}`}
+      className={`group transition-colors ${glowClass} ${excludedClass} ${showFull ? "" : "sw-slot"}`}
     >
       {slotContent}
     </div>

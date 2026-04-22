@@ -105,6 +105,9 @@
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
+/* UI theme — semantic component classes */
+@import "./theme-default.css";
+
 /* This file is for your main application CSS */
 
 body { font-family: 'Libertinus Serif'; }

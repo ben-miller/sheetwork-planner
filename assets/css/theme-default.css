@@ -1,0 +1,77 @@
+/* ─── Sheetwork UI Theme: default ──────────────────────────────────────────
+ *
+ * Defines semantic component classes for the planner UI. Structural classes
+ * (flex, grid, padding, sizing) stay in JSX as Tailwind utilities. Only
+ * visual/design properties live here: colors, borders, shadows, radii.
+ *
+ * To create an alternate theme, define a new CSS file with the same class
+ * names scoped under [data-sw-theme="your-theme"] and import it alongside
+ * this one. Set app_settings.ui_theme to the theme name; the frontend will
+ * apply data-sw-theme to the root element.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+/* ── Slot container ─────────────────────────────────────────────────────── */
+
+.sw-slot {
+  @apply rounded-lg border border-base-300/70;
+}
+
+/* ── Task card ──────────────────────────────────────────────────────────── */
+
+.sw-card {
+  @apply rounded-lg border border-base-300 bg-base-100;
+}
+
+.sw-card-hover {
+  @apply hover:border-orange-400/70 hover:shadow-[0_0_0_2px_rgba(251,146,60,0.25)];
+}
+
+/* ── Drop placeholder (ghost card shown while dragging) ─────────────────── */
+
+.sw-drop-placeholder {
+  @apply rounded-lg border border-dashed border-base-300 bg-base-200/40;
+}
+
+/* ── Drag-over states ───────────────────────────────────────────────────── */
+
+/* Valid drop target */
+.sw-slot-glow {
+  @apply ring-2 ring-blue-400 shadow-[0_0_10px_2px_rgba(96,165,250,0.45)];
+}
+
+/* Invalid drop target */
+.sw-slot-excluded {
+  @apply opacity-40;
+}
+
+/* ── Day column ─────────────────────────────────────────────────────────── */
+
+.sw-day-col {
+  @apply rounded-lg border border-base-300;
+}
+
+.sw-day-col-today {
+  @apply border-base-content/40;
+}
+
+.sw-day-col-header {
+  @apply border-b border-base-300;
+}
+
+.sw-day-col-header-today {
+  @apply border-base-content/40;
+}
+
+/* ── Tag chips (day header) ─────────────────────────────────────────────── */
+
+.sw-tag {
+  @apply rounded border bg-base-200 border-base-300 text-base-content/50;
+}
+
+.sw-tag-gating {
+  @apply bg-error/10 border-error/50 text-error;
+}
+
+.sw-tag-applied {
+  @apply rounded border border-dashed border-base-300 text-base-content/35;
+}
