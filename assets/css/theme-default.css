@@ -39,7 +39,7 @@ body {
 .sw-card {
   @apply rounded-lg;
   background-color: rgb(255, 255, 255);
-  box-shadow: 0 1px 0 rgba(9, 30, 66, 0.25);
+  box-shadow: 0 1px 1px rgba(30, 31, 33, 0.25), 0 0 1px rgba(30, 31, 33, 0.31);
   padding: var(--sw-card-py) var(--sw-card-px);
 }
 
@@ -70,13 +70,12 @@ body {
 
 .sw-day-col {
   @apply rounded-lg;
-  border: 1px solid var(--sw-col-border-color);
   background-color: var(--sw-col-bg);
+  box-shadow: 0 1px 1px rgba(30, 31, 33, 0.25), 0 0 1px rgba(30, 31, 33, 0.31);
 }
 
 .sw-day-col-today {
   background-color: var(--sw-col-bg-today);
-  border-color: var(--sw-col-border-color-today);
 }
 
 .sw-day-col-header {
