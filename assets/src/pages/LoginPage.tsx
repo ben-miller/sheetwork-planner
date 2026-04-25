@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams, Link } from "react-router-dom";
 import { getCsrfToken } from "../lib/csrf";
 
 function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
@@ -16,10 +15,8 @@ function AuthShell({ title, children }: { title: string; children: React.ReactNo
 export default function LoginPage() {
   const { token } = useParams<{ token?: string }>();
   const [searchParams] = useSearchParams();
-  const [showMagicLink, setShowMagicLink] = useState(false);
   const csrf = getCsrfToken();
 
-  const error = searchParams.get("error");
   const sent = searchParams.get("sent");
   const expired = searchParams.get("expired");
 
@@ -58,44 +55,8 @@ export default function LoginPage() {
     );
   }
 
-  if (showMagicLink) {
-    return (
-      <AuthShell title="Sign in with email">
-        <p className="text-sm text-gray-500 mb-6 text-center">We'll send you a sign-in link.</p>
-        <form method="post" action="/users/log-in" className="flex flex-col gap-3">
-          <input type="hidden" name="_csrf_token" value={csrf} />
-          <input
-            name="user[email]"
-            type="email"
-            placeholder="Email"
-            required
-            autoFocus
-            className="px-3 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:border-gray-500"
-          />
-          <button
-            type="submit"
-            className="px-4 py-2 bg-black text-white text-sm rounded hover:opacity-80 transition-opacity"
-          >
-            Send link
-          </button>
-        </form>
-        <div className="mt-4 text-center">
-          <button
-            onClick={() => setShowMagicLink(false)}
-            className="text-sm text-gray-500 hover:text-gray-800 underline"
-          >
-            Sign in with password instead
-          </button>
-        </div>
-      </AuthShell>
-    );
-  }
-
   return (
     <AuthShell title="Sign in">
-      {error && (
-        <p className="text-sm text-red-600 mb-4 text-center">Invalid email or password.</p>
-      )}
       {expired && (
         <p className="text-sm text-red-600 mb-4 text-center">
           That link has expired. Request a new one below.
@@ -111,31 +72,13 @@ export default function LoginPage() {
           autoFocus
           className="px-3 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:border-gray-500"
         />
-        <input
-          name="user[password]"
-          type="password"
-          placeholder="Password"
-          required
-          className="px-3 py-2 border border-gray-300 rounded text-sm focus:outline-none focus:border-gray-500"
-        />
         <button
           type="submit"
           className="px-4 py-2 bg-black text-white text-sm rounded hover:opacity-80 transition-opacity"
         >
-          Sign in
+          Send sign-in link
         </button>
       </form>
-      <div className="mt-4 flex flex-col items-center gap-2">
-        <button
-          onClick={() => setShowMagicLink(true)}
-          className="text-sm text-gray-500 hover:text-gray-800 underline"
-        >
-          Sign in with magic link
-        </button>
-        <Link to="/users/register" className="text-sm text-gray-500 hover:text-gray-800 underline">
-          Create account
-        </Link>
-      </div>
     </AuthShell>
   );
 }

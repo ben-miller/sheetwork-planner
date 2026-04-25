@@ -114,6 +114,9 @@
 /* UI theme — semantic component classes */
 @import "./theme-default.css";
 
+/* Ensure all interactive elements show a pointer cursor */
+button, [role="button"] { cursor: pointer; }
+
 /* This file is for your main application CSS */
 
 

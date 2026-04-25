@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, X } from "lucide-react";
+import { LogOut, Pencil, X } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import {
   deleteSlotTrack,
@@ -438,13 +438,23 @@ function targetsToData(rows: KRow[]): Record<string, unknown> {
 
 // ── Structure Panel ───────────────────────────────────────────────────────────
 
-function StructurePanel() {
+function StructurePanel({ onSignOut }: { onSignOut: () => void }) {
   return (
-    <div className="p-8 flex flex-col gap-3">
-      <h2 className="font-libertinus-sans text-lg font-semibold mb-1">
-        Structure
-      </h2>
-      <RoutineStructureList />
+    <div className="p-8 flex flex-col h-full">
+      <h2 className="font-libertinus-sans text-lg font-semibold mb-3">Structure</h2>
+      <div className="flex-1">
+        <RoutineStructureList />
+      </div>
+      <div className="flex justify-end mt-4">
+        <button
+          type="button"
+          onClick={onSignOut}
+          className="flex items-center gap-1.5 text-base-content/40 hover:text-base-content transition-colors"
+        >
+          <span className="text-base font-bold">Sign out</span>
+          <LogOut size={18} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -468,6 +478,7 @@ export default function AdminPage() {
     queryFn: fetchSlotTracks,
   });
   const { confirm: confirmDeleteSlot, modal: deleteSlotModal } = useConfirm();
+  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const { data: schedulingTargets } = useQuery({
     queryKey: ["default-slot-targets"],
     queryFn: fetchDefaultSlotTargets,
@@ -847,10 +858,18 @@ export default function AdminPage() {
           </div>
 
           {/* ── Structure editor ─────────────────────────────────────── */}
-          <StructurePanel />
+          <StructurePanel onSignOut={() => setShowSignOutConfirm(true)} />
         </div>
       </div>
       {deleteSlotModal}
+      {showSignOutConfirm && (
+        <ConfirmModal
+          message="Sign out?"
+          confirmLabel="Sign out"
+          onConfirm={() => { window.location.href = "/users/log-out"; }}
+          onCancel={() => setShowSignOutConfirm(false)}
+        />
+      )}
     </WeekLayout>
   );
 }

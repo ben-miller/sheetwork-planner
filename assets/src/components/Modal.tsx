@@ -63,7 +63,7 @@ export function ConfirmModal({
 }) {
   return (
     <Modal onClose={onCancel} width="w-sm max-w-sm">
-      <p className="font-libertinus-sans font-semibold">{message}</p>
+      <p className="font-libertinus-sans font-semibold text-xl">{message}</p>
       <div className="flex justify-end gap-2 pt-1">
         <button
           type="button"

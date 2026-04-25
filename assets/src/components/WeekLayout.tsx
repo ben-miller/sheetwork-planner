@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { LogOut, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { fetchAppSettings } from "../api/config";
@@ -175,14 +175,6 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
               <Settings size={16} />
             </Link>
           </nav>
-          <button
-            type="button"
-            title="Log out"
-            onClick={() => { window.location.href = "/users/log-out"; }}
-            className="ml-2 text-base-content/40 hover:text-base-content transition-colors"
-          >
-            <LogOut size={16} />
-          </button>
         </div>
       </header>
 
