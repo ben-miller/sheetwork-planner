@@ -32,6 +32,13 @@ sheetwork-*.tar
 # Ignore digested assets cache.
 /priv/static/cache_manifest.json
 
+# Phoenix digest artifacts (fingerprinted copies + gzip-compressed files)
+priv/static/**/*.gz
+priv/static/favicon-*.svg
+priv/static/favicon-*.ico
+priv/static/images/logo-*.svg
+priv/static/robots-*.txt
+
 # In case you use Node.js/npm, you want to ignore these.
 npm-debug.log
 /assets/node_modules/
@@ -52,3 +59,7 @@ npm-debug.log
 
 # Portree runtime state
 .portree/
+
+# Environment variables (secrets)
+.env
+.env.*
