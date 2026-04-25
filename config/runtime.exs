@@ -55,6 +55,10 @@ if config_env() == :prod do
 
   config :sheetwork, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
+  config :sheetwork, Sheetwork.Mailer,
+    adapter: Swoosh.Adapters.Resend,
+    api_key: System.get_env("RESEND_API_KEY")
+
   config :sheetwork, SheetworkWeb.Endpoint,
     url: [host: host || "example.com", port: 443, scheme: "https"],
     http: [

@@ -9,7 +9,7 @@ defmodule Sheetwork.Accounts.UserNotifier do
     email =
       new()
       |> to(recipient)
-      |> from({"Sheetwork", "contact@example.com"})
+      |> from({"Sheetwork", "noreply@sheetwork.app"})
       |> subject(subject)
       |> text_body(body)
 
