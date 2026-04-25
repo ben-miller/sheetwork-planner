@@ -117,6 +117,95 @@ mix compile        # compile Elixir + Rust (needed before mix run if sources cha
 `mix run`. Running `mix run` without pre-compiling triggers a Rust recompile
 mid-process, which combined with font loading can OOM-kill the VM.
 
+## Local macOS deployment
+
+> **This is not a standard production deployment.** The app is served directly
+> from a local Mac checkout via `mix phx.server`, managed by a launchd agent,
+> with Cloudflare Tunnel routing public traffic to `localhost:4000`. There is
+> no release build, Docker container, or remote server involved.
+
+### First-time setup
+
+**1. Create `~/web/sheetwork/.env`** with the production environment variables:
+
+```
+PHX_HOST=sheetwork.app
+PHX_SERVER=true
+PORT=4000
+MIX_ENV=prod
+DATABASE_URL=ecto://bmiller@localhost/sheetwork_prod
+SECRET_KEY_BASE=...
+RESEND_API_KEY=...
+```
+
+**2. Install the launchd agent.** Create
+`~/Library/LaunchAgents/com.bmiller.sheetwork.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.bmiller.sheetwork</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>/Users/bmiller/web/sheetwork/scripts/start-local-macos.sh</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>/Users/bmiller/web/sheetwork</string>
+
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/Users/bmiller/web/sheetwork/log/server.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>/Users/bmiller/web/sheetwork/log/server.log</string>
+</dict>
+</plist>
+```
+
+Then load it:
+
+```bash
+mkdir -p ~/web/sheetwork/log
+launchctl load ~/Library/LaunchAgents/com.bmiller.sheetwork.plist
+```
+
+### Deploying
+
+From the prod checkout (`~/web/sheetwork`):
+
+```bash
+./scripts/deploy-local-macos.sh
+```
+
+This pulls `origin/main`, recompiles, rebuilds assets, runs migrations, and
+restarts the launchd-managed server.
+
+### Checking server status
+
+```bash
+# View recent logs
+tail -f ~/web/sheetwork/log/server.log
+
+# Check launchd status
+launchctl list | grep sheetwork
+
+# Manually stop / start
+launchctl stop com.bmiller.sheetwork
+launchctl start com.bmiller.sheetwork
+```
+
 ## Dependency on sheetwork-lib
 
 The Rust NIF loads `@local/sheetwork:0.1.0` from the path in
