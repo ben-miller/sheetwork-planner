@@ -627,8 +627,8 @@ export default function AdminPage() {
 
           {/* ── Right: Week-specific ─────────────────────────────────── */}
           <div className="p-8 flex flex-col gap-10">
-            {/* App Settings */}
-            <section>
+            {/* App Settings — dev only */}
+            {appSettings["env"] === "dev" && <section>
               <h2 className="font-libertinus-sans text-lg font-semibold mb-3">
                 Settings
               </h2>
@@ -798,7 +798,7 @@ export default function AdminPage() {
                   </select>
                 </div>
               </div>
-            </section>
+            </section>}
 
             {/* Slot Tracks */}
             <DefaultSection

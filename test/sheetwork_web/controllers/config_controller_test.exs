@@ -274,7 +274,7 @@ defmodule SheetworkWeb.Api.ConfigControllerTest do
     test "returns empty map when no settings exist", %{conn: conn, user: user} do
       Repo.delete_all(from s in AppSetting, where: s.user_id == ^user.id)
       conn = get(conn, "/api/app-settings")
-      assert json_response(conn, 200)["app_settings"] == %{}
+      assert json_response(conn, 200)["app_settings"] == %{"env" => "test"}
     end
 
     test "returns all stored key-value pairs", %{conn: conn, user: user} do

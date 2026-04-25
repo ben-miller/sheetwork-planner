@@ -191,6 +191,7 @@ defmodule SheetworkWeb.Api.ConfigController do
     user_id = conn.assigns.current_scope.user.id
     settings = Repo.all(from s in AppSetting, where: s.user_id == ^user_id)
     data = Map.new(settings, fn s -> {s.key, s.value} end)
+    data = Map.put(data, "env", Mix.env() |> to_string())
     json(conn, %{app_settings: data})
   end
 
