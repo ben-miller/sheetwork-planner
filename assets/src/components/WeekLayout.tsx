@@ -10,6 +10,7 @@ interface Props {
   actions?: ReactNode;
   overrideTitle?: string;
   disableNav?: boolean;
+  className?: string;
 }
 
 const SUBTABS = new Set(["agenda", "document", "template", "admin"]);
@@ -27,7 +28,7 @@ function formatWeekRange(start: string, end: string): string {
   return `${months[s.getMonth()]} ${s.getDate()} – ${months[e.getMonth()]} ${e.getDate()}`;
 }
 
-export default function WeekLayout({ children, actions, overrideTitle, disableNav }: Props) {
+export default function WeekLayout({ children, actions, overrideTitle, disableNav, className }: Props) {
   const { year, month, day } = useParams<{ year: string; month: string; day: string }>();
   const location = useLocation();
 
@@ -45,7 +46,6 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
   });
 
   const showClassicTab = appSettings["show_classic_tab"] === "true";
-  const showDenseTab = appSettings["show_dense_tab"] !== "false";
   const show7DaysTab = appSettings["show_7days_tab"] === "true";
   const show5DaysTab = appSettings["show_5days_tab"] === "true";
   const showAgendaTab = appSettings["show_agenda_tab"] === "true";
@@ -112,13 +112,13 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
   const wk = ymdFromIso(isWeekView ? isoDate : mondayOfIso(isoDate));
 
   return (
-    <div className="h-screen flex flex-col">
-      <header className="bg-white/40 backdrop-blur-md px-4 py-2 flex items-center shrink-0 relative">
-        <span className="text-2xl font-libertinus-sans">
+    <div className={`h-screen flex flex-col${className ? ` ${className}` : ""}`}>
+      <header className="bg-white/40 backdrop-blur-md border-b border-base-300 px-4 py-2 flex items-center shrink-0 relative">
+        <Link to={`/planner/dense/${ymdFromIso(logicalTodayIso(cutoffHour))}`} className="text-2xl font-libertinus-sans hover:opacity-70 transition-opacity">
           <span className="text-base-content font-bold">Sheetwork</span>
           <span className="text-base-content/30 mx-1.5">|</span>
           <span className="text-base-content/50">Weekly</span>
-        </span>
+        </Link>
 
         <div className="absolute left-1/2 -translate-x-1/2 w-64 flex items-center justify-between text-lg font-libertinus-sans">
           {navLink(prevUrl, "◄")}
@@ -143,11 +143,9 @@ export default function WeekLayout({ children, actions, overrideTitle, disableNa
                 Classic
               </Link>
             )}
-            {showDenseTab && (
-              <Link to={`/planner/dense/${ymdFromIso(logicalTodayIso(cutoffHour))}`} className={viewTabClass("dense")}>
-                Planner
-              </Link>
-            )}
+            <Link to={`/planner/dense/${ymdFromIso(logicalTodayIso(cutoffHour))}`} className={viewTabClass("dense")}>
+              Planner
+            </Link>
             {show7DaysTab && (
               <Link to={`/planner/7days/${ymdFromIso(logicalTodayIso(cutoffHour))}`} className={viewTabClass("7days")}>
                 7 Days

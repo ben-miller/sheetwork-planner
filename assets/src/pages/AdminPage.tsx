@@ -494,7 +494,7 @@ export default function AdminPage() {
   );
 
   return (
-    <WeekLayout>
+    <WeekLayout className="bg-white">
       <div className="h-full overflow-y-auto">
         <div className="min-h-full grid grid-cols-[3fr_3fr_1fr] divide-x divide-base-300">
           {/* ── Left: Defaults ───────────────────────────────────────── */}
@@ -633,7 +633,7 @@ export default function AdminPage() {
                 Settings
               </h2>
               <div className="flex flex-col gap-3">
-                <label className="flex items-center gap-3 cursor-pointer select-none">
+                <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     checked={appSettings["routine_freeze_today"] !== "true"}
@@ -645,8 +645,8 @@ export default function AdminPage() {
                     className="checkbox checkbox-sm"
                   />
                   <span className="text-sm">Structure DnD active for today</span>
-                </label>
-                <label className="flex items-center gap-3 cursor-pointer select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     checked={appSettings["show_agenda_tab"] === "true"}
@@ -658,8 +658,8 @@ export default function AdminPage() {
                     className="checkbox checkbox-sm"
                   />
                   <span className="text-sm">Show Agenda tab</span>
-                </label>
-                <label className="flex items-center gap-3 cursor-pointer select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     checked={appSettings["show_worksheet_tab"] === "true"}
@@ -671,8 +671,8 @@ export default function AdminPage() {
                     className="checkbox checkbox-sm"
                   />
                   <span className="text-sm">Show Document tab</span>
-                </label>
-                <label className="flex items-center gap-3 cursor-pointer select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     checked={appSettings["show_structure_tab"] === "true"}
@@ -684,8 +684,8 @@ export default function AdminPage() {
                     className="checkbox checkbox-sm"
                   />
                   <span className="text-sm">Show Structure tab</span>
-                </label>
-                <label className="flex items-center gap-3 select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <span className="text-sm">Frontend Logging</span>
                   <select
                     value={appSettings["fe_debug_level"] ?? ""}
@@ -699,8 +699,8 @@ export default function AdminPage() {
                     <option value="normal">Normal</option>
                     <option value="verbose">Verbose</option>
                   </select>
-                </label>
-                <label className="flex items-center gap-3 cursor-pointer select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     checked={appSettings["pdf_tomorrow_only"] === "true"}
@@ -712,8 +712,8 @@ export default function AdminPage() {
                     className="checkbox checkbox-sm"
                   />
                   <span className="text-sm">PDF pane shows tomorrow only</span>
-                </label>
-                <label className="flex items-center gap-3 select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <span className="text-sm">Day cutoff hour</span>
                   <select
                     value={appSettings["day_cutoff_hour"] ?? "3"}
@@ -728,8 +728,8 @@ export default function AdminPage() {
                       <option key={h} value={String(h)}>{h}:00 AM</option>
                     ))}
                   </select>
-                </label>
-                <label className="flex items-center gap-3 cursor-pointer select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     checked={appSettings["show_classic_tab"] === "true"}
@@ -741,21 +741,8 @@ export default function AdminPage() {
                     className="checkbox checkbox-sm"
                   />
                   <span className="text-sm">Show Classic tab</span>
-                </label>
-                <label className="flex items-center gap-3 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={appSettings["show_dense_tab"] !== "false"}
-                    onChange={async (e) => {
-                      const val = e.target.checked ? "true" : "false";
-                      await saveAppSettings({ show_dense_tab: val });
-                      qc.invalidateQueries({ queryKey: ["app-settings"] });
-                    }}
-                    className="checkbox checkbox-sm"
-                  />
-                  <span className="text-sm">Show Planner tab</span>
-                </label>
-                <label className="flex items-center gap-3 cursor-pointer select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     checked={appSettings["show_7days_tab"] === "true"}
@@ -767,8 +754,8 @@ export default function AdminPage() {
                     className="checkbox checkbox-sm"
                   />
                   <span className="text-sm">Show 7 Days tab</span>
-                </label>
-                <label className="flex items-center gap-3 cursor-pointer select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     checked={appSettings["show_5days_tab"] === "true"}
@@ -780,8 +767,8 @@ export default function AdminPage() {
                     className="checkbox checkbox-sm"
                   />
                   <span className="text-sm">Show 5 Days tab</span>
-                </label>
-                <label className="flex items-center gap-3 select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <span className="text-sm">Week starts on</span>
                   <select
                     value={appSettings["week_start_day"] ?? "monday"}
@@ -794,8 +781,8 @@ export default function AdminPage() {
                     <option value="monday">Monday</option>
                     <option value="sunday">Sunday</option>
                   </select>
-                </label>
-                <label className="flex items-center gap-3 select-none">
+                </div>
+                <div className="flex items-center gap-3">
                   <span className="text-sm">Default Layout</span>
                   <select
                     value={appSettings["default_layout"] ?? ""}
@@ -809,7 +796,7 @@ export default function AdminPage() {
                     <option value="pinned">Pinned</option>
                     <option value="crammed">Crammed</option>
                   </select>
-                </label>
+                </div>
               </div>
             </section>
 
