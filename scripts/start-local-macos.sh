@@ -25,5 +25,7 @@ set -a
 . "$ENV_FILE"
 set +a
 
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
 cd "$REPO_DIR"
 exec mix phx.server
