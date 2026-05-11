@@ -54,15 +54,27 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   defp merge_base(data, root_dir) do
-    case data["base"] do
+    extends = data["extends"] || data["base"]
+
+    case extends do
       nil ->
         data
 
       base_rel ->
         base_path = Path.join(root_dir, base_rel)
         base_data = YamlElixir.read_from_file!(base_path)
-        Map.merge(base_data, data)
+        deep_merge(base_data, data) |> Map.drop(["extends", "base"])
     end
+  end
+
+  defp deep_merge(base, override) when is_map(base) and is_map(override) do
+    Map.merge(base, override, fn _key, base_val, override_val ->
+      cond do
+        is_nil(override_val)                              -> base_val
+        is_map(base_val) and is_map(override_val)        -> deep_merge(base_val, override_val)
+        true                                             -> override_val
+      end
+    end)
   end
 
   @doc """

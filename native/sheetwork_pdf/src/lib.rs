@@ -310,6 +310,13 @@ fn generate_weekly_source(data: &Value) -> String {
     )
 }
 
+fn generate_cv_source(data: &Value) -> String {
+    format!(
+        "#import \"@local/sheetwork:0.1.0\": *\n\n#let data = {}\n\n#cv_render(data)\n",
+        to_typst(data)
+    )
+}
+
 // ── Compile helper ────────────────────────────────────────────────────────────
 
 fn compile_to_pdf(world: &dyn World) -> Result<Vec<u8>, rustler::Error> {
@@ -362,6 +369,7 @@ fn render<'a>(
     let source = match template {
         "basic" => generate_basic_source(&data),
         "weekly" => generate_weekly_source(&data),
+        "cv" => generate_cv_source(&data),
         _ => return Err(rustler::Error::Atom("unknown_template")),
     };
 

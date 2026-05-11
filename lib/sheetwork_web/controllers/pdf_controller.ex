@@ -53,7 +53,7 @@ defmodule SheetworkWeb.PdfController do
       {pdf, etag} =
         case Sheetwork.PdfWorker.cached(category, name) do
           {pdf, etag} -> {pdf, etag}
-          nil -> Sheetwork.PdfWorker.render(category, name, Sheetwork.Doc.Builder.from_yaml_file(path, root_dir: ws))
+          nil -> Sheetwork.PdfWorker.render(category, name, Sheetwork.Doc.Builder.from_yaml_file(path))
         end
 
       serve_pdf(conn, name, pdf, etag, client_etag)
