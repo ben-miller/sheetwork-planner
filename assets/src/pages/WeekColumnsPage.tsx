@@ -495,12 +495,16 @@ export default function WeekColumnsPage({ viewId, windowStart }: { viewId: strin
       }));
     setCols(addToCol);
     setNextCols(addToCol);
-    if (containerId)
-      pushRef.current?.("add_task", {
-        container_id: containerId,
+    if (containerId) {
+      pushRef.current?.("add_task", { container_id: containerId, text, requires });
+    } else if (slot?.virtualDate) {
+      pushRef.current?.("add_task_to_slot", {
+        date: slot.virtualDate,
+        slot_name: slot.virtualSlotName ?? "day_inbox",
         text,
         requires,
       });
+    }
   }
 
   const {

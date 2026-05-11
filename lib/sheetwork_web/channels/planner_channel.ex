@@ -208,6 +208,39 @@ defmodule SheetworkWeb.PlannerChannel do
     end
   end
 
+  # ── add_task_to_slot ─────────────────────────────────────────────────────────
+
+  def handle_in("add_task_to_slot", %{"date" => date_str, "slot_name" => slot_name, "text" => text} = params, socket) do
+    user_id = socket.assigns.current_user_id
+    requires = Map.get(params, "requires", nil)
+
+    with {:ok, date} <- Date.from_iso8601(date_str) do
+      day = materialize_day(user_id, date, socket.assigns.start_date)
+      container_id = resolve_container(day, slot_name)
+      max_key = Repo.one(from t in Task, where: t.container_id == ^container_id and is_nil(t.parent_id), select: max(t.order_key))
+      next_pos = if max_key, do: String.to_integer(max_key) + 1, else: 1
+      order_key = Task.order_key(next_pos)
+
+      case Repo.insert(%Task{
+        kind: :item,
+        text: text,
+        container_id: container_id,
+        order_key: order_key,
+        satisfies: [],
+        applies: [],
+        requires: requires,
+        only_tags: [],
+        except_tags: [],
+        only_insert: []
+      }) do
+        {:ok, _task} -> broadcast_and_reply(socket)
+        {:error, reason} -> error_reply(socket, "add_task_to_slot", reason)
+      end
+    else
+      {:error, reason} -> error_reply(socket, "add_task_to_slot", reason)
+    end
+  end
+
   # ── update_task ───────────────────────────────────────────────────────────────
 
   def handle_in("update_task", %{"task_id" => task_id} = payload, socket) do
