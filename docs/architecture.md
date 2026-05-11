@@ -192,6 +192,21 @@ Evaluated in three places:
 - **Item render**: `error` prop on `SortableTaskItem` flags a misplaced item
   (item is already in a slot that doesn't satisfy its `requires`).
 
+### Orphan slots
+
+When a slot is removed from the template entirely (not just tag-filtered), it drops
+out of `full_slot_order`. Any tasks already in that day's insertion container would
+become invisible without special handling.
+
+`buildCols` (`assets/src/lib/buildCols.ts`) handles this with an extra pass after
+building `orderedSlots`: any insertion container that has tasks but whose name is
+absent from `full_slot_order` is appended as an **orphan slot** with `hidden: true`.
+Hidden slots render with a red label (same styling as tag-gated slots), making the
+orphaned tasks visible so they can be moved or deleted.
+
+The insertion container and its tasks are never deleted when a template slot is
+removed - only the template task record is affected. The data remains intact.
+
 ### `slot_registry` data flow
 
 ```

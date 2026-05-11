@@ -186,7 +186,22 @@ export function buildCols(
           hidden,
         };
       });
-    const slots: Slot[] = [dayInboxSlot, allDaySlot, ...orderedSlots];
+    const coveredNames = new Set((day.full_slot_order ?? day.slot_order));
+    const orphanSlots: Slot[] = Object.entries(insertionsByName)
+      .filter(([name, ins]) => !coveredNames.has(name) && (ins?.tasks?.length ?? 0) > 0)
+      .map(([name, ins]) => {
+        const slotId = asSlotId(`${name}:${dayKey}`);
+        return {
+          id: slotId,
+          containerId: ins.container_id,
+          ...(isVirtual && { virtualDate: day.date, virtualSlotName: name }),
+          label: slotRegistry[name]?.label ?? name,
+          items: sortedItems(ins?.tasks ?? [], slotId),
+          offers: [],
+          hidden: true,
+        };
+      });
+    const slots: Slot[] = [dayInboxSlot, allDaySlot, ...orderedSlots, ...orphanSlots];
     const d = new Date(day.date + "T00:00:00");
     const subHeader = `${d.getMonth() + 1}/${d.getDate()}`;
     const implicit = IMPLICIT_DAY_TAGS[day.day_of_week] ?? [];
