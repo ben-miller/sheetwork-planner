@@ -266,7 +266,10 @@ defmodule SheetworkWeb.PlannerChannel do
   end
 
   defp materialize_day(user_id, %Date{} = date, start_date_str) do
-    week = Repo.get_by!(Week, start_date: Date.from_iso8601!(start_date_str), user_id: user_id)
+    week =
+      Repo.one(from w in Week,
+        where: w.start_date <= ^date and w.end_date >= ^date and w.user_id == ^user_id) ||
+        Repo.get_by!(Week, start_date: Date.from_iso8601!(start_date_str), user_id: user_id)
 
     case Repo.get_by(Day, date: date, week_id: week.id) do
       %Day{} = day -> day
