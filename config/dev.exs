@@ -13,7 +13,7 @@ config :sheetwork, SheetworkWeb.Endpoint,
   check_origin: false,
   code_reloader: true,
   debug_errors: true,
-  secret_key_base: "QrUNnnOUvEYYCB8wkuUTMkhqRVQ/OTnRK6Ok0P7jeOoFFcV+cVHzOd1LGLgYDcvZ",
+  secret_key_base: System.get_env("SECRET_KEY_BASE") || "dev_secret_key_base_replace_me_min_64_chars_xxxxxxxxxxxxxxxxxxxxxxxx",
   watchers: [
     esbuild: {Esbuild, :install_and_run, [:sheetwork, ~w(--sourcemap=inline --watch --define:process.env.NODE_ENV=\"development\")]},
     tailwind: {Tailwind, :install_and_run, [:sheetwork, ~w(--watch)]},

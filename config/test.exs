@@ -7,7 +7,7 @@ config :bcrypt_elixir, :log_rounds, 1
 # you can enable the server option below.
 config :sheetwork, SheetworkWeb.Endpoint,
   http: [ip: {127, 0, 0, 1}, port: 4002],
-  secret_key_base: "t9c9bO7o/veGfOXUjOFUnWLfmMduUctz+sALzff3mXnZmOkZf1Y8ffJ0t0XZ2YBe",
+  secret_key_base: "test_secret_key_base_replace_me_min_64_chars_xxxxxxxxxxxxxxxxxxxxxxxxxxx",
   server: false
 
 # In test we don't send emails
