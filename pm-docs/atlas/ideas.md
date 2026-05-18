@@ -1,0 +1,21 @@
+## Inbox
+## Ideas / Potential Features
+- Retreat schedule template
+	- Integrate start times, etc.
+- In some cases, day tags could be presented as options.
+- Embed weather info into planner view
+- Habit calendar tab, PDF
+- AI-driven suggestions:
+	- Task requires/prefers/rejects/avoids suggestions/defaults
+- GCal / Trello cloning
+	- Gcal X shortcut
+- Generic daily notes section / field
+- Geographical awareness / maps integration
+- Focus more on printed reference materials, like "life context" and "quarterly context" and "personal bible", etc.
+- LLM chatbot, w/ context engineered based on planning data. Could be pretty easy in Elixir.
+	- LLM chatbot w/ API access
+	- Integrate AI coach/therapist prompts
+- Recipe format
+- Mobile app
+- Use it to design a meditation retreat. Individually customized based on skill level, responsibilities, feedback.
+- Life API functionality. Now that we have Elixir infra.

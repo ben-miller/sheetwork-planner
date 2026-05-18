@@ -1,0 +1,20 @@
+## Inbox
+- Quarterly day/week counter
+- Quarterly checklist
+	- Planning/purge
+- Way of assessing progress towards quarterly goals vs time remaining
+- Quarterly finish, publish project
+- Quarterly "time credits"
+- Quarterly planning table
+- Northstar / quarterly docs
+- Quarterly roadmap
+	- Context, reasons for decisions
+	- Future quarters
+- Habit grid by quarter view
+- Weekly planner view: instead of or in addition to "Next Week", have an "Outbox" which allows punting items back to the quarterly planning context.
+- Quarterly habit goals
+	- [[Potential habits]]
+- "Mise" planner. Something that budgets like 2 "mise" items per day, figures out how far into the future a given todo list spans. AI could help make this pretty quickly.
+- [[Sheetwork - Quarterly Worksheet]]
+- New counters iteration. No need to count cooked meals.
+- Possibility graph for quarterly planning UI component. Like in Mario Bros. Or Deleuze "lines of flight" concept. A high level view of what directions could be taken in a single quarter, and what possibilities those directions would lead to. Sort of like a skill tree. But reflecting that life is graphical/"rhizomatic" rather than linear or tree-like.

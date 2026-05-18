@@ -1,0 +1,2 @@
+## Inbox
+- Monthly planner. With inbox/menu on left, outbox on right, normal calendar grid in middle. Make inbox/outbox pattern universal. Don't even need to be "columns" necessarily. And in planner view, don't necessarily need to be same type of column as the days.

@@ -1,0 +1,11 @@
+## Inbox
+- API docs
+- Test data seeds
+- Consider Gleam, Elixir typing tools, esp. for core model
+- Log-structured system. Undo history, etc.
+- DB audit. Unique constraints, size constraints, etc.
+- Canonical week representation. Not based on Monday's date.
+- Refactor CSS. Var names for fonts, etc.
+- Playwright. MCP, tests.
+- Test API files
+- Use yaml to define custom layouts, column flows (e.g. inbox then m-f then next-week)

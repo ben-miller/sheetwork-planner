@@ -1,0 +1,15 @@
+## Inbox
+- Ability to check things off, filter by what's checked off
+- Calendar/time-awareness
+	- Give yourself 90 minutes to cook. It will have the effect of taking less time long term
+- Duration / time of day
+- Timed dev / deep work sessions
+- Meal times
+- GCal integration
+- Make tasks "completable". And provide mechanism for indicating when a task has been scheduled, not completed, and when the time has passed its scheduling. To indicate when a task should be pushed forward to a later date.
+- Recurring tasks w/ subtasks (i.e. dev project)
+- Sub-checklists in cards
+- Routine start times in model, PDF
+- Monthly/quarterly calendar views w/ slots
+- Time blocking support
+- Export/sync to gcal

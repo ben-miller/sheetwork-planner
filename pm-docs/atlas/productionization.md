@@ -1,0 +1,16 @@
+## Inbox
+- Typst in browser
+- Sensible default routine structure
+- Users, auth, etc.
+- Nativefied app
+- Famous ppl daily routines case study and test and example data
+- Test coverage audit
+- Load testing, chaos testing
+- Dependency audit, update Elixir, dependency versions, etc.
+- Security audit
+- VPS
+- Domain name, etc.
+- Make it look nice.
+- The NIF / scalability concern — you're right to flag it. The serialization rationale (one GenServer for all renders) is: "prevent concurrent NIF calls from loading font data multiple times." But with OnceLock, fonts are only initialized once. After that, the only shared state is a Mutex<HashMap> for per-face font data — which Rust handles fine concurrently. The DirtyCpu marking means the BEAM isn't blocked. Concurrent renders are actually safe. So for thousands of users: yes, all render cache-misses queue through a single GenServer. Cache hits are fine (ETS bypasses it entirely). For a personal tool right now it's invisible, but it's an architectural ceiling. The fix when it matters is a NimblePool — N concurrent render slots instead of 1. Not urgent, but worth noting.
+- UI tests
+- Is google proprietary font going to become a problem
