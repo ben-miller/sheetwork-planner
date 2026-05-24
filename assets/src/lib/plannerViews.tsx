@@ -41,12 +41,137 @@ function windowEnd(windowStart: string, n: number): string {
   return d.toLocaleDateString("en-CA");
 }
 
+// ── ColSlot ───────────────────────────────────────────────────────────────────
+// The single column-position wrapper used by every column position in every
+// dense layout. All slots are structurally identical — equal-width distribution
+// (flex-1) and content-height sizing (self-start). What goes inside is the
+// content's concern, not the slot's.
+
+function ColSlot({ children }: { children: ReactNode }) {
+  return <div className="flex-1 min-w-0 self-start">{children}</div>;
+}
+
 // ── CondensedCol ─────────────────────────────────────────────────────────────
 // Renders a day column in compact form: first slot only, no tag badges.
 
 function CondensedCol({ col, renderCol }: { col: DayCol; renderCol: (col: DayCol) => ReactNode }) {
   const displayCol = { ...col, slots: col.slots.slice(0, 1), customTags: [], appliedTags: [], layoutPinnedMismatch: false, hiddenGatingTags: [] };
-  return <div className="shrink-0">{renderCol(displayCol)}</div>;
+  return <>{renderCol(displayCol)}</>;
+}
+
+// ── CondensedStack ────────────────────────────────────────────────────────────
+// Vertical arrangement of condensed columns for overflow positions in the dense
+// view. Placed inside a ColSlot — the slot handles positioning, this handles
+// arrangement only. No overflow wrapper, so box-shadows are never clipped.
+
+function CondensedStack({ cols, renderCol }: { cols: DayCol[]; renderCol: (col: DayCol) => ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {cols.map((col) => (
+        <CondensedCol key={col.id} col={col} renderCol={renderCol} />
+      ))}
+    </div>
+  );
+}
+
+// ── LegacyPair ────────────────────────────────────────────────────────────────
+// Vertical pair of day columns for the legacy dense layout. Placed inside a
+// ColSlot — the slot handles positioning, this handles arrangement only.
+
+function LegacyPair({ top, bottom, renderCol }: { top: DayCol | null; bottom: DayCol | null; renderCol: (col: DayCol) => ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {top && renderCol(top)}
+      {bottom && renderCol(bottom)}
+    </div>
+  );
+}
+
+// ── PdfPane ───────────────────────────────────────────────────────────────────
+// Measured iframe pane for the PDF viewer in the dense view.
+
+function PdfPane({ paneRef, iframeHeight, src }: { paneRef: (node: HTMLDivElement | null) => void; iframeHeight: number; src: string }) {
+  return (
+    <div ref={paneRef} className="[flex:3] min-w-0 h-full min-h-0 px-2">
+      <iframe
+        src={src}
+        style={{ height: iframeHeight }}
+        className="w-full border-none block"
+        title="Weekly worksheet PDF"
+      />
+    </div>
+  );
+}
+
+// ── NDaysLayout ───────────────────────────────────────────────────────────────
+// Shared layout for the 7-day and 5-day windowed views. Filters cols to the
+// given number of days from windowStart, then renders inbox → current days →
+// next-week inbox → overflow days from the following week.
+
+type NDaysArgs = {
+  cols: DayCol[];
+  nextCols: DayCol[];
+  pdfSrc: string;
+  weekStartDate: string;
+  days: number;
+  renderCol: (col: DayCol) => ReactNode;
+};
+
+function NDaysLayout({ cols, nextCols, weekStartDate: windowStart, days, renderCol }: NDaysArgs) {
+  const endStr = windowEnd(windowStart, days);
+  const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
+  const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
+  const currentDays = cols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
+  const nextDays = nextCols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
+  return (
+    <>
+      {inboxCol && renderCol(inboxCol)}
+      {currentDays.map((col) => renderCol(col))}
+      {nextWeekInbox && renderCol(nextWeekInbox)}
+      {nextDays.map((col) => renderCol(col))}
+    </>
+  );
+}
+
+// ── DenseLegacyLayout ─────────────────────────────────────────────────────────
+// Legacy layout: inbox + four paired day-of-week columns + optional PDF iframe.
+
+type DenseLegacyArgs = {
+  cols: DayCol[];
+  nextCols: DayCol[];
+  pdfSrc: string;
+  weekStartDate: string;
+  renderCol: (col: DayCol) => ReactNode;
+};
+
+function DenseLegacyLayout({ cols, pdfSrc, renderCol }: DenseLegacyArgs) {
+  const byDow = (dow: number) => cols.find((c) => c.dayOfWeek === dow) ?? null;
+  const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
+  const nextCol = cols.find((c) => c.id === "next-week") ?? null;
+  const pairs: [DayCol | null, DayCol | null][] = [
+    [byDow(1), byDow(5)],
+    [byDow(2), byDow(6)],
+    [byDow(3), byDow(7)],
+    [byDow(4), nextCol],
+  ];
+  return (
+    <>
+      {inboxCol && <ColSlot>{renderCol(inboxCol)}</ColSlot>}
+      {pairs.map(([top, bottom], i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: stable pairing order
+        <ColSlot key={i}>
+          <LegacyPair top={top} bottom={bottom} renderCol={renderCol} />
+        </ColSlot>
+      ))}
+      {pdfSrc && (
+        <iframe
+          src={pdfSrc}
+          className="[flex:2] min-w-0 h-full min-h-0 border-none"
+          title="Weekly worksheet PDF"
+        />
+      )}
+    </>
+  );
 }
 
 // ── DenseViewLayout ───────────────────────────────────────────────────────────
@@ -105,30 +230,17 @@ function DenseViewLayout({ cols, nextCols, weekStartDate: windowStart, pdfSrc, r
 
   return (
     <div className="flex flex-1 h-full min-h-0 gap-2">
-      <div className="flex-1 min-w-0 h-full flex flex-col gap-2 min-h-0 overflow-y-auto">
-        {inboxCol && <div className="shrink-0">{renderCol(inboxCol)}</div>}
-      </div>
+      {inboxCol && <ColSlot>{renderCol(inboxCol)}</ColSlot>}
       {dayCols.map((col) => (
-        <div key={col.id} className="flex-1 min-w-0 h-full min-h-0 flex flex-col gap-2">
-          <div className="flex-1 min-h-0">{renderCol(col)}</div>
-        </div>
+        <ColSlot key={col.id}>{renderCol(col)}</ColSlot>
       ))}
       {stackedCols.length > 0 && (
-        <div className="flex-1 min-w-0 h-full flex flex-col gap-2 min-h-0 overflow-y-auto">
-          {stackedCols.map((col) => (
-            <CondensedCol key={col.id} col={col} renderCol={renderCol} />
-          ))}
-        </div>
+        <ColSlot>
+          <CondensedStack cols={stackedCols} renderCol={renderCol} />
+        </ColSlot>
       )}
       {pdfSrc && pdfOpen && (
-        <div ref={paneRef} className="[flex:3] min-w-0 h-full min-h-0 px-2">
-          <iframe
-            src={effectivePdfSrc}
-            style={{ height: iframeHeight }}
-            className="w-full border-none block"
-            title="Weekly worksheet PDF"
-          />
-        </div>
+        <PdfPane paneRef={paneRef} iframeHeight={iframeHeight} src={effectivePdfSrc} />
       )}
       {pdfSrc && (
         <button
@@ -153,76 +265,35 @@ export const PLANNER_VIEWS: PlannerView[] = [
   {
     id: "seven-days",
     label: "7 Days",
-    getLayoutProps: (windowStart) => {
-      const end = windowEnd(windowStart, 7);
-      return {
-        overrideTitle: formatRange(windowStart, end),
-      };
-    },
+    getLayoutProps: (windowStart) => ({
+      overrideTitle: formatRange(windowStart, windowEnd(windowStart, 7)),
+    }),
     getDateRange: (windowStart) => ({
       from: windowStart,
       to: windowEnd(windowStart, 7),
     }),
-    render: ({ cols, nextCols, weekStartDate: windowStart, renderCol }) => {
-      const endStr = windowEnd(windowStart, 7);
-
-      const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
-      const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
-      const currentDays = cols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
-      const nextDays = nextCols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
-
-      return (
-        <>
-          {inboxCol && renderCol(inboxCol)}
-          {currentDays.map((col) => renderCol(col))}
-          {nextWeekInbox && renderCol(nextWeekInbox)}
-          {nextDays.map((col) => renderCol(col))}
-        </>
-      );
-    },
+    render: (args) => <NDaysLayout {...args} days={7} />,
   },
   {
     id: "five-days",
     label: "5 Days",
-    getLayoutProps: (windowStart) => {
-      const end = windowEnd(windowStart, 5);
-      return {
-        overrideTitle: formatRange(windowStart, end),
-      };
-    },
+    getLayoutProps: (windowStart) => ({
+      overrideTitle: formatRange(windowStart, windowEnd(windowStart, 5)),
+    }),
     getDateRange: (windowStart) => ({
       from: windowStart,
       to: windowEnd(windowStart, 5),
     }),
-    render: ({ cols, nextCols, weekStartDate: windowStart, renderCol }) => {
-      const endStr = windowEnd(windowStart, 5);
-
-      const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
-      const nextWeekInbox = cols.find((c) => c.id === "next-week") ?? null;
-      const currentDays = cols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
-      const nextDays = nextCols.filter((c) => c.date != null && c.date >= windowStart && c.date <= endStr);
-
-      return (
-        <>
-          {inboxCol && renderCol(inboxCol)}
-          {currentDays.map((col) => renderCol(col))}
-          {nextWeekInbox && renderCol(nextWeekInbox)}
-          {nextDays.map((col) => renderCol(col))}
-        </>
-      );
-    },
+    render: (args) => <NDaysLayout {...args} days={5} />,
   },
   {
     id: "dense",
     label: "Planner",
     fullHeight: true,
-    getLayoutProps: (windowStart) => {
-      const end = windowEnd(windowStart, 7);
-      return {
-        overrideTitle: formatRange(windowStart, end),
-        disableNav: true,
-      };
-    },
+    getLayoutProps: (windowStart) => ({
+      overrideTitle: formatRange(windowStart, windowEnd(windowStart, 7)),
+      disableNav: true,
+    }),
     getDateRange: (windowStart) => ({
       from: windowStart,
       to: windowEnd(windowStart, 7),
@@ -233,45 +304,6 @@ export const PLANNER_VIEWS: PlannerView[] = [
     id: "dense-legacy",
     label: "Dense (Legacy)",
     fullHeight: true,
-    render: ({ cols, pdfSrc, renderCol }) => {
-      const byDow = (dow: number) => cols.find((c) => c.dayOfWeek === dow) ?? null;
-      const inboxCol = cols.find((c) => c.id === "inbox") ?? null;
-      const nextCol = cols.find((c) => c.id === "next-week") ?? null;
-      const pairs: [DayCol | null, DayCol | null][] = [
-        [byDow(1), byDow(5)],
-        [byDow(2), byDow(6)],
-        [byDow(3), byDow(7)],
-        [byDow(4), nextCol],
-      ];
-      return (
-        <>
-          {inboxCol && (
-            <div className="flex-1 min-w-0 h-full flex flex-col min-h-0">
-              {renderCol(inboxCol)}
-            </div>
-          )}
-          {pairs.map(([top, bottom], i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: stable pairing order
-            <div key={i} className="flex-1 min-w-0 h-full flex flex-col gap-2 min-h-0">
-              <div className={`flex flex-col min-h-0 ${bottom ? "flex-1" : "h-full"}`}>
-                {top && renderCol(top)}
-              </div>
-              {bottom && (
-                <div className="flex-1 flex flex-col min-h-0">
-                  {renderCol(bottom)}
-                </div>
-              )}
-            </div>
-          ))}
-          {pdfSrc && (
-            <iframe
-              src={pdfSrc}
-              className="[flex:2] min-w-0 h-full min-h-0 border-none"
-              title="Weekly worksheet PDF"
-            />
-          )}
-        </>
-      );
-    },
+    render: (args) => <DenseLegacyLayout {...args} />,
   },
 ];

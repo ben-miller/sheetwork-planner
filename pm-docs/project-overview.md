@@ -1,4 +1,5 @@
 ## Inbox
+- Fix time windowing
 - If individual days have an inbox, then maybe no need for this + next week inboxes (?)
 - SMALL COLUMN STYLING REVERTED WTF
 - Deploy, link to from personal website

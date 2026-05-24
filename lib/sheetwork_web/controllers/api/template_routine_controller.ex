@@ -84,6 +84,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   # Payload: %{"yaml" => "..."}
   def update(conn, %{"id" => id_str, "yaml" => yaml}) do
     user_id = conn.assigns.current_scope.user.id
+    Logger.debug("[TemplateRoutineController] update id=#{id_str} yaml=#{inspect(yaml)}")
 
     with {:ok, task} <- fetch_template_task(user_id, id_str),
          {:ok, map} <- YamlCodec.parse(yaml),
