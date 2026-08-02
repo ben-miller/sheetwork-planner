@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 import { isoFromYMD } from "../lib/dateNav";
 import { joinPlannerChannel, type PlannerPush } from "../api/planner_channel";
 import { fetchWeek } from "../api/weeks";

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router";
 import { fetchAppSettings } from "../api/config";
 import { addDays, isoFromYMD, logicalTodayIso, mondayOfIso, sundayOfIso, ymdFromIso } from "../lib/dateNav";
 

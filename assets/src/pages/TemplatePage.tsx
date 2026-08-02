@@ -15,7 +15,7 @@ import {
 } from "@dnd-kit/sortable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams } from "react-router";
 import { isoFromYMD } from "../lib/dateNav";
 import { fetchAllTags, fetchAppSettings } from "../api/config";
 import { joinPlannerChannel, type PlannerPush } from "../api/planner_channel";

@@ -1,4 +1,4 @@
-import { useParams, useSearchParams, Link } from "react-router-dom";
+import { useParams, useSearchParams, Link } from "react-router";
 import { getCsrfToken } from "../lib/csrf";
 
 function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
