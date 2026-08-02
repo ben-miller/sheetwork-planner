@@ -1,5 +1,9 @@
 # Claude Directives (sheetwork)
 
+## Commit messages
+
+Conventional Commits style: `type(scope): lowercase description` (e.g. `fix: move next-week column to after Sunday`). Commits with no type prefix are plain sentences and capitalized normally (e.g. `PM docs`).
+
 ## DnD Debug Logging
 
 Controlled via Admin → Settings → Frontend Logging (Off / Normal / Verbose). Writes to `tmp/fe_debug.log` and the Phoenix terminal.
