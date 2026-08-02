@@ -2,6 +2,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   use SheetworkWeb, :controller
 
   import Ecto.Query
+  require Logger
 
   alias Sheetwork.{Repo, TaskMover, TemplateRoutines}
   alias Sheetwork.Schema.{RoutineTemplate, Task, SlotTrack}
@@ -192,8 +193,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   end
 
   # ── Helpers ──────────────────────────────────────────────────────────────
-
-  require Logger
 
   defp server_error(conn, op, reason) do
     Logger.error("[TemplateRoutineController] #{op} failed: #{inspect(reason)}")

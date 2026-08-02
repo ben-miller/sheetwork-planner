@@ -1,5 +1,15 @@
 const BASE = "/api";
 
+async function extractError(res: Response): Promise<string> {
+  const text = await res.text();
+  try {
+    const data = JSON.parse(text) as { error?: string };
+    return data.error ?? `${res.status}`;
+  } catch {
+    return `${res.status} ${res.statusText}`;
+  }
+}
+
 export type RoutineItem = {
   text: string | null;
   kind: string;
@@ -44,10 +54,7 @@ export async function updateRoutine(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ yaml }),
   });
-  if (!res.ok) {
-    const data = (await res.json()) as { error?: string };
-    throw new Error(data.error ?? `${res.status}`);
-  }
+  if (!res.ok) throw new Error(await extractError(res));
   return res.json() as Promise<RoutineRow>;
 }
 
@@ -55,10 +62,7 @@ export async function deleteRoutine(id: number): Promise<void> {
   const res = await fetch(`${BASE}/template/routines/${id}`, {
     method: "DELETE",
   });
-  if (!res.ok) {
-    const data = (await res.json()) as { error?: string };
-    throw new Error(data.error ?? `${res.status}`);
-  }
+  if (!res.ok) throw new Error(await extractError(res));
 }
 
 export async function createRoutine(name: string): Promise<RoutineRow> {
@@ -67,10 +71,7 @@ export async function createRoutine(name: string): Promise<RoutineRow> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name }),
   });
-  if (!res.ok) {
-    const data = (await res.json()) as { error?: string };
-    throw new Error(data.error ?? `${res.status}`);
-  }
+  if (!res.ok) throw new Error(await extractError(res));
   return res.json() as Promise<RoutineRow>;
 }
 
@@ -83,10 +84,7 @@ export async function repositionRoutine(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ position }),
   });
-  if (!res.ok) {
-    const data = (await res.json()) as { error?: string };
-    throw new Error(data.error ?? `${res.status}`);
-  }
+  if (!res.ok) throw new Error(await extractError(res));
 }
 
 export async function fetchTemplateSnapshots(

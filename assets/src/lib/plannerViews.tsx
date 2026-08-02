@@ -272,7 +272,7 @@ export const PLANNER_VIEWS: PlannerView[] = [
       from: windowStart,
       to: windowEnd(windowStart, 7),
     }),
-    render: (args) => <NDaysLayout {...args} days={7} />,
+    render: (args) => NDaysLayout({ ...args, days: 7 }),
   },
   {
     id: "five-days",
@@ -284,7 +284,7 @@ export const PLANNER_VIEWS: PlannerView[] = [
       from: windowStart,
       to: windowEnd(windowStart, 5),
     }),
-    render: (args) => <NDaysLayout {...args} days={5} />,
+    render: (args) => NDaysLayout({ ...args, days: 5 }),
   },
   {
     id: "dense",
