@@ -1,22 +1,22 @@
 defmodule Sheetwork.Doc.Builder do
   @moduledoc """
-  Builds a `%Sheetwork.Doc{}` from a YAML file, a pre-loaded map, or a
-  `%Sheetwork.Schema.Week{}` struct.
+  Builds a `%Sheetwork.Doc{}` from a YAML file or a pre-loaded map — the
+  in-memory, DB-free rendering path used for static worksheets (e.g. CVs).
 
-  The `%Week{}` struct is the canonical in-memory representation for both
-  YAML and DB-loaded data. All business logic (tag filtering, insert expansion,
-  date formatting) lives in `from_week/1`.
+  Also holds the pure formatting/resolution helpers shared with
+  `Sheetwork.Doc.WeeklyLoader`, which builds Docs from DB-backed `%Week{}`
+  records. This module never touches `Repo` — that's the seam between the
+  two: anything that needs the database lives in `WeeklyLoader` instead.
 
   ## Render path
 
-      DB ──► Repo.preload(Week, deep) ──► from_week ──► %Doc{} ──► Pdf.render
+      YAML file ──► from_yaml_file ──► from_data ──► %Doc{} ──► Pdf.render
   """
 
   alias Sheetwork.Doc
-  alias Sheetwork.Repo
   alias Sheetwork.{Scheduling, TemplateRoutines}
   alias Sheetwork.Scheduling.ResolvedDay
-  alias Sheetwork.Schema.{Week, Day, Container, Routine, Task, ContextTag, SlotTrack, DefaultDayTag, AppSetting}
+  alias Sheetwork.Schema.{Week, Day, Routine, Task, ContextTag}
 
   @day_names_long ~w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
   @day_names_short ~w[Mon Tue Wed Thu Fri Sat Sun]
@@ -46,7 +46,8 @@ defmodule Sheetwork.Doc.Builder do
 
   def from_data(%{"template" => "weekly"} = data) do
     week = parse_weekly_data(data)
-    from_week(week)
+    resolved = resolve_in_memory(week)
+    %Doc{template: "weekly", data: build_week_doc(resolved, week)}
   end
 
   def from_data(data) do
@@ -78,80 +79,24 @@ defmodule Sheetwork.Doc.Builder do
   end
 
   @doc """
-  Build a Doc from a `%Week{}` struct or an integer week id.
-
-  When passed a `%Week{}`, associations must already be preloaded.
-  When passed an integer id, loads and preloads from the DB automatically.
+  Resolve an in-memory (never-persisted) `%Week{}` — the `week.id: nil` path
+  used for YAML-sourced weekly worksheets. No DB access.
   """
-  def from_week(%Week{} = week) do
-    %Doc{template: "weekly", data: resolve_from_week(week)}
-  end
-
-  def from_week(week_id) when is_integer(week_id) do
-    week =
-      Repo.get!(Week, week_id)
-      |> Repo.preload([
-        week_slot_containers: [:slot_track, tasks: :children],
-        days: [
-          :context_tags,
-          day_tags_container: [tasks: :children],
-          insertion_containers: [:slot_track, tasks: :children]
-        ]
-      ])
-
-    from_week(week)
-  end
-
-  @doc """
-  Build a Doc containing only the day pages for dates in [start_date, end_date].
-  No title page is rendered (show_title_page: false).
-  Loads all weeks that overlap the range from the DB, scoped to user_id.
-  """
-  def from_date_range(%Date{} = start_date, %Date{} = end_date, user_id) do
-    import Ecto.Query
-
-    range_query = from w in Week,
-      where: w.start_date <= ^end_date and w.end_date >= ^start_date and w.user_id == ^user_id
-
-    weeks =
-      Repo.all(range_query)
-      |> Repo.preload([
-        week_slot_containers: [:slot_track, tasks: :children],
-        days: [
-          :context_tags,
-          day_tags_container: [tasks: :children],
-          insertion_containers: [:slot_track, tasks: :children]
-        ]
-      ])
-
-    days =
-      weeks
-      |> Enum.flat_map(fn week ->
-        resolved = resolve_week(week)
-        Enum.filter(resolved.days, fn rd ->
-          Date.compare(rd.day.date, start_date) != :lt and
-            Date.compare(rd.day.date, end_date) != :gt
-        end)
-      end)
-      |> Enum.sort_by(& &1.day.date)
-      |> Enum.map(&build_day_map/1)
-
-    %Doc{template: "weekly", data: %{
-      "template" => "weekly",
-      "show_title_page" => false,
-      "week_header" => "",
-      "col_labels" => [],
-      "all_day_tags" => [],
-      "core_habits" => [],
-      "days" => days
-    }}
+  def resolve_in_memory(%Week{} = week) do
+    week |> normalize_week([]) |> Scheduling.resolve_week()
   end
 
   # ── Week resolution ───────────────────────────────────────────────────────────
 
-  defp resolve_from_week(%Week{} = week) do
-    resolved = resolve_week(week)
+  @doc """
+  Assemble the Typst-format weekly doc data from an already-resolved week
+  (see `Sheetwork.Scheduling.resolve_week/1`) and its source `%Week{}`.
 
+  Pure — callers are responsible for resolving the week first, whether that's
+  `resolve_in_memory/1` (YAML path) or `Sheetwork.Doc.WeeklyLoader.resolve_week/1`
+  (DB path).
+  """
+  def build_week_doc(resolved, %Week{} = week) do
     dates = Enum.map(resolved.days, & &1.day.date)
     col_labels = Enum.map(dates, &format_weekday_long/1)
     all_day_tags = Enum.map(resolved.days, fn rd -> MapSet.to_list(rd.tag_set) end)
@@ -176,8 +121,8 @@ defmodule Sheetwork.Doc.Builder do
     if week_slots != [], do: Map.put(result, "week_slots", week_slots), else: result
   end
 
-  # Converts a %ResolvedDay{} to the Typst-format day map.
-  defp build_day_map(%ResolvedDay{} = rd) do
+  @doc "Converts a %ResolvedDay{} to the Typst-format day map."
+  def build_day_map(%ResolvedDay{} = rd) do
     day = rd.day
 
     layout_pinned = rd.day.layout == "pinned"
@@ -389,70 +334,10 @@ defmodule Sheetwork.Doc.Builder do
   # ── Normalization (Ecto boundary) ────────────────────────────────────────────
   # Flattens container.tasks into the virtual tasks field on each routine/insertion/slot
   # so Scheduling receives plain structs with no Ecto container indirection.
-
-  @doc "Fill in virtual (non-persisted) Day structs for any dates in the week that don't have a DB row."
-  def fill_virtual_days(week) do
-    import Ecto.Query
-    existing_dates = MapSet.new(week.days, & &1.date)
-    missing_dates = Date.range(week.start_date, week.end_date)
-      |> Enum.reject(&MapSet.member?(existing_dates, &1))
-
-    if missing_dates == [] do
-      week
-    else
-      user_id = week.user_id
-      default_day_tags = Repo.all(DefaultDayTag) |> Enum.group_by(& &1.day_of_week, & &1.tag_name)
-      default_layout = case Repo.one(from s in AppSetting, where: s.key == "default_layout" and s.user_id == ^user_id) do
-        %AppSetting{value: v} when v in ["pinned", "crammed"] -> v
-        _ -> nil
-      end
-      all_tag_names = Map.values(default_day_tags) |> List.flatten() |> Enum.uniq()
-      tag_registry = Repo.all(from t in ContextTag, where: t.name in ^all_tag_names) |> Map.new(&{&1.name, &1})
-      day_tracks = Repo.all(from st in SlotTrack, where: st.scope == "day" and st.user_id == ^user_id)
-
-      virtual_days = Enum.map(missing_dates, fn date ->
-        dow = Date.day_of_week(date)
-        context_tags = Map.get(default_day_tags, dow, [])
-          |> Enum.filter(&Map.has_key?(tag_registry, &1))
-          |> Enum.map(&tag_registry[&1])
-        insertion_containers = Enum.map(day_tracks, fn track ->
-          %Container{id: nil, kind: "insertion", slot_track_id: track.id, slot_track: track, day_id: nil, tasks: []}
-        end)
-        %Day{
-          id: nil, date: date, day_of_week: dow, layout: default_layout,
-          exclude_agenda: false, tags_customized: false,
-          context_tags: context_tags,
-          day_tags_container: %Container{id: nil, kind: "day_tags", tasks: []},
-          day_inbox_container: %Container{id: nil, kind: "day_inbox", tasks: []},
-          insertion_containers: insertion_containers
-        }
-      end)
-
-      all_days = (week.days ++ virtual_days) |> Enum.sort_by(& &1.date)
-      %{week | days: all_days}
-    end
-  end
-
-  @doc """
-  Normalize a preloaded `%Week{}` and resolve it into a `%ResolvedWeek{}`.
-
-  Convenience entry point for IEx exploration and any caller that has a loaded
-  Week struct and wants the fully-resolved scheduling output in one call:
-
-      week = SheetworkWeb.WeekSerializer.load_week("2026-03-09")
-      rw = Sheetwork.Doc.Builder.resolve_week(week)
-      rw.days |> hd() |> IO.inspect(pretty: true, limit: :infinity)
-  """
-  def resolve_week(%Week{} = week) do
-    # Only hit the DB for template routines when this is a persisted week.
-    # In-memory weeks (from from_data) have id: nil and
-    # carry YAML-parsed routines already; no DB query needed.
-    if week.id do
-      week |> fill_virtual_days() |> normalize_week_with_dates() |> Scheduling.resolve_week()
-    else
-      week |> normalize_week([]) |> Scheduling.resolve_week()
-    end
-  end
+  #
+  # DB-backed normalization (fill_virtual_days, resolve_week for persisted weeks,
+  # cached template-routine loading) lives in Sheetwork.Doc.WeeklyLoader instead —
+  # this module stays Repo-free.
 
   @doc "Normalize a preloaded `%Week{}` for use with `Sheetwork.Scheduling.resolve_week/1`."
   def normalize_week(week, template_routines \\ []) do
@@ -472,40 +357,18 @@ defmodule Sheetwork.Doc.Builder do
     %{week | days: days, week_slot_containers: week_slot_containers}
   end
 
-  defp normalize_week_with_dates(week) do
-    user_id = week.user_id
-    {days, _cache} = Enum.map_reduce(week.days, %{}, fn day, cache ->
-      {template, new_cache} = cached_load_for_date(user_id, day.date, cache)
-      insertion_containers = Enum.map(day.insertion_containers, &with_root_tasks/1)
-      normalized = %{day | schedule: %{routines: template}, insertion_containers: insertion_containers}
-      {normalized, new_cache}
-    end)
-
-    week_slot_containers = (week.week_slot_containers || []) |> Enum.map(&with_root_tasks/1)
-
-    %{week | days: days, week_slot_containers: week_slot_containers}
-  end
-
-  defp cached_load_for_date(user_id, date, cache) do
-    case Map.fetch(cache, date) do
-      {:ok, routines} -> {routines, cache}
-      :error ->
-        routines = TemplateRoutines.load_for_date(user_id, date)
-        {routines, Map.put(cache, date, routines)}
-    end
-  end
-
-  defp with_root_tasks(%{tasks: tasks} = s) when is_list(tasks) and tasks != [] do
+  @doc "Sort and flatten a container's virtual `tasks` field to just its root-level tasks."
+  def with_root_tasks(%{tasks: tasks} = s) when is_list(tasks) and tasks != [] do
     root = tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
     %{s | tasks: root}
   end
 
-  defp with_root_tasks(%{container: %{tasks: tasks}} = s) when is_list(tasks) do
+  def with_root_tasks(%{container: %{tasks: tasks}} = s) when is_list(tasks) do
     root = tasks |> Enum.filter(&is_nil(&1.parent_id)) |> Enum.sort_by(& &1.order_key)
     %{s | tasks: root}
   end
 
-  defp with_root_tasks(s), do: %{s | tasks: []}
+  def with_root_tasks(s), do: %{s | tasks: []}
 
   # ── Date utilities ───────────────────────────────────────────────────────────
 

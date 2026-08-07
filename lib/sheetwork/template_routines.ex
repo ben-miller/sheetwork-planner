@@ -3,7 +3,7 @@ defmodule Sheetwork.TemplateRoutines do
   Loads the per-user routine template from the DB and adapts the routine-tasks
   into %Routine{} structs for use by Scheduling.
 
-  Both Doc.Builder and WeekSerializer call `load/1` when normalizing a week.
+  Both Doc.WeeklyLoader and WeekSerializer call `load/1` when normalizing a week.
   Days that have no DailySchedule routines receive these template routines instead.
   """
 

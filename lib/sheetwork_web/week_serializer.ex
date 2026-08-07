@@ -184,7 +184,7 @@ defmodule SheetworkWeb.WeekSerializer do
 
   # ── Normalization (Ecto boundary) ─────────────────────────────────────────────
 
-  defdelegate fill_virtual_days(week), to: Sheetwork.Doc.Builder
+  defdelegate fill_virtual_days(week), to: Sheetwork.Doc.WeeklyLoader
 
   defp normalize_week_with_dates(week, user_id) do
     {days, _cache} = Enum.map_reduce(week.days, %{}, fn day, cache ->

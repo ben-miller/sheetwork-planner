@@ -1,9 +1,10 @@
-defmodule Sheetwork.Doc.BuilderDbTest do
-  # Tests the DB-load path: Builder.from_week(integer).
+defmodule Sheetwork.Doc.WeeklyLoaderDbTest do
+  # Tests the DB-load path: WeeklyLoader.from_week(integer).
   # Requires DB because it exercises Repo.preload([container: :tasks]).
   use Sheetwork.DataCase, async: false
 
   alias Sheetwork.Doc.Builder
+  alias Sheetwork.Doc.WeeklyLoader
   alias Sheetwork.{Repo, WeekFactory}
   import Ecto.Query
 
@@ -83,7 +84,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     end
   end
 
-  # Seed a routine template so Builder.from_week uses it for days without DB routines.
+  # Seed a routine template so WeeklyLoader.from_week uses it for days without DB routines.
   defp seed_template(user_id, routines) do
     {:ok, container} = Repo.insert(%Container{kind: "routine_template"})
     Repo.delete_all(RoutineTemplate)
@@ -134,7 +135,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     test "routine tasks are resolved correctly from DB", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
 
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
 
@@ -152,7 +153,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         %{text: "Dentist", appointment: false}
       ])
 
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
 
@@ -171,7 +172,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
       seed_insertion_tasks(saved, 1, "errands", [%{text: "Dentist", appointment: true}])
 
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
 
       assert Enum.any?(monday["day_items"] || [], fn
@@ -183,7 +184,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     test "hint_block hints appear in checklist", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
 
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
 
@@ -202,7 +203,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       ])
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
 
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
 
@@ -216,7 +217,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
       seed_week_slot_tasks(saved, "movies", user.id, [%{text: "Stalker"}, %{text: "Rashomon"}])
 
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
 
       week_slots = doc.data["week_slots"] || []
 
@@ -249,7 +250,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
 
       doc_memory = Builder.from_data(in_memory_data)
-      doc_db = Builder.from_week(saved.id)
+      doc_db = WeeklyLoader.from_week(saved.id)
 
       monday_memory = hd(doc_memory.data["days"])
       monday_db = hd(doc_db.data["days"])
@@ -278,7 +279,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
     test "highlight: true on routine emits highlighted separator in checklist", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
 
@@ -290,7 +291,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
     test "important: true on routine emits important separator in checklist", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
 
@@ -309,7 +310,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
     test "day without layout-crammed has layout: flow in checklist_section", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "flow"
     end
@@ -317,7 +318,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     test "day with layout-crammed has layout: layout-crammed in checklist_section", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
       set_day_layout(saved, 1, "crammed")
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "layout-crammed"
     end
@@ -335,7 +336,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
     test "day without layout-pinned tag ignores new_column markers, uses flow", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "flow"
     end
@@ -343,7 +344,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     test "day with layout=pinned activates layout-pinned", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
       set_day_layout(saved, 1, "pinned")
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert monday["checklist_section"]["layout"] == "layout-pinned"
     end
@@ -351,7 +352,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     test "column separator item carries new_column: true only when layout=pinned", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
       set_day_layout(saved, 1, "pinned")
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       items = monday["checklist_section"]["items"]
 
@@ -371,7 +372,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     test "day without exclude-agenda has day_items when there are agenda-worthy items", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
 
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       assert Map.has_key?(monday, "day_items")
     end
@@ -380,7 +381,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
       set_day_exclude_agenda(saved, 1)
 
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday = hd(doc.data["days"])
       refute Map.has_key?(monday, "day_items")
     end
@@ -394,7 +395,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
     test "all_day_tags for Monday includes mon and weekday", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       monday_tags = hd(doc.data["all_day_tags"])
       assert "mon" in monday_tags
       assert "weekday" in monday_tags
@@ -402,7 +403,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
     test "all_day_tags for Saturday includes sat and weekend", %{user: user} do
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       saturday_tags = Enum.at(doc.data["all_day_tags"], 5)
       assert "sat" in saturday_tags
       assert "weekend" in saturday_tags
@@ -412,7 +413,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       # Regression: all_day_tags was built from context_tags only (missing implicit dow tags),
       # so except: [sat, sun] never filtered checkboxes in cmp_checklist_grid.
       {:ok, saved} = WeekFactory.create(user.id, ~D[2026-01-05])
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       saturday_tags = Enum.at(doc.data["all_day_tags"], 5)
       # The fix: sat IS now in saturday's tags, so Typst will correctly hide the checkbox
       # for any core_habits item with except: [sat].
@@ -482,13 +483,13 @@ defmodule Sheetwork.Doc.BuilderDbTest do
 
     test "returns a doc with show_title_page: false", %{user: user} do
       {:ok, _} = WeekFactory.create(user.id, ~D[2026-01-05])
-      doc = Builder.from_date_range(~D[2026-01-05], ~D[2026-01-07], user.id)
+      doc = WeeklyLoader.from_date_range(~D[2026-01-05], ~D[2026-01-07], user.id)
       assert doc.data["show_title_page"] == false
     end
 
     test "only includes days within the date range", %{user: user} do
       {:ok, _} = WeekFactory.create(user.id, ~D[2026-01-05])
-      doc = Builder.from_date_range(~D[2026-01-05], ~D[2026-01-07], user.id)
+      doc = WeeklyLoader.from_date_range(~D[2026-01-05], ~D[2026-01-07], user.id)
       dates = Enum.map(doc.data["days"], & &1["date_short"])
       assert length(dates) == 3
       assert Enum.any?(dates, &String.contains?(&1, "Mon"))
@@ -500,7 +501,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     test "spans multiple weeks by loading both", %{user: user} do
       {:ok, _} = WeekFactory.create(user.id, ~D[2026-01-05])
       {:ok, _} = WeekFactory.create(user.id, ~D[2026-01-12])
-      doc = Builder.from_date_range(~D[2026-01-10], ~D[2026-01-13], user.id)
+      doc = WeeklyLoader.from_date_range(~D[2026-01-10], ~D[2026-01-13], user.id)
       dates = Enum.map(doc.data["days"], & &1["date_short"])
       assert length(dates) == 4
     end
@@ -508,14 +509,14 @@ defmodule Sheetwork.Doc.BuilderDbTest do
     test "days are sorted by date", %{user: user} do
       {:ok, _} = WeekFactory.create(user.id, ~D[2026-01-05])
       {:ok, _} = WeekFactory.create(user.id, ~D[2026-01-12])
-      doc = Builder.from_date_range(~D[2026-01-10], ~D[2026-01-13], user.id)
+      doc = WeeklyLoader.from_date_range(~D[2026-01-10], ~D[2026-01-13], user.id)
       dates = Enum.map(doc.data["days"], & &1["date_short"])
       # Sat Jan 10, Sun Jan 11, Mon Jan 12, Tue Jan 13 in calendar order
       assert dates == ["Sat, Jan 10", "Sun, Jan 11", "Mon, Jan 12", "Tue, Jan 13"]
     end
 
     test "returns empty days list when no weeks overlap", %{user: user} do
-      doc = Builder.from_date_range(~D[2025-01-01], ~D[2025-01-07], user.id)
+      doc = WeeklyLoader.from_date_range(~D[2025-01-01], ~D[2025-01-07], user.id)
       assert doc.data["days"] == []
     end
 
@@ -524,7 +525,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
       seed_template(other_user.id, [{:routine, "Morning", [{:item, %{text: "Wake up"}}], []}])
       {:ok, _} = WeekFactory.create(other_user.id, ~D[2026-01-05])
 
-      doc = Builder.from_date_range(~D[2026-01-05], ~D[2026-01-11], user.id)
+      doc = WeeklyLoader.from_date_range(~D[2026-01-05], ~D[2026-01-11], user.id)
       assert doc.data["days"] == []
     end
   end
@@ -544,7 +545,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         Repo.delete_all(from d in Day, where: d.id == ^day.id)
       end)
 
-      doc = Builder.from_week(saved.id)
+      doc = WeeklyLoader.from_week(saved.id)
       assert length(doc.data["days"]) == 7,
              "expected 7 days in PDF doc but got #{length(doc.data["days"])}"
     end
@@ -558,7 +559,7 @@ defmodule Sheetwork.Doc.BuilderDbTest do
         Repo.delete_all(from d in Day, where: d.id == ^day.id)
       end)
 
-      doc = Builder.from_date_range(~D[2026-01-05], ~D[2026-01-11], user.id)
+      doc = WeeklyLoader.from_date_range(~D[2026-01-05], ~D[2026-01-11], user.id)
       assert length(doc.data["days"]) == 7,
              "expected 7 days in PDF doc but got #{length(doc.data["days"])}"
     end

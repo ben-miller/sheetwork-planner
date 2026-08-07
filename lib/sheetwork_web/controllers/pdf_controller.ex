@@ -28,7 +28,7 @@ defmodule SheetworkWeb.PdfController do
                {:ok, date} <- Date.from_iso8601(date_str),
                %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date and w.user_id == ^user_id) do
             week = WeekSerializer.load_week_by_id(week_id)
-            Sheetwork.PdfWorker.render("weekly", user_id, name, Sheetwork.Doc.Builder.from_week(week))
+            Sheetwork.PdfWorker.render("weekly", user_id, name, Sheetwork.Doc.WeeklyLoader.from_week(week))
           else
             _ -> {nil, nil}
           end
@@ -88,7 +88,7 @@ defmodule SheetworkWeb.PdfController do
       {pdf, etag} =
         case Sheetwork.PdfWorker.cached("range", name) do
           {pdf, etag} -> {pdf, etag}
-          nil -> Sheetwork.PdfWorker.render("range", name, Sheetwork.Doc.Builder.from_date_range(from_date, to_date, user_id))
+          nil -> Sheetwork.PdfWorker.render("range", name, Sheetwork.Doc.WeeklyLoader.from_date_range(from_date, to_date, user_id))
         end
 
       if is_binary(pdf) do

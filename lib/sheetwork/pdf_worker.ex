@@ -192,7 +192,7 @@ defmodule Sheetwork.PdfWorker do
            {:ok, date} <- Date.from_iso8601(date_str),
            %Week{id: week_id} <- Repo.one(from w in Week, where: w.start_date == ^date and w.user_id == ^user_id) do
         week = WeekSerializer.load_week_by_id(week_id)
-        doc = Sheetwork.Doc.Builder.from_week(week)
+        doc = Sheetwork.Doc.WeeklyLoader.from_week(week)
         pdf = Sheetwork.Pdf.render(doc)
 
         if is_binary(pdf) do
