@@ -113,7 +113,7 @@ defmodule Sheetwork.Doc.BuilderTest do
 
 
     # ── weekly_render contract ─────────────────────────────────────────────────
-    # weekly_render in sheetwork-lib requires exactly these top-level keys.
+    # weekly_render in sheetwork-typst requires exactly these top-level keys.
     # If this test fails after a builder change, check that resolve_from_week
     # still outputs all required fields.
 

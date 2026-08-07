@@ -163,10 +163,10 @@ impl World for MinimalWorld {
     }
 }
 
-// ── SheetworkWorld (sheetwork-lib–aware renderer) ────────────────────────────
+// ── SheetworkWorld (sheetwork-typst–aware renderer) ────────────────────────────
 
 /// A Typst World that can resolve `@local/sheetwork:0.1.0` package imports
-/// from a filesystem path, enabling use of sheetwork-lib for rendering.
+/// from a filesystem path, enabling use of sheetwork-typst for rendering.
 struct SheetworkWorld {
     main: Source,
     package_root: std::path::PathBuf,
@@ -348,10 +348,10 @@ fn render_hello<'a>(env: Env<'a>) -> Result<Binary<'a>, rustler::Error> {
     Ok(owned.release(env))
 }
 
-/// Render a resolved doc (JSON string) to PDF bytes using sheetwork-lib.
+/// Render a resolved doc (JSON string) to PDF bytes using sheetwork-typst.
 ///
 /// `doc_json`     — JSON-encoded `%Sheetwork.Doc{}.data` (output of `Sheetwork.Doc.to_json/1`)
-/// `package_path` — Filesystem path to the sheetwork-lib package directory
+/// `package_path` — Filesystem path to the sheetwork-typst package directory
 #[rustler::nif(schedule = "DirtyCpu")]
 fn render<'a>(
     env: Env<'a>,

@@ -12,11 +12,11 @@ defmodule Sheetwork.Pdf do
   @doc """
   Renders a resolved `%Sheetwork.Doc{}` to PDF bytes.
 
-  Reads `sheetwork_lib_path` from application config to locate the
-  sheetwork-lib Typst package used for visual rendering.
+  Reads `sheetwork_typst_path` from application config to locate the
+  sheetwork-typst Typst package used for visual rendering.
   """
   def render(%Sheetwork.Doc{} = doc) do
-    package_path = Application.fetch_env!(:sheetwork, :sheetwork_lib_path)
+    package_path = Application.fetch_env!(:sheetwork, :sheetwork_typst_path)
     render(Sheetwork.Doc.to_json(doc), package_path)
   end
 
@@ -24,7 +24,7 @@ defmodule Sheetwork.Pdf do
   Renders a JSON-encoded resolved doc to PDF bytes.
 
   `doc_json` — JSON string (output of `Sheetwork.Doc.to_json/1`)
-  `package_path` — filesystem path to the sheetwork-lib package directory
+  `package_path` — filesystem path to the sheetwork-typst package directory
   """
   def render(_doc_json, _package_path), do: :erlang.nif_error(:nif_not_loaded)
 end

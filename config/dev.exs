@@ -83,8 +83,8 @@ config :phoenix_live_view,
 # Disable swoosh api client as it is only required for production adapters.
 config :swoosh, :api_client, false
 
-# Point sheetwork-lib at the git repo for live edits (no reinstall needed).
-config :sheetwork, sheetwork_lib_path: Path.expand("../../sheetwork-lib", __DIR__)
+# Point sheetwork-typst at the git repo for live edits (no reinstall needed).
+config :sheetwork, sheetwork_typst_path: Path.expand("../../sheetwork-typst", __DIR__)
 
 # Path to the worksheets content repo.
 config :sheetwork, worksheets_path: Path.expand("../../worksheets", __DIR__)
@@ -92,7 +92,7 @@ config :sheetwork, worksheets_path: Path.expand("../../worksheets", __DIR__)
 config :sheetwork, watch_dirs: [
   Path.expand("../../worksheets/worksheets", __DIR__),
   Path.expand("../../worksheets/templates", __DIR__),
-  Path.expand("../../sheetwork-lib", __DIR__),
+  Path.expand("../../sheetwork-typst", __DIR__),
   Path.expand("../lib", __DIR__)
 ]
 

@@ -23,9 +23,9 @@ config :sheetwork, :scopes,
 config :sheetwork,
   ecto_repos: [Sheetwork.Repo],
   generators: [timestamp_type: :utc_datetime],
-  # Path to the installed sheetwork-lib Typst package.
+  # Path to the installed sheetwork-typst Typst package.
   # Override in dev.exs/test.exs to point at the local git repo.
-  sheetwork_lib_path:
+  sheetwork_typst_path:
     Path.expand("~/Library/Application Support/typst/packages/local/sheetwork/0.1.0"),
   # Worksheet index UI layout. Options: :sidebar | :grid
   worksheet_index_layout: :grid

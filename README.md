@@ -10,4 +10,4 @@ mix phx.server  # start at localhost:4000
 mix test        # run test suite
 ```
 
-Requires Elixir, Rust (for the NIF), and the [sheetwork-lib](https://github.com/ben-miller/sheetwork-lib) Typst package installed locally.
+Requires Elixir, Rust (for the NIF), and the [sheetwork-typst](https://github.com/ben-miller/sheetwork-typst) Typst package installed locally.
