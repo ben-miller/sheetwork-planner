@@ -11,7 +11,7 @@
         <string>start</string>
     </array>
     <key>WorkingDirectory</key>
-    <string>/Users/bmiller/src/projects/sheetwork</string>
+    <string>/Users/bmiller/src/projects/sheetwork-planner</string>
     <key>KeepAlive</key>
     <true/>
     <key>RunAtLoad</key>
