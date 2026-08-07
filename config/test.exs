@@ -31,7 +31,7 @@ config :phoenix,
   sort_verified_routes_query_params: true
 
 # Point sheetwork-typst at the git repo for tests.
-config :sheetwork, sheetwork_typst_path: Path.expand("../../sheetwork-typst", __DIR__)
+config :sheetwork_pdf, sheetwork_typst_path: Path.expand("../../sheetwork-typst", __DIR__)
 
 config :sheetwork, Sheetwork.Repo,
   username: System.get_env("USER"),

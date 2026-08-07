@@ -368,8 +368,13 @@ The Rust side decodes it, builds a Typst source string, compiles via the `typst`
 and returns PDF bytes. The NIF creates a fresh `SheetworkWorld` per call (no
 cross-request file caching).
 
-`sheetwork_typst_path` in application config points at the `@local/sheetwork:0.1.0`
-Typst package. In dev/test this is the sibling `sheetwork-typst` repo.
+The NIF itself lives in a separate repo, [sheetwork-pdf](https://github.com/ben-miller/sheetwork-pdf),
+consumed here as a local path dependency (`{:sheetwork_pdf, path: "../sheetwork-pdf"}`)
+so it can also be used by `sheetwork-sandbox`. `sheetwork_typst_path` — the path to the
+`@local/sheetwork:0.1.0` Typst package — is configured under `:sheetwork_pdf` (the
+dependency's own app name, not `:sheetwork`) since the NIF reads its own app's config
+regardless of which app depends on it. In dev/test this points at the sibling
+`sheetwork-typst` repo.
 
 ## Key Design Decisions
 

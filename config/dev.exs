@@ -84,7 +84,7 @@ config :phoenix_live_view,
 config :swoosh, :api_client, false
 
 # Point sheetwork-typst at the git repo for live edits (no reinstall needed).
-config :sheetwork, sheetwork_typst_path: Path.expand("../../sheetwork-typst", __DIR__)
+config :sheetwork_pdf, sheetwork_typst_path: Path.expand("../../sheetwork-typst", __DIR__)
 
 # Path to the worksheets content repo.
 config :sheetwork, worksheets_path: Path.expand("../../worksheets", __DIR__)
