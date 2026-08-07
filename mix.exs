@@ -64,7 +64,7 @@ defmodule Sheetwork.MixProject do
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
-      {:rustler, "~> 0.34"},
+      {:sheetwork_pdf, path: "../sheetwork-pdf"},
       {:yaml_elixir, "~> 2.11"},
       {:ecto_sql, "~> 3.12"},
       {:postgrex, ">= 0.0.0"},
