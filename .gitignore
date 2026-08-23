@@ -48,6 +48,10 @@ npm-debug.log
 # Rust binary artifacts
 /target/
 
+# Cloudflare Worker build cache
+/offline-status-page/.wrangler/
+/offline-status-page/node_modules/
+
 # Compiled NIF shared libraries (rebuilt by mix compile)
 /priv/native/*.so
 /priv/native/*.dll

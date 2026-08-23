@@ -1,0 +1,7 @@
+name = "sheetwork-offline-worker"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+
+routes = [
+  { pattern = "sheetwork.app/*", zone_name = "sheetwork.app" }
+]
