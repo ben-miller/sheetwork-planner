@@ -103,6 +103,28 @@ setup %{conn: conn} do
       refute conn.assigns.current_scope
     end
 
+    test "falls back to dev_auto_login_email when configured and no session", %{
+      conn: conn,
+      user: user
+    } do
+      Application.put_env(:sheetwork, :dev_auto_login_email, user.email)
+
+      on_exit(fn -> Application.delete_env(:sheetwork, :dev_auto_login_email) end)
+
+      conn = UserAuth.fetch_current_scope_for_user(conn, [])
+
+      assert conn.assigns.current_scope.user.id == user.id
+      # No session token is created — this isn't a real login, just a per-request assign.
+      refute get_session(conn, :user_token)
+    end
+
+    test "dev_auto_login_email unset leaves current_scope nil (prod/sandbox default)", %{
+      conn: conn
+    } do
+      refute Application.get_env(:sheetwork, :dev_auto_login_email)
+      conn = UserAuth.fetch_current_scope_for_user(conn, [])
+      refute conn.assigns.current_scope
+    end
   end
 
   describe "require_sudo_mode/2" do

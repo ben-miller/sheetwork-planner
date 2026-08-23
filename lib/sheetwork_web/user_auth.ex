@@ -58,7 +58,15 @@ defmodule SheetworkWeb.UserAuth do
       |> assign(:current_scope, Scope.for_user(user))
       |> maybe_reissue_user_session_token(user, token_inserted_at)
     else
-      _ -> assign(conn, :current_scope, Scope.for_user(nil))
+      _ -> assign(conn, :current_scope, Scope.for_user(dev_auto_login_user()))
+    end
+  end
+
+  # Only set outside dev.exs by mistake would this do anything — see the
+  # comment there for why that can't happen for sandbox/prod deployments.
+  defp dev_auto_login_user do
+    if email = Application.get_env(:sheetwork, :dev_auto_login_email) do
+      Accounts.get_user_by_email(email)
     end
   end
 

@@ -61,6 +61,13 @@ config :sheetwork, SheetworkWeb.Endpoint,
 # Enable dev routes for dashboard and mailbox
 config :sheetwork, dev_routes: true
 
+# Skip the login screen locally — auto-authenticate as this user whenever
+# there's no session. Only ever set here: sandbox and prod run their own
+# envs (sandbox/prod), so this can't leak into a deployment reachable
+# beyond this machine.
+config :sheetwork,
+  dev_auto_login_email: System.get_env("DEV_AUTO_LOGIN_EMAIL") || "benmiller179@gmail.com"
+
 # Do not include metadata nor timestamps in development logs
 config :logger, level: :info
 config :logger, :default_formatter, format: "[$level] $message\n"
