@@ -1,13 +1,13 @@
 [project]
-  name = "sheetwork"
-  domain_suffix = "sheetwork.test"
+  name = "sheetwork-planner"
+  domain_suffix = "sheetwork-planner.test"
   [project.port_range]
     min = 4100
-    max = 4199
+    max = 4119
 
 [server]
   command = "mix phx.server"
   setup = "mix setup"
   [server.env]
     PHX_SERVER = "true"
-    PHX_HOST = "{branch-slug}.sheetwork.test"
+    PHX_HOST = "{branch-slug}.sheetwork-planner.test"
