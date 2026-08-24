@@ -242,62 +242,167 @@ defmodule SheetworkWeb.Api.TemplateRoutineControllerTest do
     end
   end
 
-  # ── PUT /api/template/routines/:id/position ──────────────────────────────────
+  # ── PUT /api/template (whole-structure editor) ───────────────────────────────
 
-  describe "reposition" do
-    test "reorders routines correctly", %{conn: conn, user: user} do
-      {container, _morning, gym} = seed_template(user.id)
+  describe "update_structure" do
+    test "no-op save preserves task ids (true update-in-place)", %{conn: conn, user: user} do
+      {_container, morning, gym} = seed_template(user.id)
 
-      conn = put(conn, ~p"/api/template/routines/#{gym.id}/position", %{position: 1})
-      assert %{"ok" => true} = json_response(conn, 200)
+      yaml = """
+      - routine: Morning
+        only: [weekday]
+        items:
+          - Wake up
+      - routine: Gym
+      """
 
-      tasks =
-        Repo.all(
-          from t in Task,
-            where: t.container_id == ^container.id and is_nil(t.parent_id),
-            order_by: t.order_key
-        )
+      conn = put(conn, ~p"/api/template", %{yaml: yaml})
+      %{"routines" => routines} = json_response(conn, 200)
 
-      assert hd(tasks).text == "Gym"
-      assert List.last(tasks).text == "Morning"
+      ids = Enum.map(routines, & &1["id"]) |> Enum.sort()
+      assert ids == Enum.sort([morning.id, gym.id])
     end
 
-    test "creates a snapshot after reposition", %{conn: conn, user: user} do
-      {_container, _morning, gym} = seed_template(user.id)
-      put(conn, ~p"/api/template/routines/#{gym.id}/position", %{position: 1})
+    test "reorders, deletes an unclaimed routine, and creates a new one in one save", %{
+      conn: conn,
+      user: user
+    } do
+      {_container, morning, gym} = seed_template(user.id)
+
+      yaml = """
+      - routine: Gym
+      - routine: Lunch
+        items:
+          - Eat
+      """
+
+      conn = put(conn, ~p"/api/template", %{yaml: yaml})
+      %{"routines" => routines} = json_response(conn, 200)
+
+      names = Enum.map(routines, & &1["name"])
+      assert names == ["Gym", "Lunch"]
+
+      # Gym's task id preserved (matched by name), Morning gone, Lunch is new.
+      assert Enum.find(routines, &(&1["name"] == "Gym"))["id"] == gym.id
+      refute Repo.get(Task, morning.id)
+    end
+
+    test "duplicate routine names round-trip without collapsing", %{conn: conn, user: user} do
+      {container, _morning, _gym} = seed_template(user.id)
+      Repo.delete_all(from t in Task, where: t.container_id == ^container.id and is_nil(t.parent_id))
+
+      dup1 =
+        Repo.insert!(%Task{
+          kind: :routine, text: "Get Ready", container_id: container.id,
+          order_key: Task.order_key(1), only_tags: [], except_tags: [], only_insert: []
+        })
+
+      dup2 =
+        Repo.insert!(%Task{
+          kind: :routine, text: "Get Ready", container_id: container.id,
+          order_key: Task.order_key(2), only_tags: [], except_tags: [], only_insert: []
+        })
+
+      yaml = """
+      - routine: Get Ready
+      - routine: Get Ready
+      """
+
+      conn = put(conn, ~p"/api/template", %{yaml: yaml})
+      %{"routines" => routines} = json_response(conn, 200)
+
+      assert length(routines) == 2
+      ids = Enum.map(routines, & &1["id"]) |> Enum.sort()
+      assert ids == Enum.sort([dup1.id, dup2.id])
+    end
+
+    test "reordering past core_habits does not collide with its order_key", %{
+      conn: conn,
+      user: user
+    } do
+      {container, morning, gym} = seed_template(user.id)
+
+      Repo.insert!(%Task{
+        kind: :core_habits, text: "Core Habits", container_id: container.id,
+        order_key: Task.order_key(1), only_tags: [], except_tags: [], only_insert: []
+      })
+
+      # Swaps Morning/Gym order — exercises the (container_id, order_key)
+      # unique constraint across the whole reorder, including core_habits
+      # (excluded from matching but sharing the same order_key namespace).
+      yaml = """
+      - routine: Gym
+      - routine: Morning
+      """
+
+      conn = put(conn, ~p"/api/template", %{yaml: yaml})
+      %{"routines" => routines, "core_task" => core_task} = json_response(conn, 200)
+
+      assert Enum.map(routines, & &1["name"]) == ["Gym", "Morning"]
+      assert core_task["name"] == "Core Habits"
+
+      ids = Enum.map(routines, & &1["id"]) |> Enum.sort()
+      assert ids == Enum.sort([morning.id, gym.id])
+    end
+
+    test "separators are always replaced, never matched by content", %{conn: conn, user: user} do
+      {_container, _morning, _gym} = seed_template(user.id)
+
+      yaml = """
+      - routine: Morning
+      - separator: Break
+      - routine: Gym
+      """
+
+      conn = put(conn, ~p"/api/template", %{yaml: yaml})
+      %{"routines" => routines} = json_response(conn, 200)
+      assert Enum.any?(routines, &(&1["kind"] == "delimiter" and &1["name"] == "Break"))
+
+      # Re-saving the same document again should not error or duplicate it.
+      conn2 = put(conn, ~p"/api/template", %{yaml: yaml})
+      %{"routines" => routines2} = json_response(conn2, 200)
+      assert length(Enum.filter(routines2, &(&1["kind"] == "delimiter"))) == 1
+    end
+
+    test "rejects core_habits entries", %{conn: conn, user: user} do
+      seed_template(user.id)
+      yaml = "- core_habits:\n  - Meditate\n"
+      conn = put(conn, ~p"/api/template", %{yaml: yaml})
+      assert %{"error" => msg} = json_response(conn, 422)
+      assert msg =~ "core_habits"
+    end
+
+    test "returns 422 for a non-list top-level document", %{conn: conn, user: user} do
+      seed_template(user.id)
+      conn = put(conn, ~p"/api/template", %{yaml: "routine: Morning\n"})
+      assert %{"error" => msg} = json_response(conn, 422)
+      assert msg =~ "list"
+    end
+
+    test "returns 422 when an entry references an unregistered slot", %{conn: conn, user: user} do
+      seed_template(user.id)
+      Repo.delete_all(Sheetwork.Schema.SlotTrack)
+
+      yaml = "- routine: Morning\n  items:\n    - insert: ghost_slot\n"
+      conn = put(conn, ~p"/api/template", %{yaml: yaml})
+      assert %{"error" => msg} = json_response(conn, 422)
+      assert msg =~ "ghost_slot"
+    end
+
+    test "creates a snapshot after saving", %{conn: conn, user: user} do
+      seed_template(user.id)
+      yaml = "- routine: Morning\n- routine: Gym\n"
+      put(conn, ~p"/api/template", %{yaml: yaml})
 
       count = Repo.aggregate(RoutineTemplateSnapshot, :count)
       assert count >= 1
-
-      snap = Repo.one!(from s in RoutineTemplateSnapshot, order_by: [desc: s.inserted_at], limit: 1)
-      assert snap.valid_from == Date.utc_today() |> Date.add(1)
     end
 
     test "broadcasts template change on success", %{conn: conn, user: user} do
-      {_container, _morning, gym} = seed_template(user.id)
+      seed_template(user.id)
       Phoenix.PubSub.subscribe(Sheetwork.PubSub, "worksheets:changed")
-      put(conn, ~p"/api/template/routines/#{gym.id}/position", %{position: 1})
+      put(conn, ~p"/api/template", %{yaml: "- routine: Morning\n- routine: Gym\n"})
       assert_receive %{path: "template"}, 500
-    end
-
-    test "returns 404 for unknown id", %{conn: conn, user: user} do
-      seed_template(user.id)
-      conn = put(conn, ~p"/api/template/routines/999999/position", %{position: 1})
-      assert json_response(conn, 404)
-    end
-  end
-
-  # ── POST /api/template/routines ───────────────────────────────────────────────
-
-  describe "create" do
-    test "creates a new routine and snapshot", %{conn: conn, user: user} do
-      seed_template(user.id)
-      conn = post(conn, ~p"/api/template/routines", %{name: "Lunch"})
-      result = json_response(conn, 201)
-      assert result["name"] == "Lunch"
-
-      count = Repo.aggregate(RoutineTemplateSnapshot, :count)
-      assert count >= 1
     end
   end
 

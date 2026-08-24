@@ -94,10 +94,9 @@ defmodule SheetworkWeb.Router do
     post "/log-error", ConfigController, :log_error
     get  "/template/snapshots",               TemplateRoutineController, :snapshots
     get  "/template",                         TemplateRoutineController, :index
-    post   "/template/routines",              TemplateRoutineController, :create
+    put  "/template",                         TemplateRoutineController, :update_structure
     put    "/template/routines/:id",          TemplateRoutineController, :update
     delete "/template/routines/:id",          TemplateRoutineController, :delete
-    put    "/template/routines/:id/position", TemplateRoutineController, :reposition
   end
 
   scope "/admin", SheetworkWeb do

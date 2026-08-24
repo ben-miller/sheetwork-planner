@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRoutine, deleteRoutine, repositionRoutine, updateRoutine } from "./template";
+import { deleteRoutine, updateRoutine, updateStructure } from "./template";
 
 function mockFetch(status: number, body: string, contentType = "text/html") {
   return vi.fn().mockResolvedValue({
@@ -51,16 +51,21 @@ describe("deleteRoutine error handling", () => {
   });
 });
 
-describe("createRoutine error handling", () => {
+describe("updateStructure error handling", () => {
   it("throws status string when server returns an HTML error page", async () => {
     vi.stubGlobal("fetch", mockFetch(500, "<html>crash</html>"));
-    await expect(createRoutine("New")).rejects.toThrow("500");
+    await expect(updateStructure("- routine: Test")).rejects.toThrow("500");
   });
-});
 
-describe("repositionRoutine error handling", () => {
-  it("throws status string when server returns an HTML error page", async () => {
-    vi.stubGlobal("fetch", mockFetch(500, "<html>crash</html>"));
-    await expect(repositionRoutine(1, 2)).rejects.toThrow("500");
+  it("extracts the error field from a JSON error response", async () => {
+    vi.stubGlobal("fetch", mockFetch(422, JSON.stringify({ error: "Expected a YAML list at the top level" }), "application/json"));
+    await expect(updateStructure("routine: Test")).rejects.toThrow("Expected a YAML list");
+  });
+
+  it("returns parsed template data on success", async () => {
+    const data = { routines: [], core_task: null, structure_yaml: "" };
+    vi.stubGlobal("fetch", mockFetch(200, JSON.stringify(data), "application/json"));
+    const result = await updateStructure("");
+    expect(result).toEqual(data);
   });
 });

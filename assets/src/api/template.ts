@@ -36,13 +36,24 @@ async function fetchJson<T>(url: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export async function fetchTemplate(): Promise<{
+export type TemplateData = {
   routines: RoutineRow[];
   core_task: RoutineRow | null;
-}> {
-  return fetchJson<{ routines: RoutineRow[]; core_task: RoutineRow | null }>(
-    `${BASE}/template`,
-  );
+  structure_yaml: string;
+};
+
+export async function fetchTemplate(): Promise<TemplateData> {
+  return fetchJson<TemplateData>(`${BASE}/template`);
+}
+
+export async function updateStructure(yaml: string): Promise<TemplateData> {
+  const res = await fetch(`${BASE}/template`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ yaml }),
+  });
+  if (!res.ok) throw new Error(await extractError(res));
+  return res.json() as Promise<TemplateData>;
 }
 
 export async function updateRoutine(
@@ -61,28 +72,6 @@ export async function updateRoutine(
 export async function deleteRoutine(id: number): Promise<void> {
   const res = await fetch(`${BASE}/template/routines/${id}`, {
     method: "DELETE",
-  });
-  if (!res.ok) throw new Error(await extractError(res));
-}
-
-export async function createRoutine(name: string): Promise<RoutineRow> {
-  const res = await fetch(`${BASE}/template/routines`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
-  if (!res.ok) throw new Error(await extractError(res));
-  return res.json() as Promise<RoutineRow>;
-}
-
-export async function repositionRoutine(
-  id: number,
-  position: number,
-): Promise<void> {
-  const res = await fetch(`${BASE}/template/routines/${id}/position`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ position }),
   });
   if (!res.ok) throw new Error(await extractError(res));
 }

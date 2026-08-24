@@ -1,42 +1,20 @@
-import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  DragOverlay,
-  type DragStartEvent,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import {
-  arrayMove,
-  SortableContext,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { isoFromYMD } from "../lib/dateNav";
 import { fetchAllTags, fetchAppSettings } from "../api/config";
 import { joinPlannerChannel, type PlannerPush } from "../api/planner_channel";
 import {
-  createRoutine,
   fetchTemplate,
   fetchTemplateSnapshots,
   type RoutineRow,
-  repositionRoutine,
 } from "../api/template";
 import { fetchWeek } from "../api/weeks";
 import { DayTagsModal } from "../components/DayTagsModal";
-import { useErrorAlert } from "../components/Modal";
+import { Modal, useErrorAlert } from "../components/Modal";
 import { RoutineEditModal } from "../components/RoutineEditModal";
-import {
-  AddTaskInput,
-  INLAID_BOX,
-  INLAID_LABEL,
-  RoutineCard,
-  SortableRoutineCard,
-} from "../components/TaskDnd";
+import { StructureEditor } from "../components/StructureEditor";
+import { RoutineCard } from "../components/TaskDnd";
 import { useDayStatus, WeekDayColumn } from "../components/WeekDayColumn";
 import WeekLayout from "../components/WeekLayout";
 import { IMPLICIT_DAY_TAGS } from "../lib/buildCols";
@@ -164,85 +142,20 @@ export default function TemplatePage() {
   const coreTask = templateData?.core_task ?? null;
 
   const [editingDay, setEditingDay] = useState<Day | null>(null);
-  const [localOrder, setLocalOrder] = useState<number[] | null>(null);
-  const [addingColumn, setAddingColumn] = useState<number | null>(null);
   const [editingRoutine, setEditingRoutine] = useState<RoutineRow | null>(null);
   const [editReadOnly, setEditReadOnly] = useState(false);
-  const [activeId, setActiveId] = useState<number | null>(null);
-  const { showError, errorModal } = useErrorAlert();
+  const [editingStructure, setEditingStructure] = useState(false);
+  const { errorModal } = useErrorAlert();
 
-  const orderedIds = localOrder ?? routines.map((r) => r.id);
-  const routineMap = Object.fromEntries(routines.map((r) => [r.id, r]));
-  const orderedRoutines = orderedIds
-    .map((id) => routineMap[id])
-    .filter(Boolean);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-  );
-
-  const handleDragStart = useCallback((e: DragStartEvent) => {
-    setActiveId(e.active.id as number);
-  }, []);
-
-  const handleDragEnd = useCallback(
-    async (e: DragEndEvent) => {
-      setActiveId(null);
-      const { active, over } = e;
-      if (!over || active.id === over.id) return;
-
-      const oldIndex = orderedIds.indexOf(active.id as number);
-      const newIndex = orderedIds.indexOf(over.id as number);
-      if (oldIndex === -1 || newIndex === -1) return;
-
-      const newOrder = arrayMove(orderedIds, oldIndex, newIndex);
-      setLocalOrder(newOrder);
-
-      try {
-        await repositionRoutine(active.id as number, newIndex + 1);
-        await queryClient.invalidateQueries({ queryKey: ["template"] });
-        await queryClient.invalidateQueries({ queryKey: ["weeks", startDate] });
-      } catch {
-        setLocalOrder(null);
-      }
-    },
-    [orderedIds, queryClient, startDate],
-  );
-
-  const handleEdit = useCallback((routine: RoutineRow) => {
+  const handleEdit = (routine: RoutineRow) => {
     setEditingRoutine(routine);
     setEditReadOnly(false);
-  }, []);
+  };
 
-  const handleView = useCallback((routine: RoutineRow) => {
+  const handleView = (routine: RoutineRow) => {
     setEditingRoutine(routine);
     setEditReadOnly(true);
-  }, []);
-
-  const handleCreate = useCallback(
-    async (name: string) => {
-      setAddingColumn(null);
-      try {
-        const newRoutine = await createRoutine(name);
-        queryClient.setQueryData(
-          ["template"],
-          (
-            old:
-              | { routines: RoutineRow[]; core_task: RoutineRow | null }
-              | undefined,
-          ) =>
-            old ? { ...old, routines: [...old.routines, newRoutine] } : old,
-        );
-        handleEdit(newRoutine);
-      } catch (err) {
-        showError(
-          err instanceof Error ? err.message : "Failed to create routine",
-        );
-      }
-    },
-    [queryClient, handleEdit],
-  );
-
+  };
 
   // Build day columns using week days for dates
   const days = week?.days ?? [];
@@ -258,132 +171,86 @@ export default function TemplatePage() {
 
   return (
     <WeekLayout>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
-      >
-        <div className="flex h-full overflow-hidden gap-2 p-4">
-          {DAY_NAMES.map((dayName, i) => {
-            const day = days[i];
-            const subHeader = day
-              ? (() => {
-                  const d = new Date(day.date + "T00:00:00");
-                  return `${d.getMonth() + 1}/${d.getDate()}`;
-                })()
-              : "";
-            const dayTags = day ? day.tags : DAY_TAGS[i];
-            // eslint-disable-next-line react-hooks/rules-of-hooks
-            const { isPast, isToday } = useDayStatus(day?.date);
-            const isPastOrToday = isPast || (freezeToday && isToday);
-            const columnRoutines = isPastOrToday
-              ? (snapshots[day?.date ?? ""] ?? routines)
-              : orderedRoutines;
+      <div className="flex justify-end px-4 pt-2">
+        <button
+          type="button"
+          onClick={() => setEditingStructure(true)}
+          className="font-libertinus-sans text-sm px-3 py-1 rounded border border-base-300 hover:bg-base-200 transition-colors"
+        >
+          Edit Structure
+        </button>
+      </div>
+      <div className="flex h-full overflow-hidden gap-2 p-4">
+        {DAY_NAMES.map((dayName, i) => {
+          const day = days[i];
+          const subHeader = day
+            ? (() => {
+                const d = new Date(day.date + "T00:00:00");
+                return `${d.getMonth() + 1}/${d.getDate()}`;
+              })()
+            : "";
+          const dayTags = day ? day.tags : DAY_TAGS[i];
+          // eslint-disable-next-line react-hooks/rules-of-hooks
+          const { isPast, isToday } = useDayStatus(day?.date);
+          const isPastOrToday = isPast || (freezeToday && isToday);
+          const columnRoutines = isPastOrToday
+            ? (snapshots[day?.date ?? ""] ?? routines)
+            : routines;
+          const onRoutineClick = isPastOrToday ? handleView : handleEdit;
 
-            return (
-              <WeekDayColumn
-                key={dayName}
-                header={dayName}
-                subHeader={subHeader}
-                date={day?.date}
-                dimmed={isPastOrToday}
-                onLabelClick={day ? () => setEditingDay(day) : undefined}
-              >
-                {isLoading ? (
-                  <div className="font-libertinus text-sm text-base-content/30 text-center mt-4">
-                    Loading…
-                  </div>
-                ) : isPastOrToday ? (
-                  <>
-                    {coreTask && (
-                      <RoutineCard
-                        name={coreTask.name}
-                        visible={true}
-                        draggable={false}
-                        onClick={() => handleView(coreTask)}
-                      >
-                        {coreTask.yaml && <YamlBlock yaml={coreTask.yaml} dayTags={dayTags} />}
-                      </RoutineCard>
-                    )}
-                    {columnRoutines.map((routine) => {
-                      return (
-                        <RoutineCard
-                          key={routine.id}
-                          name={routine.name}
-                          visible={isVisible(routine, dayTags)}
-                          draggable={false}
-                          onClick={() => handleView(routine)}
-                        >
-                          {routine.yaml && <YamlBlock yaml={routine.yaml} dayTags={dayTags} />}
-                        </RoutineCard>
-                      );
-                    })}
-                  </>
-                ) : (
-                  <>
-                    {coreTask && (
-                      <RoutineCard
-                        name={coreTask.name}
-                        visible={true}
-                        draggable={false}
-                        onClick={() => handleEdit(coreTask)}
-                      >
-                        {coreTask.yaml && <YamlBlock yaml={coreTask.yaml} dayTags={dayTags} />}
-                      </RoutineCard>
-                    )}
-                    <SortableContext
-                      items={orderedIds}
-                      strategy={verticalListSortingStrategy}
+          return (
+            <WeekDayColumn
+              key={dayName}
+              header={dayName}
+              subHeader={subHeader}
+              date={day?.date}
+              dimmed={isPastOrToday}
+              onLabelClick={day ? () => setEditingDay(day) : undefined}
+            >
+              {isLoading ? (
+                <div className="font-libertinus text-sm text-base-content/30 text-center mt-4">
+                  Loading…
+                </div>
+              ) : (
+                <>
+                  {coreTask && (
+                    <RoutineCard
+                      name={coreTask.name}
+                      visible={true}
+                      draggable={false}
+                      onClick={() => onRoutineClick(coreTask)}
                     >
-                      {orderedRoutines.map((routine) => {
-                        return (
-                          <SortableRoutineCard
-                            key={routine.id}
-                            id={routine.id}
-                            name={routine.name}
-                            visible={isVisible(routine, dayTags)}
-                            onClick={() => handleEdit(routine)}
-                          >
-                            {routine.yaml && <YamlBlock yaml={routine.yaml} dayTags={dayTags} />}
-                          </SortableRoutineCard>
-                        );
-                      })}
-                    </SortableContext>
-                    {addingColumn === i ? (
-                      <AddTaskInput
-                        onAdd={handleCreate}
-                        onDone={() => setAddingColumn(null)}
-                        onEscape={() => setAddingColumn(null)}
-                        initialValue=""
-                        placeholder="New routine…"
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setAddingColumn(i)}
-                        className={`${INLAID_BOX} border-dashed ${INLAID_LABEL} py-px cursor-pointer select-none opacity-0 group-hover:opacity-100 transition-opacity hover:bg-base-300/60 hover:text-base-content/70 w-full`}
-                      >
-                        +
-                      </button>
-                    )}
-                  </>
-                )}
-              </WeekDayColumn>
-            );
-          })}
-        </div>
+                      {coreTask.yaml && <YamlBlock yaml={coreTask.yaml} dayTags={dayTags} />}
+                    </RoutineCard>
+                  )}
+                  {columnRoutines.map((routine) => (
+                    <RoutineCard
+                      key={routine.id}
+                      name={routine.name}
+                      visible={isVisible(routine, dayTags)}
+                      draggable={false}
+                      onClick={() => onRoutineClick(routine)}
+                    >
+                      {routine.yaml && <YamlBlock yaml={routine.yaml} dayTags={dayTags} />}
+                    </RoutineCard>
+                  ))}
+                </>
+              )}
+            </WeekDayColumn>
+          );
+        })}
+      </div>
 
-        <DragOverlay>
-          {activeId != null && routineMap[activeId] ? (
-            <RoutineCard
-              name={routineMap[activeId].name}
-              visible={true}
-              draggable
+      {editingStructure && templateData && (
+        <Modal header="Edit Structure" width="w-4xl max-w-4xl" onClose={() => setEditingStructure(false)}>
+          <div className="h-[70vh]">
+            <StructureEditor
+              structureYaml={templateData.structure_yaml}
+              onRequestClose={() => setEditingStructure(false)}
             />
-          ) : null}
-        </DragOverlay>
-      </DndContext>
+          </div>
+        </Modal>
+      )}
 
       {editingDay && (
         <DayTagsModal

@@ -103,11 +103,14 @@ config :sheetwork, watch_dirs: [
   Path.expand("../lib", __DIR__)
 ]
 
+# DEV_DATABASE lets you point a dev-mode server at a different local
+# database (e.g. sheetwork_demo) without touching this file — used to run
+# the app against the demo dataset for editing.
 config :sheetwork, Sheetwork.Repo,
   username: System.get_env("USER"),
   password: "",
   hostname: "localhost",
-  database: "sheetwork_dev",
+  database: System.get_env("DEV_DATABASE") || "sheetwork_dev",
   stacktrace: true,
   show_sensitive_data_on_connection_error: true,
   pool_size: 10

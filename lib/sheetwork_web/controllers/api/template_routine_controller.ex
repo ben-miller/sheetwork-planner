@@ -4,7 +4,7 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   import Ecto.Query
   require Logger
 
-  alias Sheetwork.{Repo, TaskMover, TemplateRoutines}
+  alias Sheetwork.{Repo, TemplateRoutines}
   alias Sheetwork.Schema.{RoutineTemplate, Task, SlotTrack}
   alias Sheetwork.TemplateRoutines.{YamlCodec, Snapshots}
 
@@ -13,53 +13,59 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
   end
 
   # GET /api/template
-  # Returns all root routine tasks with yaml blob + item preview.
+  # Returns all root routine tasks with yaml blob + item preview, plus the
+  # whole structure as one combined YAML document (structure_yaml) for the
+  # bulk editor.
   def index(conn, _params) do
     user_id = conn.assigns.current_scope.user.id
 
     case load_template(user_id) do
       nil ->
-        json(conn, %{routines: [], core_task: nil})
+        json(conn, %{routines: [], core_task: nil, structure_yaml: ""})
 
       {_template, container_id, root_tasks, core_habits_task} ->
         routines = Enum.map(root_tasks, &serialize_routine(&1, container_id))
         core_task = core_habits_task && serialize_core_habits_routine(core_habits_task)
-        json(conn, %{routines: routines, core_task: core_task})
+        json(conn, %{routines: routines, core_task: core_task, structure_yaml: build_structure_yaml(root_tasks)})
     end
   end
 
-  # POST /api/template/routines
-  # Payload: %{"name" => "..."}
-  def create(conn, %{"name" => name}) when is_binary(name) and name != "" do
+  # PUT /api/template
+  # Payload: %{"yaml" => "..."} — a top-level YAML list of routine/hint_block/
+  # separator blocks (the same per-item shape as the single-routine editor,
+  # just combined). Diffs against the current structure by name: entries
+  # matching an existing routine/hint_block name are updated in place
+  # (same task id, so snapshot history is preserved); unmatched entries are
+  # created; existing routines/hint_blocks absent from the document are
+  # deleted. Separators have no stable name to match on, so they're always
+  # replaced wholesale. core_habits isn't managed here — edit it via its own
+  # card, same as before.
+  def update_structure(conn, %{"yaml" => yaml}) do
     user_id = conn.assigns.current_scope.user.id
-    template = TemplateRoutines.get_or_create_template(user_id)
 
-    max_key =
-      Repo.one(
-        from t in Task,
-        where: t.container_id == ^template.container_id and is_nil(t.parent_id),
-        select: max(t.order_key)
-      ) || "0"
+    with {:ok, list} <- YamlCodec.parse_list(yaml),
+         :ok <- validate_structure_list(list),
+         :ok <- validate_slot_names_list(list, user_id),
+         {:ok, _} <- apply_structure(user_id, list) do
+      case load_template(user_id) do
+        nil ->
+          json(conn, %{routines: [], core_task: nil, structure_yaml: ""})
 
-    order_key = next_order_key(max_key)
+        {_template, container_id, root_tasks, core_habits_task} ->
+          routines = Enum.map(root_tasks, &serialize_routine(&1, container_id))
+          core_task = core_habits_task && serialize_core_habits_routine(core_habits_task)
+          json(conn, %{routines: routines, core_task: core_task, structure_yaml: build_structure_yaml(root_tasks)})
+      end
+    else
+      {:error, %YamlElixir.ParsingError{} = e} ->
+        conn |> put_status(422) |> json(%{error: "Invalid YAML: #{Exception.message(e)}"})
 
-    {:ok, task} =
-      %Task{}
-      |> Ecto.Changeset.change(
-        text: name,
-        kind: :routine,
-        container_id: template.container_id,
-        order_key: order_key,
-        only_tags: [],
-        except_tags: []
-      )
-      |> Repo.insert()
+      {:error, reason} when is_binary(reason) ->
+        conn |> put_status(422) |> json(%{error: reason})
 
-    task = Repo.preload(task, [children: [:slot_track, children: :slot_track]], force: true)
-    Snapshots.upsert_today_snapshot(user_id)
-    Sheetwork.PdfWorker.rerender_and_notify(user_id)
-    broadcast_template_changed()
-    conn |> put_status(201) |> json(serialize_routine(task, template.container_id))
+      {:error, reason} ->
+        server_error(conn, "update_structure", reason)
+    end
   end
 
   # DELETE /api/template/routines/:id
@@ -122,56 +128,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
     end
   end
 
-  # PUT /api/template/routines/:id/position
-  # Payload: %{"position" => int}
-  def reposition(conn, %{"id" => id_str, "position" => position}) when is_integer(position) do
-    user_id = conn.assigns.current_scope.user.id
-
-    with {:ok, task} <- fetch_template_task(user_id, id_str) do
-      abs_position = visible_to_absolute_position(task, position)
-      with {:ok, _} <- TaskMover.move_and_reorder(task, task.container_id, abs_position) do
-        Snapshots.upsert_today_snapshot(user_id)
-        Sheetwork.PdfWorker.rerender_and_notify(user_id)
-        broadcast_template_changed()
-        json(conn, %{ok: true})
-      else
-        {:error, :not_found} ->
-          conn |> put_status(404) |> json(%{error: "Routine not found"})
-
-        {:error, :not_in_template} ->
-          conn |> put_status(403) |> json(%{error: "Task is not in the routine template"})
-
-        {:error, reason} -> server_error(conn, "reposition", reason)
-      end
-    else
-      {:error, :not_found} ->
-        conn |> put_status(404) |> json(%{error: "Routine not found"})
-
-      {:error, :not_in_template} ->
-        conn |> put_status(403) |> json(%{error: "Task is not in the routine template"})
-    end
-  end
-
-  defp visible_to_absolute_position(%Task{id: task_id, container_id: container_id}, visible_pos) do
-    others =
-      Repo.all(
-        from t in Task,
-          where: t.container_id == ^container_id and is_nil(t.parent_id) and t.id != ^task_id,
-          order_by: t.order_key,
-          select: %{kind: t.kind}
-      )
-
-    visible_abs_positions =
-      others
-      |> Enum.with_index(1)
-      |> Enum.reject(fn {t, _} -> t.kind == :core_habits end)
-      |> Enum.map(fn {_, abs} -> abs end)
-
-    case Enum.at(visible_abs_positions, visible_pos - 1) do
-      nil -> length(others) + 1
-      abs -> abs
-    end
-  end
 
   # GET /api/template/snapshots?dates[]=2026-03-18&dates[]=2026-03-19
   def snapshots(conn, %{"dates" => dates}) when is_list(dates) do
@@ -243,6 +199,177 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
             end
         end
     end
+  end
+
+  defp validate_structure_list(list) do
+    Enum.reduce_while(list, :ok, fn map, :ok ->
+      cond do
+        Map.has_key?(map, "core_habits") ->
+          {:halt, {:error, "core_habits can't be edited here — use the Core Habits card"}}
+
+        true ->
+          case validate_structure(map) do
+            :ok -> {:cont, :ok}
+            error -> {:halt, error}
+          end
+      end
+    end)
+  end
+
+  defp validate_slot_names_list(list, user_id) do
+    Enum.reduce_while(list, :ok, fn map, :ok ->
+      case validate_slot_names(map, user_id) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp build_structure_yaml(root_tasks) do
+    root_tasks
+    |> Enum.map(&YamlCodec.serialize_list_item/1)
+    |> Enum.join("\n")
+  end
+
+  # Diffs `list` (parsed routine/hint_block/separator maps, in document
+  # order) against the current template and applies create/update/delete so
+  # the DB matches. Matched by name for routine/hint_block (preserves task
+  # id + snapshot history across edits); separators are always replaced
+  # wholesale since they have no reliable identity to match on.
+  defp apply_structure(user_id, list) do
+    template = TemplateRoutines.get_or_create_template(user_id)
+    container_id = template.container_id
+
+    Repo.transaction(fn ->
+      existing =
+        Repo.all(
+          from t in Task,
+            where: t.container_id == ^container_id and is_nil(t.parent_id) and t.kind != :core_habits
+        )
+
+      # Grouped (not a flat map) because routine names aren't guaranteed
+      # unique in practice — real data has duplicates (e.g. two routines
+      # both named "Get Ready"). Each occurrence in the document matches
+      # the next unclaimed existing task with that name, in order, so
+      # duplicates round-trip correctly instead of collapsing to one.
+      existing_by_name =
+        existing
+        |> Enum.reject(&(&1.kind == :delimiter))
+        |> Enum.group_by(& &1.text)
+
+      existing
+      |> Enum.filter(&(&1.kind == :delimiter))
+      |> Enum.each(&delete_routine_task/1)
+
+      # (container_id, order_key) is unique among *all* root tasks,
+      # including core_habits — excluded from `existing`/matching above
+      # since it isn't part of the reorderable set, but it still occupies a
+      # slot in that same order_key namespace and must be moved out of the
+      # way too, or the new document's first entries can collide with
+      # whatever key it already happens to hold.
+      core_habits_task =
+        Repo.one(
+          from t in Task,
+            where: t.container_id == ^container_id and is_nil(t.parent_id) and t.kind == :core_habits
+        )
+
+      # Reassigning final order_keys one row at a time, in document order,
+      # would transiently collide with whatever row currently holds that
+      # key whenever the save actually changes the order (e.g. two routines
+      # swapping position). Bumping everything to a guaranteed-unique
+      # temporary key first avoids that.
+      to_bump = if core_habits_task, do: [core_habits_task | existing], else: existing
+
+      to_bump
+      |> Enum.reject(&(&1.kind == :delimiter))
+      |> Enum.each(fn task ->
+        Repo.update!(Ecto.Changeset.change(task, order_key: "tmp-#{task.id}"))
+      end)
+
+      remaining_by_name =
+        list
+        |> Enum.with_index(1)
+        |> Enum.reduce(existing_by_name, fn {map, i}, remaining ->
+          routine = TemplateRoutines.build_daily_routine(normalize_routine_map(map), %{})
+          order_key = Task.order_key(i)
+
+          case routine.kind do
+            :delimiter ->
+              create_root_task(routine, container_id, order_key, user_id)
+              remaining
+
+            _ ->
+              case Map.get(remaining, routine.name, []) do
+                [task | rest] ->
+                  update_root_task(task, routine, order_key, user_id)
+                  Map.put(remaining, routine.name, rest)
+
+                [] ->
+                  create_root_task(routine, container_id, order_key, user_id)
+                  remaining
+              end
+          end
+        end)
+
+      remaining_by_name |> Map.values() |> List.flatten() |> Enum.each(&delete_routine_task/1)
+
+      # "000000" sorts before anything Task.order_key/1 can produce (pos >= 1),
+      # so this can never collide with the reorderable set claimed above.
+      if core_habits_task do
+        Repo.update!(Ecto.Changeset.change(core_habits_task, order_key: "000000"))
+      end
+
+      Snapshots.upsert_today_snapshot(user_id)
+      Sheetwork.PdfWorker.rerender_and_notify(user_id)
+      broadcast_template_changed()
+    end)
+  end
+
+  defp create_root_task(routine, container_id, order_key, user_id) do
+    {:ok, task} =
+      %Task{}
+      |> Ecto.Changeset.change(
+        text: routine.name,
+        kind: routine.kind,
+        container_id: container_id,
+        order_key: order_key,
+        only_tags: routine.only_tags || [],
+        except_tags: routine.except_tags || [],
+        highlight: routine.highlight || false,
+        important: routine.important || false,
+        col_num: routine.col_num
+      )
+      |> Repo.insert()
+
+    TemplateRoutines.persist_tasks(routine.tasks || [], container_id, task.id, user_id)
+    task
+  end
+
+  defp update_root_task(%Task{} = task, routine, order_key, user_id) do
+    child_ids = Repo.all(from t in Task, where: t.parent_id == ^task.id, select: t.id)
+
+    if child_ids != [] do
+      grandchild_ids = Repo.all(from t in Task, where: t.parent_id in ^child_ids, select: t.id)
+      if grandchild_ids != [], do: Repo.delete_all(from t in Task, where: t.id in ^grandchild_ids)
+      Repo.delete_all(from t in Task, where: t.id in ^child_ids)
+    end
+
+    {:ok, updated} =
+      task
+      |> Ecto.Changeset.change(
+        text: routine.name,
+        kind: routine.kind,
+        order_key: order_key,
+        only_tags: routine.only_tags || [],
+        except_tags: routine.except_tags || [],
+        highlight: routine.highlight || false,
+        important: routine.important || false,
+        col_num: routine.col_num
+      )
+      |> Repo.update()
+
+    TemplateRoutines.persist_tasks(routine.tasks || [], task.container_id, task.id, user_id)
+    updated
   end
 
   defp apply_routine_update(%Task{} = task, routine, user_id) do
@@ -400,11 +527,6 @@ defmodule SheetworkWeb.Api.TemplateRoutineController do
       end
       Repo.delete!(task)
     end)
-  end
-
-  defp next_order_key(max_key) do
-    n = String.to_integer(max_key)
-    String.pad_leading(Integer.to_string(n + 1), 6, "0")
   end
 
   defp normalize_routine_map(%{"core_habits" => items} = _map) do

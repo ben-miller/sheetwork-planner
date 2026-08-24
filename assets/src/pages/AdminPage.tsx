@@ -20,7 +20,8 @@ import {
   useConfirm,
   useDiscardConfirm,
 } from "../components/Modal";
-import { RoutineStructureList } from "../components/RoutineStructureList";
+import { fetchTemplate } from "../api/template";
+import { StructureEditor } from "../components/StructureEditor";
 import { TagPicker } from "../components/TagPicker";
 import WeekLayout from "../components/WeekLayout";
 import { IMPLICIT_DAY_TAGS } from "../lib/buildCols";
@@ -439,11 +440,16 @@ function targetsToData(rows: KRow[]): Record<string, unknown> {
 // ── Structure Panel ───────────────────────────────────────────────────────────
 
 function StructurePanel({ onSignOut }: { onSignOut: () => void }) {
+  const { data: templateData } = useQuery({
+    queryKey: ["template"],
+    queryFn: fetchTemplate,
+  });
+
   return (
     <div className="p-8 flex flex-col h-full">
       <h2 className="font-libertinus-sans text-lg font-semibold mb-3">Structure</h2>
-      <div className="flex-1">
-        <RoutineStructureList />
+      <div className="flex-1 min-h-0">
+        {templateData && <StructureEditor structureYaml={templateData.structure_yaml} />}
       </div>
       <div className="flex justify-end mt-4">
         <button
@@ -507,7 +513,7 @@ export default function AdminPage() {
   return (
     <WeekLayout className="bg-white">
       <div className="h-full overflow-y-auto">
-        <div className="min-h-full grid grid-cols-[3fr_3fr_1fr] divide-x divide-base-300">
+        <div className="min-h-full grid grid-cols-3 divide-x divide-base-300">
           {/* ── Left: Defaults ───────────────────────────────────────── */}
           <div className="p-8 flex flex-col gap-10">
             {/* Default Quote */}

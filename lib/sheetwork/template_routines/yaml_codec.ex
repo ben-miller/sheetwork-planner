@@ -53,6 +53,40 @@ defmodule Sheetwork.TemplateRoutines.YamlCodec do
     e -> {:error, Exception.message(e)}
   end
 
+  @doc """
+  Parse a whole-structure YAML string (a top-level list of routine/hint_block/
+  separator/core_habits blocks) into a list of data maps.
+  Returns {:ok, [map]} or {:error, reason}.
+  """
+  def parse_list(yaml_string) do
+    case YamlElixir.read_from_string(yaml_string) do
+      {:ok, list} when is_list(list) ->
+        if Enum.all?(list, &is_map/1) do
+          {:ok, list}
+        else
+          {:error, "Expected a list of mappings at the top level"}
+        end
+
+      {:ok, _} ->
+        {:error, "Expected a YAML list at the top level"}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  rescue
+    e -> {:error, Exception.message(e)}
+  end
+
+  @doc """
+  Serialize a Task as one entry of a whole-structure YAML list (each line
+  indented and prefixed as a "- " list item).
+  """
+  def serialize_list_item(%Task{} = task) do
+    [first | rest] = serialize(task) |> String.trim_trailing("\n") |> String.split("\n")
+    indented_rest = Enum.map(rest, &("  " <> &1))
+    Enum.join(["- " <> first | indented_rest], "\n")
+  end
+
   # ── Serialization ─────────────────────────────────────────────────────────
 
   defp encode_routine(%Task{kind: :routine} = task, children) do
